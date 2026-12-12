@@ -1,12 +1,33 @@
+import 'dart:async';
 import 'package:dart_appwrite/dart_appwrite.dart';
 
 part 'worker.dart';
 
+abstract interface class BoardBackend {
+  Future<BoardSession> signIn();
+}
+
+abstract interface class BoardSession {
+  String get actor;
+  List<Task> list();
+  FutureOr<Task> create(String input);
+  Future<void> complete(String id);
+  FutureOr<void> close();
+}
+
+String taskTitle(String input) {
+  final title = input.trim();
+  if (title.isEmpty || title.length > 80) {
+    throw const FormatException('Enter a task of 1 to 80 characters.');
+  }
+  return title;
+}
+
 // A run owns its own backend. There is deliberately no network-capable client.
-class TaskBackend {
-  final _auth = _AnonymousTransport();
-  final _tasks = <int, Task>{};
-  final _receipts = <int, String>{};
+class TaskBackend implements BoardBackend {
+  final _auth = SyntheticGuests();
+  final _tasks = <String, Task>{};
+  final _receipts = <String, String>{};
   int _next = 0;
 
   Future<TaskSession> signIn() async {
@@ -24,10 +45,10 @@ class TaskBackend {
   );
 }
 
-typedef Task = ({int id, String title, String owner, bool done});
+typedef Task = ({String id, String title, String owner, bool done});
 
 // The session supplies the actor. Task submissions cannot set their own owner.
-class TaskSession {
+class TaskSession implements BoardSession {
   TaskSession._(this._db, this.actor);
   final TaskBackend _db;
   final String actor;
@@ -44,16 +65,18 @@ class TaskSession {
 
   Task create(String input) {
     _requireSession();
-    final title = input.trim();
-    if (title.isEmpty || title.length > 80) {
-      throw const FormatException('Enter a task of 1 to 80 characters.');
-    }
-    final task = (id: ++_db._next, title: title, owner: actor, done: false);
+    final title = taskTitle(input);
+    final task = (
+      id: '${++_db._next}',
+      title: title,
+      owner: actor,
+      done: false,
+    );
     _db._tasks[task.id] = task;
     return task;
   }
 
-  Future<void> complete(int id) async {
+  Future<void> complete(String id) async {
     _requireSession();
     final task = _db._tasks[id];
     if (task == null || task.owner != actor) throw StateError('Task not found');
@@ -69,7 +92,7 @@ class TaskSession {
 }
 
 // Exercise the SDK's request and session decoding without account credentials.
-class _AnonymousTransport implements Client {
+class SyntheticGuests implements Client {
   int _next = 0;
 
   @override

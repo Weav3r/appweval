@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:task_backend/tasks.dart';
 
-final backendProvider = Provider((ref) => TaskBackend());
+final backendProvider = Provider<BoardBackend>((ref) => TaskBackend());
 
 void main() => runApp(const ProviderScope(child: TaskBoard()));
 
@@ -29,56 +29,57 @@ class BoardPage extends ConsumerStatefulWidget {
 
 class _BoardPageState extends ConsumerState<BoardPage> {
   final input = TextEditingController();
-  TaskSession? session;
+  BoardSession? session;
   String? error;
   bool busy = false;
 
   @override
   void dispose() {
-    session?.close();
+    final guest = session;
+    if (guest != null) {
+      Future<void>.sync(guest.close).catchError((Object _) {
+        debugPrint('Task board cleanup incomplete');
+      });
+    }
     input.dispose();
     super.dispose();
   }
 
-  Future<void> start() async {
+  Future<void> perform(Future<void> Function() action) async {
     if (busy) return;
-    setState(() => busy = true);
-    final guest = await ref.read(backendProvider).signIn();
-    if (!mounted) {
-      guest.close();
-      return;
-    }
     setState(() {
-      session = guest;
-      busy = false;
-    });
-  }
-
-  void add() {
-    try {
-      session!.create(input.text);
-      input.clear();
-      setState(() => error = null);
-    } on FormatException catch (e) {
-      setState(() => error = e.message);
-    }
-  }
-
-  Future<void> finish(Task task) async {
-    if (busy) return;
-    setState(() => busy = true);
-    await session!.complete(task.id);
-    if (mounted) setState(() => busy = false);
-  }
-
-  void reset() {
-    session!.close();
-    input.clear();
-    setState(() {
-      session = null;
+      busy = true;
       error = null;
     });
+    try {
+      await action();
+    } on FormatException catch (e) {
+      error = e.message;
+    } catch (_) {
+      error = 'Could not finish. Please retry.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
+
+  Future<void> start() => perform(() async {
+    final guest = await ref.read(backendProvider).signIn();
+    if (!mounted) return await guest.close();
+    session = guest;
+  });
+
+  Future<void> add() => perform(() async {
+    await session!.create(input.text);
+    if (mounted) input.clear();
+  });
+
+  Future<void> finish(Task task) => perform(() => session!.complete(task.id));
+
+  Future<void> reset() => perform(() async {
+    await session!.close();
+    session = null;
+    if (mounted) input.clear();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +126,7 @@ class _BoardPageState extends ConsumerState<BoardPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (guest == null && error != null) Text(error!),
                 if (guest == null) ...[
                   const Text(
                     'Try a private board with a synthetic guest. Ending the session clears your tasks and completion receipts.',
@@ -154,6 +156,7 @@ class _BoardPageState extends ConsumerState<BoardPage> {
                         child: TextField(
                           key: const Key('title'),
                           controller: input,
+                          enabled: !busy,
                           onSubmitted: (_) => add(),
                           decoration: InputDecoration(
                             labelText: 'New task',
@@ -166,7 +169,7 @@ class _BoardPageState extends ConsumerState<BoardPage> {
                       const SizedBox(width: 12),
                       FilledButton(
                         key: const Key('add'),
-                        onPressed: add,
+                        onPressed: busy ? null : add,
                         child: const Text('Add'),
                       ),
                     ],

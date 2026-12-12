@@ -90,6 +90,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Demonstrate a deliberate receipt-count failure after cleanup and a passing retry.
 - [x] Run the example through appweval's execution and evidence commands. Keep the School Report and RFG release gates unchanged.
 - [x] Prepare the separate [Task board test project](examples/task_board/APPWRITE.md) in Test Org. Verify anonymous auth configuration, row security and schema metadata without touching the pilots.
+- [x] Exercise the Task board TablesDB SDK contract with two synthetic guests, a second run, scoped cleanup and the Flutter widget. Use an offline transport; this is not live verification.
 - [ ] Separately verify the function via appwlocal and, after approval and isolation checks, real Appwrite authentication, persistence and event delivery.
 
 ## Phase 2. Offline execution and evidence

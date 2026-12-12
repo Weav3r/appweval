@@ -17,4 +17,4 @@ packages:
     dart: 3.11.0
     entrypoint: lib/main.dart
     changes: [examples/task_board/backend]
-    tests: [test/tasks_test.dart]
+    tests: [test/tasks_test.dart, test/tables_board_test.dart]

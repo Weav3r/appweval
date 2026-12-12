@@ -79,7 +79,7 @@ class Example {
     final hash = digest(jsonEncode(hashes));
     final expected = smoke
         ? '43fd48447a32ef34145fb9ebfb87bd9fb130ce7a5fc5c745c6c91974fdfdccc3'
-        : '7a0aa4e8865a5644630d77c9dc2f55b79279773446164aae675edc89c5581892';
+        : '0e9a9d83736bd0756796941cd57df8f437177c8a3d32790da5791303e968dbd3';
     if (hash != expected) block('Example source or dependencies have changed');
     return Example._(
       root,

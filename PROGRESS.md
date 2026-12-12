@@ -73,6 +73,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - The operator approved a separate `appweval-todo` project in Test Org. Confirmed the organization and project in the console and checked that the database list was empty before setup. Created TablesDB `todo`, `tasks` and `completion_receipts`. Both tables are row-secured with empty table permissions. Read-back confirmed seven required columns and three available indexes, including unique `taskId`. Anonymous authentication was already enabled. See [schema and scenarios](examples/task_board/APPWRITE.md).
 - No accounts, test records, API keys, functions or event handlers were created. The app and CLI remain offline by default and have no live fixture adapter. No RFG or School Report changes. README offline restore, analysis, compilation, self-tests, cancellation, sandbox and synthetic fixture tests passed. These tests did not exercise the console project.
 
+## Phase 4: Task board SDK contract
+
+- Added an asynchronous board interface and exercised `TablesBoard` through Flutter and the pinned Dart Appwrite SDK. The transport is local; guest IDs, conflict responses and stored rows are simulated. No account, key, deployment, remote row or pilot changes.
+- The SDK tests covered two guests, a second run, owner-only permission strings, invalid input, duplicate completion, a late job, foreign receipt conflict, and refusing cleanup on changed ownership or permissions. The default UI and function still use the in-memory backend. Updated the reviewed function input hash for string IDs and the shared interface; the SDK test transport is not part of the smoke bundle.
+- Verified toolkit README checks, Task board format and analysis, appwlocal contract and fixture dashboard smoke. Sandbox run `1797118016532106-1b2a7eb4e42a`: 9 backend and 2 widget tests passed. Neither Appwrite permission enforcement nor crash-safe remote cleanup has been tested.
+
 ## Next gate
 
-Phase 4 remains open. Establish independent Task board target and runtime checks before testing two guest sessions, owner-only reads, duplicate completion and scoped teardown. Keep the original pilots isolated and their separate approval gates intact.
+Phase 4 remains open. Select an operator-approved trusted server for Task board writes and establish independent runtime and target checks. No machine policy is installed. Do not place server credentials in Flutter. Keep the original pilots isolated.

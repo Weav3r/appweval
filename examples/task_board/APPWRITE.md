@@ -22,7 +22,7 @@ Use Appwrite's system row IDs and system creation/update timestamps; do not add 
 
 ## Intended access model (not verified)
 
-A trusted server should create task rows with per-owner read access and no client write access. Only trusted code should write receipts. The offline backend does not implement these server operations.
+A trusted server should create task rows with per-owner read access and no client write access. Only trusted code should write receipts. `backend/lib/tables_board.dart` exercises these requests using synthetic guests and an offline SDK transport. It tracks confirmed rows in memory, queues operations per session and refuses cleanup after an uncertain allocation. Its list is a session cache, not a database query. There is no network client, durable ownership journal or live authorization check in this example. Do not substitute a privileged client in Flutter.
 
 ## Two-guest scenarios to exercise later
 
