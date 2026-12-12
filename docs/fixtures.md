@@ -1,6 +1,6 @@
 # Local synthetic fixtures
 
-The `fixture` and `cleanup` commands exercise the lifecycle against a private JSON store. They do not seed Task board, School Report, RFG or Appwrite. There are no logins, external IDs, project paths or network calls. The actor and membership are synthetic records, not sessions.
+`fixture preflight` is a separate [offline check of pilot policies](target-policy.md#pilot-fixture-preflight). It neither creates fixtures nor authorizes access. The remaining `fixture` and `cleanup` commands exercise the lifecycle against a private JSON store. They do not seed Task board, School Report, RFG or Appwrite. There are no logins, external IDs, project paths or network calls. The actor and membership are synthetic records, not sessions.
 
 ```sh
 cli=.dart_tool/appweval

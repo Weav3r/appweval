@@ -21,6 +21,12 @@ targets:
 
 Use one exact HTTPS endpoint and dedicated project per entry. Do not reuse the same endpoint/project pair under multiple names. Supported operation names are `read`, `fixture.create` and `fixture.delete`. They describe constraints for comparison, not executable commands. Expiry must be canonical UTC. The policy contains no project creation, deployment, schema, reset or key management capability.
 
+## Pilot fixture preflight
+
+Run `.dart_tool/appweval fixture preflight --json` to check both pilot entries in one read of the same protected file. The fixed aliases are `school-report` and `rfg`. Each must have an unexpired `dedicated-test` policy, a distinct project ID (even across different endpoint names), all four runtime IDs and `operations: [read, fixture.create, fixture.delete]`. The single read-only example above intentionally cannot pass this check. There is no repository or CLI override. The report omits target IDs and endpoints.
+
+Exit 2 means blocked. Exit 0 means **configuration only**: neither the targets nor the operator's approval have been verified. `runtimeProof` stays `not verified` and `liveAllowed` stays false. No connection is made. Independently of preflight, the comparison code refuses fixture creation unless it can also verify and retire the fixture. A narrower `[read, fixture.delete]` policy can be compared for recovery but cannot start a new run. Ownership checks are still required.
+
 `TargetPolicy.verify` compares independent observations with every declared identity field and the runtime for each role. It rejects missing, conflicting, future-dated and two-minute-old evidence, expired policies and unlisted operations. The synthetic tests exercise this comparison without credentials or I/O. The CLI accepts no externally supplied proof and always reports `liveAllowed: false`.
 
 Before enabling any real operation, the operator must independently establish isolation, protect the evaluator and collect trustworthy runtime observations. A policy label or a response supplied by candidate code is not evidence. No real attestation adapter exists yet. Writes also need run ownership and cleanup safeguards. Do not invoke the Phoenix integration harness through appweval.

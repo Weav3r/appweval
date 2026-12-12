@@ -55,8 +55,87 @@ Future<void> main(List<String> args) async {
     check(result.exitCode == 77, 'Interruption failed: ${result.stderr}');
   }
 
+  // Exercise the fixed machine path inside a disposable user namespace. Never
+  // bind the host /etc, share the network or read an actual operator policy.
+  Future<void> preflight(String secondProject, int expected) async {
+    final policy = File('${home.path}/synthetic.yaml');
+    policy.writeAsStringSync(
+      jsonEncode({
+        'version': 1,
+        'targets': {
+          for (final alias in ['school-report', 'rfg'])
+            alias: {
+              'environment': 'dedicated-test',
+              'endpoint': 'https://$alias.invalid/v1',
+              'project': alias == 'rfg' ? secondProject : 'sample-school',
+              'database': 'sample-db',
+              'tenant': 'sample-tenant',
+              'actor': 'sample-actor',
+              'runtimes': {
+                'client': 'app',
+                'database': 'db',
+                'function': 'fn',
+                'worker': 'job',
+              },
+              'operations': ['read', 'fixture.create', 'fixture.delete'],
+              'expires': '2099-01-01T00:00:00.000Z',
+            },
+        },
+      }),
+    );
+    final result = await Process.run('/usr/bin/bwrap', [
+      '--unshare-all',
+      '--uid',
+      '0',
+      '--gid',
+      '0',
+      '--ro-bind',
+      '/usr',
+      '/usr',
+      '--symlink',
+      'usr/lib',
+      '/lib',
+      '--symlink',
+      'usr/lib',
+      '/lib64',
+      '--dev',
+      '/dev',
+      '--proc',
+      '/proc',
+      '--dir',
+      '/etc/appweval',
+      '--ro-bind',
+      policy.path,
+      '/etc/appweval/targets.yaml',
+      '--ro-bind',
+      cli,
+      '/appweval',
+      '--',
+      '/appweval',
+      'fixture',
+      'preflight',
+      '--json',
+    ], includeParentEnvironment: false);
+    check(
+      result.exitCode == expected,
+      'Policy preflight: ${result.stderr} ${result.stdout}',
+    );
+    final report = jsonDecode(result.stdout) as Map;
+    check(
+      report['scope'] == 'pilot-policy-only' &&
+          report['liveAllowed'] == false &&
+          report['runtimeProof'] == 'not verified' &&
+          !result.stdout.contains('sample-'),
+      'Unsafe preflight output',
+    );
+  }
+
   File journal(String id) => File('$base/$id.json');
   try {
+    await preflight('sample-rfg', 0);
+    await preflight('sample-school', 2);
+    await run('fixture preflight --project untrusted', 2);
+    await run('fixture preflight --run fx-00000000000000000000000000000000', 2);
     final plan = await run('fixture plan');
     check(
       !Directory(base).existsSync() && plan['borrowed'].single == 'policy',

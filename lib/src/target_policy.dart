@@ -12,10 +12,11 @@ const identityKeys = {
   'tenant',
   'actor',
 };
-const allowedOperations = {'read', 'fixture.create', 'fixture.delete'};
+const fixtureOperations = {'read', 'fixture.create', 'fixture.delete'};
+const pilotAliases = {'school-report', 'rfg'};
 
 // The operator controls /etc. No alternate path from a worktree, flag or HOME.
-TargetPolicy machinePolicy(String alias) {
+String _machinePolicyText() {
   for (final path in ['/etc', '/etc/appweval', policyPath]) {
     final info = FileStat.statSync(path);
     final expected = path == policyPath
@@ -35,7 +36,30 @@ TargetPolicy machinePolicy(String alias) {
       block('Machine policy must be root-owned');
     }
   }
-  return TargetPolicy.parse(readSmall(policyPath), alias);
+  return readSmall(policyPath);
+}
+
+TargetPolicy machinePolicy(String alias) =>
+    TargetPolicy.parse(_machinePolicyText(), alias);
+
+// Configuration only. Read one protected snapshot for both pilots; a change
+// between two independent reads must not mask a shared project.
+void checkMachineFixtures() =>
+    checkPilotPolicies(_machinePolicyText(), DateTime.now().toUtc());
+
+void checkPilotPolicies(String text, DateTime now) {
+  final policies = TargetPolicy._parseAll(text);
+  final projects = <String>{};
+  for (final alias in pilotAliases) {
+    final policy = policies[alias] ?? block('Missing $alias policy');
+    if (!now.isBefore(policy._expires)) block('Expired $alias policy');
+    if (!policy._operations.containsAll(fixtureOperations)) {
+      block('$alias requires read, fixture.create and fixture.delete');
+    }
+    if (!projects.add(policy._identity['project']!)) {
+      block('Pilot fixtures require distinct project IDs');
+    }
+  }
 }
 
 String _id(Object? value) {
@@ -65,7 +89,10 @@ class TargetPolicy {
     this._expires,
   );
 
-  static TargetPolicy parse(String text, String alias) {
+  static TargetPolicy parse(String text, String alias) =>
+      _parseAll(text)[alias] ?? block('Target not allowlisted');
+
+  static Map<String, TargetPolicy> _parseAll(String text) {
     Object? raw;
     try {
       raw = loadYaml(text);
@@ -81,7 +108,7 @@ class TargetPolicy {
       block('Expected version 1 with an explicit target allowlist');
     }
     final seen = <String>{};
-    TargetPolicy? selected;
+    final policies = <String, TargetPolicy>{};
     for (final entry in targets.entries) {
       final name = _id(entry.key);
       final target = fields(entry.value, {
@@ -120,7 +147,7 @@ class TargetPolicy {
       final ops = target['operations'];
       if (ops is! List ||
           ops.isEmpty ||
-          ops.any((op) => !allowedOperations.contains(op))) {
+          ops.any((op) => !fixtureOperations.contains(op))) {
         block('Unsupported or missing policy operations');
       }
       final expiry = target['expires'];
@@ -130,16 +157,14 @@ class TargetPolicy {
           expires.toIso8601String() != expiry) {
         block('Expected canonical UTC expiry');
       }
-      if (name == alias) {
-        selected = TargetPolicy._(
-          identity,
-          ids,
-          ops.cast<String>().toSet(),
-          expires,
-        );
-      }
+      policies[name] = TargetPolicy._(
+        identity,
+        ids,
+        ops.cast<String>().toSet(),
+        expires,
+      );
     }
-    return selected ?? block('Target not allowlisted');
+    return policies;
   }
 
   void checkExpiry(DateTime now) {
@@ -153,6 +178,15 @@ class TargetPolicy {
     DateTime now,
   ) {
     checkExpiry(now);
+    // Do not start a fixture we cannot inspect and retire. Keep cleanup
+    // possible under a narrower read + delete recovery policy.
+    if (operation == 'fixture.delete' && !_operations.contains('read')) {
+      block('Fixture cleanup requires verification permission');
+    }
+    if (operation == 'fixture.create' &&
+        !_operations.containsAll(fixtureOperations)) {
+      block('Fixture creation requires verification and cleanup permissions');
+    }
     if (!_operations.contains(operation) ||
         observations.length != participants.length) {
       block('Unapproved operation or incomplete proof');

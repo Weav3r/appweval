@@ -129,7 +129,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 **Exit:** both pilots can establish, verify and retire a minimal fixture twice without manual ID lookup. Report unresolved residue as a required failure.
 
-**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. The bounded local store does not prove pilot ownership, short-lived sessions, real job fencing or cursor pagination. Pilot exit remains open.
+**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. The bounded local store does not prove pilot ownership, short-lived sessions, real job fencing or cursor pagination. [Pilot preflight](docs/target-policy.md#pilot-fixture-preflight) checks configuration only. The host policy is missing and pilot exit remains open.
 
 ## Phase 5. Flutter UI and scenario execution
 

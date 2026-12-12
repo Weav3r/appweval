@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:math';
 import 'config.dart';
 import 'evidence.dart';
+import 'target_policy.dart';
 
 // No paths, record IDs or targets are accepted from a fixture manifest. The
 // synthetic store and its allocation journal commit together on each step.
 const _actions = {
+  'preflight',
   'plan',
   'prepare',
   'describe',
@@ -246,7 +248,7 @@ void fixtureCommand(
   final action = cleanup ? 'cleanup' : args.elementAtOrNull(1);
   if (!cleanup && !_actions.contains(action))
     block(
-      'Expected fixture plan, prepare, describe, verify, pending or verify-clean',
+      'Expected fixture preflight, plan, prepare, describe, verify, pending or verify-clean',
     );
   String? handle;
   final flags = <String>{};
@@ -262,6 +264,18 @@ void fixtureCommand(
   }
   if (cleanup && flags.contains('--apply') == flags.contains('--dry-run'))
     block('Specify either --dry-run or --apply');
+  if (action == 'preflight') {
+    if (handle != null) block('Unexpected fixture handle');
+    report.addAll({
+      'scope': 'pilot-policy-only',
+      'pilots': pilotAliases.toList(),
+      'runtimeProof': 'not verified',
+      'policy': 'blocked',
+    });
+    checkMachineFixtures();
+    report['policy'] = 'valid configuration only';
+    return;
+  }
   report['profile'] = 'synthetic-fixtures';
   if (action == 'plan' || action == 'pending') {
     if (handle != null) block('Unexpected fixture handle');

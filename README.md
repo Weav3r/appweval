@@ -38,7 +38,7 @@ See [execution and evidence](docs/execution.md) for pilot commands, sandbox requ
 
 ## Synthetic fixtures
 
-Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
+Use `.dart_tool/appweval fixture preflight` to check both [pilot policy entries](docs/target-policy.md#pilot-fixture-preflight) offline. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
 
 ## Self-tests
 
@@ -49,7 +49,7 @@ dart test/cancel_probe.dart
 dart compile exe bin/appweval.dart -o .dart_tool/appweval
 dart test/self_test.dart .dart_tool/appweval
 dart test/execution.dart .dart_tool/appweval  # requires /usr/bin/bwrap
-dart test/fixtures.dart .dart_tool/appweval
+dart test/fixtures.dart .dart_tool/appweval   # synthetic /etc in Bubblewrap
 dart compile exe test/cancel_probe.dart -o .dart_tool/cancel
 .dart_tool/cancel
 ```

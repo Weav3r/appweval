@@ -62,6 +62,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Ran the README offline checks: locked restore, format, analysis, compilation, CLI self-tests, sandbox execution, fixture tests and both cancellation probes passed. The appwlocal fault contract also passed. The Task board suite is named `tasks`, not `backend`; after the wrong selector was blocked, all five backend tests passed (`1797105179060610-c4ec2605da7c`). Those tests are independent of the local fixture simulation.
 - Interrupted child processes after two allocations and after two deletions. Resumed without duplicating records, rejected a busy run, confirmed dry-run and duplicate prepare left the snapshot unchanged, simulated storage failure and verified an idempotent second cleanup. Concurrent runs remained byte-for-byte intact until their own teardown. No pending fixtures remained in the disposable home.
 
+## Phase 4: offline pilot preflight
+
+- `fixture preflight` checks one machine-policy snapshot for `school-report` and `rfg`, distinct project IDs, expiration and full fixture lifecycle permissions. It does not contact the targets or claim runtime proof. The comparison code also rejects creation without read and delete, and cleanup without read.
+- README checks passed, including synthetic policies mounted at the fixed path in a network-isolated Bubblewrap namespace. Distinct projects passed the configuration check; a shared ID across endpoints was blocked. Both cases retained `liveAllowed: false`. No host policy was installed.
+- Host preflight blocked (exit 2): `/etc/appweval/targets.yaml` is absent. Do not create projects or assume a development environment is safe.
+
 ## Next gate
 
 Phase 4 remains open. Before any external fixture operations, obtain operator approval and independent target and runtime proof for each pilot. Real seeders, short-lived actor sessions, negative tenant checks, worker fencing and paginated cleanup must be validated separately. No pilot fixtures or consumer files were changed.
