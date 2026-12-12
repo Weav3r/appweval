@@ -1,0 +1,187 @@
+import 'dart:async';
+import 'dart:io';
+import 'changes.dart';
+import 'config.dart';
+import 'evidence.dart';
+import 'runner.dart';
+import 'sandbox.dart';
+
+int statusCode(Object? outcome) => switch (outcome) {
+  'passed' => 0,
+  'failed' => 1,
+  'blocked' || 'skipped' => 2,
+  'cancelled' => 130,
+  _ => 3,
+};
+
+Future<void> verify(
+  String action,
+  Map<String, String> options,
+  Map<String, Object> report,
+  Map<String, Map> specs,
+  Map<String, Map> packages,
+) async {
+  final root = report['root'] as String;
+  final config = report['config'] as String;
+  final linked = report['linked'] as Map?;
+  Evidence state() =>
+      Evidence(root, config, linked?['path'], existing: action == 'rerun');
+  final suites = {
+    for (final entry in specs.entries)
+      if (paths(entry.value['tests'] ?? const []).isNotEmpty)
+        entry.key: entry.value,
+  };
+  if (suites.isEmpty) block('No focused suites declared');
+  var selection = suites.keys.toSet();
+  final previous = action == 'rerun' ? state().last() : null;
+  final configHash = digest(readSmall(config));
+  if (previous != null) {
+    if (previous['configHash'] != configHash)
+      block('Configuration changed; review a fresh plan before verification');
+    selection = {
+      for (final item in previous['checks'])
+        if (item['outcome'] != 'passed') item['suite'] as String,
+    };
+  } else if (options.containsKey('--suite')) {
+    selection = options['--suite']!.split(',').toSet();
+  } else if (options.containsKey('--changed')) {
+    final changes = await changedFiles(root, options['--base'] ?? 'HEAD');
+    selection = affected(suites, changes);
+    report['changedFiles'] = changes.length;
+  }
+  if (selection.isEmpty || !suites.keys.toSet().containsAll(selection))
+    block('No matching runnable suites');
+  final analyze =
+      previous?['analyze'] == true || options.containsKey('--analyze');
+  final flutterSelected = selection.any(
+    (s) => specs[s]!['runner'] == 'flutter',
+  );
+  final define =
+      options['--dart-define'] ??
+      (flutterSelected ? (previous?['define']) : null);
+  if (define != null &&
+      (analyze ||
+          !RegExp(r'^EXPECTED_[A-Z_]{1,40}=[0-9]$').hasMatch(define) ||
+          !flutterSelected))
+    block('Expected a Flutter numeric test expectation');
+  final seconds = int.tryParse(
+    options['--timeout'] ?? '${previous?['timeoutSeconds'] ?? 120}',
+  );
+  if (seconds == null || seconds < 1 || seconds > 900)
+    block('Timeout must be 1 to 900 seconds');
+  final sandboxes = <String, Sandbox>{};
+  final checks = <Map<String, Object>>[];
+  final plan = <Map>[];
+  for (final name in selection) {
+    final check = packages[name]!;
+    final spec = specs[name]!;
+    final ready = check['outcome'] == 'passed';
+    final sandbox = ready
+        ? Sandbox(spec, check, define: define, analyze: analyze)
+        : null;
+    if (sandbox != null) sandboxes[name] = sandbox;
+    plan.add({
+      'suite': name,
+      'root': check['root'],
+      'runner': spec['runner'],
+      'command': sandbox?.command,
+      'blockers': check['blockers'],
+    });
+    checks.add({
+      'suite': name,
+      'runner': spec['runner'],
+      'outcome': ready ? 'pending' : 'blocked',
+      if (!ready) 'reason': 'Prerequisites blocked; run doctor',
+      if (sandbox != null) 'inputs': sandbox.fingerprint,
+      for (final k in ['flutter', 'dart', 'go'])
+        if (spec[k] != null) k: spec[k],
+    });
+  }
+  report['plan'] = plan;
+  report['effects'] =
+      'Offline test sandbox: read-only sources and SDK, temporary build files, private evidence on execution.';
+  if (action == 'plan') {
+    if (sandboxes.length != selection.length) exitCode = 2;
+    return;
+  }
+  final store = state();
+  final id = store.begin();
+  final repeat = [
+    'verify',
+    '--suite',
+    selection.join(','),
+    if (analyze) '--analyze',
+    if (define != null) ...['--dart-define', define],
+    '--timeout',
+    '$seconds',
+  ].join(' ');
+  final run = <String, Object>{
+    'version': 1,
+    'id': id,
+    'revision': report['revision']!,
+    'profile': 'offline',
+    'platform': Platform.operatingSystem,
+    'configHash': configHash,
+    'timeoutSeconds': seconds,
+    'startedUtc': DateTime.now().toUtc().toIso8601String(),
+    'analyze': analyze,
+    'repeat': repeat,
+    if (linked != null) 'linkedRevision': linked['revision'],
+    if (define != null) 'define': define,
+    if (previous != null) 'parent': previous['id'],
+    'checks': checks,
+    'outcome': 'interrupted',
+    'cleanup': 'unknown',
+  };
+  final runner = Runner();
+  final signals = [
+    for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm])
+      signal.watch().listen((_) => runner.cancel()),
+  ];
+  try {
+    report['evidence'] = '${store.path}/$id';
+    store.save(run);
+    stderr.writeln(
+      'Offline sandbox: ${selection.join(', ')}. Temporary writes only; saving private evidence.',
+    );
+    for (final check in checks) {
+      final name = check['suite']! as String;
+      final sandbox = sandboxes[name];
+      if (sandbox == null) continue;
+      if (runner.cancelled) {
+        check['outcome'] = 'cancelled';
+        continue;
+      }
+      stderr.writeln(
+        '$name (${packages[name]!['root']}): ${sandbox.command.join(' ')}',
+      );
+      check['outcome'] = 'running';
+      store.save(run);
+      check.addAll(
+        await runner.run(sandbox, Duration(seconds: seconds), analyze: analyze),
+      );
+      stderr.writeln(
+        '$name: ${check['outcome']} (${check['passed']} passed, ${check['failed']} failed, ${check['skipped']} skipped)',
+      );
+      store.save(run);
+    }
+    final results = checks.map((c) => c['outcome']).toSet();
+    run['outcome'] = [
+      'cancelled',
+      'error',
+      'failed',
+      'blocked',
+      'skipped',
+      'passed',
+    ].firstWhere(results.contains);
+    run['cleanup'] = sandboxes.isEmpty ? 'not required' : 'sandbox exited';
+    run['finishedUtc'] = DateTime.now().toUtc().toIso8601String();
+    store.save(run, finalReport: true);
+    report['run'] = run;
+    exitCode = statusCode(run['outcome']);
+  } finally {
+    for (final signal in signals) {
+      await signal.cancel();
+    }
+  }
+}

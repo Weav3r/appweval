@@ -49,7 +49,7 @@ List<String> paths(Object? value) {
   return value.map((e) => relative(e)).toList();
 }
 
-Map<String, Map> loadConfig(String path) {
+Map<String, Map> loadConfig(String path, {bool execution = false}) {
   final text = readSmall(path);
   Object? yaml;
   try {
@@ -63,9 +63,13 @@ Map<String, Map> loadConfig(String path) {
   final profiles = fields(config['profiles'], {'offline'});
   final capabilities = profiles['offline'];
   if (capabilities is! List ||
-      capabilities.length != 1 ||
-      capabilities.first != 'inspect') {
-    block('Only the offline inspect capability is supported');
+      !capabilities.contains('inspect') ||
+      capabilities.any((v) => v != 'inspect' && v != 'test') ||
+      capabilities.toSet().length != capabilities.length) {
+    block('Invalid offline capabilities');
+  }
+  if (execution && !capabilities.contains('test')) {
+    block('Offline tests are not enabled by this configuration');
   }
   final packages = config['packages'];
   if (packages is! Map || packages.isEmpty || packages.length > 32)
@@ -84,6 +88,9 @@ Map<String, Map> loadConfig(String path) {
       'tests',
       'generated',
       'entrypoint',
+      'changes',
+      'dependencies',
+      'go',
       'linked',
       'optional',
     });
@@ -94,7 +101,19 @@ Map<String, Map> loadConfig(String path) {
     }
     if (!roots.add('${p['linked'] == true}:$root'))
       block('Ambiguous package root');
-    if (!['flutter', 'dart'].contains(p['runner'])) block('Unsupported runner');
+    if (!['flutter', 'dart', 'go'].contains(p['runner']))
+      block('Unsupported runner');
+    final go = p['runner'] == 'go';
+    if (go &&
+        (!version(p['go']) ||
+            p.containsKey('flutter') ||
+            p.containsKey('dart') ||
+            p.containsKey('entrypoint') ||
+            p.containsKey('dependencies')))
+      block('Expected isolated Go package with an exact version');
+    if (!go && p.containsKey('go')) block('Unexpected Go pin');
+    paths(p['changes'] ?? const []);
+    paths(p['dependencies'] ?? const []);
     if (p.containsKey('flutter') || p.containsKey('dart')) {
       if (!version(p['flutter']) || !version(p['dart']))
         block('Expected exact Flutter and Dart versions');
@@ -103,6 +122,11 @@ Map<String, Map> loadConfig(String path) {
         !relative(p['entrypoint']).endsWith('.dart'))
       block('Expected Dart entrypoint');
     for (final test in paths(p['tests'] ?? const [])) {
+      if (go) {
+        if (test.contains('/') || !test.endsWith('_test.go'))
+          block('Expected a focused Go test file');
+        continue;
+      }
       if (!test.startsWith('test/') ||
           !test.endsWith('_test.dart') ||
           test.startsWith('test/integration/'))

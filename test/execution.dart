@@ -1,0 +1,226 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:appweval/src/changes.dart';
+import 'package:appweval/src/runner.dart';
+
+void check(bool ok, String reason) {
+  if (!ok) throw StateError(reason);
+}
+
+Future<void> main(List<String> args) async {
+  final tmp = Directory.systemTemp.createTempSync('appweval-run-');
+  try {
+    await exercise(tmp.path, args);
+  } finally {
+    tmp.deleteSync(recursive: true);
+  }
+  stdout.writeln(
+    'PASS: changed files, sandbox, outcomes, journals, retries and cancellation',
+  );
+}
+
+Future<void> exercise(String home, List<String> args) async {
+  final tree = '$home/repo';
+  final env = {
+    'HOME': home,
+    'PATH': '/usr/bin:/bin',
+    'DART_SUPPRESS_ANALYTICS': 'true',
+    'GIT_CONFIG_NOSYSTEM': '1',
+    'APPWRITE_API_KEY': 'secret-canary',
+  };
+  File put(String path, String text) => File(path)
+    ..createSync(recursive: true)
+    ..writeAsStringSync(text);
+  void git(List<String> cmd) {
+    final result = Process.runSync(
+      '/usr/bin/git',
+      ['-c', 'user.name=Demo', '-c', 'user.email=test@example.invalid', ...cmd],
+      workingDirectory: tree,
+      environment: env,
+      includeParentEnvironment: false,
+    );
+    check(result.exitCode == 0, 'fixture Git command failed');
+  }
+
+  final source = put('$tree/lib/app.dart', 'original');
+  put('$tree/test/a_test.dart', 'fake');
+  git(['init', '-q', '-b', 'main']);
+  git(['add', '.']);
+  git(['commit', '-qm', 'base']);
+  put('$tree/committed', 'commit');
+  git(['add', '.']);
+  git(['commit', '-qm', 'feature']);
+  put('$tree/staged', 'stage');
+  git(['add', 'staged']);
+  source.writeAsStringSync('dirty');
+  put('$tree/untracked', 'new');
+  final changes = await changedFiles(tree, 'HEAD^');
+  check(
+    changes.length == 4 &&
+        changes.containsAll([
+          'committed',
+          'staged',
+          'lib/app.dart',
+          'untracked',
+        ]),
+    'missing changes',
+  );
+  final mappings = {
+    'a': {
+      'changes': ['lib', 'shared'],
+    },
+    'b': {
+      'changes': ['backend', 'shared'],
+    },
+  };
+  check(affected(mappings, {'lib/app.dart'}).single == 'a', 'narrow');
+  for (final files in [
+    <String>{},
+    {'shared/api'},
+    {'unknown'},
+    {'lib/file', 'unknown'},
+  ]) {
+    check(affected(mappings, files).length == 2, 'conservative selection');
+  }
+  final sdk = '$home/fvm/versions/3.41.0';
+  put('$sdk/bin/cache/flutter.version.json', '{"frameworkVersion":"3.41.0"}');
+  put('$sdk/bin/cache/dart-sdk/version', '3.11.0');
+  final fake = put('$sdk/bin/cache/dart-sdk/bin/dart', '');
+  Process.runSync('/usr/bin/chmod', ['700', fake.path]);
+  final pkg = '$home/.pub-cache/hosted/pub.dev/test-1.0.0';
+  put('$pkg/bin/test.dart', 'stub');
+  put('$tree/pubspec.yaml', 'name: demo');
+  put('$tree/pubspec.lock', 'packages: {}');
+  put('$tree/.env', 'secret-canary');
+  put('$tree/.dart_tool/private.txt', 'secret-canary');
+  put(
+    '$tree/.dart_tool/package_config.json',
+    jsonEncode({
+      'configVersion': 2,
+      'generatorVersion': '3.11.0',
+      'packages': [
+        {'name': 'test', 'rootUri': 'file://$pkg'},
+      ],
+    }),
+  );
+  put('$tree/.appweval/config.yaml', '''version: 1
+profiles: {offline: [inspect, test]}
+packages:
+  sample: {root: ., runner: dart, dart: 3.11.0, flutter: 3.41.0, tests: [test/a_test.dart]}
+''');
+  void script(String body) => fake.writeAsStringSync('''#!/bin/sh
+set -e
+[ -z "\${APPWRITE_API_KEY:-}" ]
+[ ! -e /work/.env ] && [ ! -e /work/.dart_tool/private.txt ] && [ ! -e "$tree/.env" ] || exit 44
+[ ! -w lib/app.dart ] || exit 45
+[ ! -e /proc/net/route ] || [ "\$(wc -l </proc/net/route)" -eq 1 ] || exit 46
+echo secret-canary >&2
+echo 'noise secret-canary'
+$body
+''');
+  Future<Map> cli(List<String> cmd, int code, {bool cancel = false}) async {
+    final child = await Process.start(
+      args.isEmpty ? Platform.resolvedExecutable : args.single,
+      [if (args.isEmpty) 'bin/appweval.dart', ...cmd, '--worktree', tree],
+      environment: env,
+      includeParentEnvironment: false,
+    );
+    final out = child.stdout.transform(utf8.decoder).join();
+    final errors = child.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) {
+          check(!line.contains('secret-canary'), 'stderr leak');
+          if (cancel && line.startsWith('sample ('))
+            Timer(
+              const Duration(milliseconds: 200),
+              () => child.kill(ProcessSignal.sigint),
+            );
+        });
+    final exit = await child.exitCode.timeout(
+      const Duration(seconds: 15),
+      onTimeout: () {
+        child.kill(ProcessSignal.sigkill);
+        throw StateError('hung child');
+      },
+    );
+    await errors.cancel();
+    final text = await out;
+    check(
+      exit == code && !text.contains('secret-canary'),
+      'unexpected result $cmd: $exit $text',
+    );
+    return jsonDecode(text) as Map;
+  }
+
+  const done = 'echo \'{"type":"done","success":true}\'';
+  const pass =
+      'echo \'{"type":"testDone","hidden":false,"skipped":false,"result":"success"}\'';
+  await cli(['inspect', '--last'], 2);
+  await cli(['plan', '--suite', 'unmapped'], 2);
+  await cli(['plan', '--changed', '--base', 'HEAD^'], 0);
+  check(
+    !Directory('$home/.local/state/appweval').existsSync(),
+    'read-only command created state',
+  );
+  final link = Link('$tree/lib/escape.dart')..createSync('$tree/.env');
+  await cli(['verify'], 2);
+  link.deleteSync();
+  script('exit 3');
+  await cli(['verify', '--analyze'], 1);
+  script(done);
+  await cli(['verify'], 2);
+  script(
+    'echo \'{"type":"testDone","hidden":false,"skipped":true,"result":"success"}\'\n$done',
+  );
+  await cli(['verify'], 2);
+  script(
+    'echo \'{"type":"error","isFailure":true,"error":"secret-canary"}\'\necho \'{"type":"testDone","result":"failure"}\'\nexit 1',
+  );
+  final failed = await cli(['verify', '--changed'], 1);
+  final first = File('${failed['evidence']}/run.json');
+  final before = first.readAsStringSync();
+  check((first.statSync().mode & 0x1ff) == 0x180, 'report permissions');
+  final config = File('$tree/.appweval/config.yaml');
+  final original = config.readAsStringSync();
+  config.writeAsStringSync('$original\n# changed');
+  await cli(['rerun', '--failed'], 2);
+  config.writeAsStringSync(original);
+  script('$pass\n$done');
+  final retry = await cli(['rerun', '--failed'], 0);
+  check(
+    retry['run']['parent'] == failed['run']['id'] &&
+        first.readAsStringSync() == before,
+    'first failure overwritten',
+  );
+  final dir = retry['evidence'];
+  put('$dir/run.json.tmp', 'partial');
+  check(
+    (await cli(['inspect', '--last'], 0))['run']['id'] == retry['run']['id'],
+    'partial write visible',
+  );
+  script('head -c 18000000 /dev/zero');
+  final noisy = await cli(['verify'], 3);
+  check(
+    noisy['run']['checks'].single['reason'] == 'output limit exceeded',
+    'output limit',
+  );
+  script('sleep 60 & wait');
+  final timeout = await cli(['verify', '--timeout', '1'], 3);
+  check(timeout['run']['checks'].single['reason'] == 'timeout', 'timeout');
+  await cli(['verify'], 130, cancel: true);
+  check(source.readAsStringSync() == 'dirty', 'checkout changed');
+  for (final file in Directory(
+    '$home/.local/state',
+  ).listSync(recursive: true).whereType<File>()) {
+    check(
+      !file.readAsStringSync().contains('secret-canary'),
+      'evidence leaked',
+    );
+  }
+  final hidden = Events()
+    ..line('{"type":"testDone","result":"success","hidden":true}')
+    ..line('{"type":"done","success":true}');
+  check(hidden.result(0)['outcome'] == 'blocked', 'hidden test counted');
+}

@@ -1,0 +1,167 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'package:crypto/crypto.dart';
+import 'config.dart';
+
+String digest(String value) => sha256.convert(utf8.encode(value)).toString();
+
+String _privateDir(String path) {
+  final dir = Directory(path);
+  if (!dir.existsSync()) {
+    Process.runSync('/usr/bin/mkdir', [
+      '-m',
+      '700',
+      '--',
+      path,
+    ], includeParentEnvironment: false);
+  }
+  if (!dir.existsSync() ||
+      dir.resolveSymbolicLinksSync() != path ||
+      (dir.statSync().mode & 0x1ff) != 0x1c0) {
+    block('Expected a private, non-symlink state directory');
+  }
+  return path;
+}
+
+class Evidence {
+  final String path;
+  static final _id = RegExp(r'^\d{16}-[0-9a-f]{12}$');
+  static const maxBytes = 65536;
+  Evidence._(this.path);
+
+  factory Evidence(
+    String root,
+    String config,
+    String? linked, {
+    bool existing = false,
+  }) {
+    final home = Platform.environment['HOME'];
+    if (home == null ||
+        !home.startsWith('/') ||
+        Directory(home).resolveSymbolicLinksSync() != home)
+      block('Private home required');
+    final state = '$home/.local/state';
+    for (final tree in [root, ?linked]) {
+      if ('$state/appweval/'.startsWith('$tree/'))
+        block('Evidence must be outside the checkout');
+    }
+    final key = digest(jsonEncode([root, config, linked]));
+    if (existing && !Directory('$state/appweval/$key').existsSync()) {
+      block('No run for this checkout and configuration');
+    }
+    for (final part in ['$home/.local', state]) {
+      if (FileSystemEntity.isLinkSync(part)) block('Unsafe state path');
+      Directory(part).createSync();
+    }
+    final base = _privateDir('$state/appweval');
+    return Evidence._(_privateDir('$base/$key'));
+  }
+
+  List<String> _ids() =>
+      Directory(path)
+          .listSync(followLinks: false)
+          .whereType<Directory>()
+          .map((d) => d.path.split('/').last)
+          .where(_id.hasMatch)
+          .toList()
+        ..sort();
+
+  Map last() {
+    final ids = _ids();
+    if (ids.isEmpty) block('No run for this checkout and configuration');
+    final id = ids.last;
+    final file = File(local(path, '$id/run.json'));
+    if (!file.existsSync()) block('Interrupted before first journal write');
+    final data = jsonDecode(readSmall(file.path));
+    if (data is! Map ||
+        data['version'] != 1 ||
+        data['id'] != id ||
+        data['checks'] is! List)
+      block('Invalid run journal');
+    return data;
+  }
+
+  String begin() {
+    final ids = _ids();
+    final cutoff = DateTime.now()
+        .subtract(const Duration(days: 7))
+        .microsecondsSinceEpoch;
+    for (var i = 0; i < ids.length; i++) {
+      final id = ids[i];
+      if (i >= ids.length - 19 && int.parse(id.split('-').first) >= cutoff)
+        continue;
+      final dir = Directory('$path/$id');
+      final files = dir.listSync(followLinks: false);
+      if (files.any(
+        (f) =>
+            f is! File ||
+            ![
+              'run.json',
+              'summary.md',
+              'run.json.tmp',
+              'summary.md.tmp',
+            ].contains(f.path.split('/').last),
+      ))
+        continue;
+      if (files.any(
+        (f) => DateTime.now().difference(f.statSync().modified).inMinutes < 60,
+      ))
+        continue;
+      for (final file in files) {
+        file.deleteSync();
+      }
+      dir.deleteSync();
+    }
+    if (_ids().length >= 20)
+      block('Private run budget reached; wait for older runs to expire');
+    final random = Random.secure();
+    final suffix = List.generate(
+      6,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final id = '${DateTime.now().microsecondsSinceEpoch}-$suffix';
+    _privateDir('$path/$id');
+    return id;
+  }
+
+  void save(Map report, {bool finalReport = false}) {
+    final id = report['id'] as String;
+    if (!_id.hasMatch(id)) block('Invalid run identifier');
+    void atomic(String name, String content) {
+      if (utf8.encode(content).length > maxBytes)
+        block('Run report size exceeded');
+      final tmp = File('$path/$id/$name.tmp')..createSync(exclusive: true);
+      if (Process.runSync('/usr/bin/chmod', [
+            '600',
+            tmp.path,
+          ], includeParentEnvironment: false).exitCode !=
+          0) {
+        throw FileSystemException('Cannot protect evidence');
+      }
+      tmp.writeAsStringSync(content, flush: true);
+      tmp.renameSync('$path/$id/$name');
+    }
+
+    if (finalReport) {
+      final summary = StringBuffer(
+        '# Offline checks: ${report['outcome']}\n\nRun `$id` at `${report['revision']}`. Cleanup: ${report['cleanup']}.\n\n',
+      );
+      for (final check in report['checks']) {
+        final counts = report['analyze'] == true
+            ? 'analysis'
+            : '${check['passed'] ?? 0} passed, ${check['failed'] ?? 0} failed, ${check['skipped'] ?? 0} skipped';
+        summary.writeln(
+          '- ${check['suite']}: ${check['outcome']} ($counts, ${check['durationMs'] ?? 0} ms) ${check['reason'] ?? ''}',
+        );
+      }
+      summary.writeln(
+        '\nRepeat with the same checkout and config: `${report['repeat']}`.',
+      );
+      if (report['parent'] != null)
+        summary.writeln('\nPrevious run: `${report['parent']}`.');
+      atomic('summary.md', summary.toString());
+    }
+    atomic('run.json', jsonEncode(report));
+  }
+}

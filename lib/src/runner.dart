@@ -1,0 +1,165 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'sandbox.dart';
+
+// Child output may contain credentials, personal data or terminal escapes.
+// Only protocol counts and fixed diagnostics cross the evidence boundary.
+class Events {
+  int passed = 0, skipped = 0, failed = 0;
+  bool? done;
+  String? hint;
+
+  void line(String text) {
+    final expected = RegExp(r'Expected: <([0-9])>').firstMatch(text);
+    final actual = RegExp(r'Actual: <([0-9])>').firstMatch(text);
+    if (expected != null && actual != null) {
+      hint = 'Expected: <${expected[1]}> Actual: <${actual[1]}>';
+    }
+    if (text.contains('Error:') || text.contains('Compilation failed'))
+      hint ??= 'Compilation error';
+    if (!text.startsWith('{')) return;
+    Object? event;
+    try {
+      event = jsonDecode(text);
+    } on FormatException {
+      return;
+    }
+    if (event is! Map) return;
+    if (event['type'] == 'done') done = event['success'] == true;
+    if (event['type'] == 'error')
+      hint ??= event['isFailure'] == true ? 'Assertion failed' : 'Test error';
+    if (event['type'] == 'testDone') {
+      if (event['result'] != 'success') {
+        failed++;
+      } else if (event['skipped'] == true) {
+        skipped++;
+      } else if (event['hidden'] == false) {
+        passed++;
+      }
+    }
+    if (event['Action'] != null) {
+      final action = event['Action'];
+      if (event['Test'] == null) {
+        if (action == 'pass' || action == 'fail' || action == 'skip')
+          done = action == 'pass';
+      } else if (action == 'pass') {
+        passed++;
+      } else if (action == 'skip') {
+        skipped++;
+      } else if (action == 'fail') {
+        failed++;
+      }
+    }
+  }
+
+  Map<String, Object> result(
+    int code, {
+    String? stopped,
+    bool analyze = false,
+  }) {
+    final outcome = switch (stopped) {
+      'cancelled' => 'cancelled',
+      != null => 'error',
+      _ when analyze => code == 0 ? 'passed' : 'failed',
+      _ when failed > 0 => 'failed',
+      _ when skipped > 0 => 'skipped',
+      _ when code != 0 || done != true => 'error',
+      _ when passed == 0 => 'blocked',
+      _ => 'passed',
+    };
+    return {
+      'outcome': outcome,
+      'exitCode': code,
+      'passed': passed,
+      'failed': failed,
+      'skipped': skipped,
+      if (outcome != 'passed')
+        'reason':
+            stopped ??
+            hint ??
+            (analyze
+                ? 'Analyzer failed'
+                : failed > 0
+                ? 'Test failed'
+                : skipped > 0
+                ? 'Required tests skipped'
+                : passed == 0
+                ? 'No successful tests'
+                : 'Incomplete test protocol'),
+    };
+  }
+}
+
+class Runner {
+  Process? _active;
+  bool cancelled = false;
+  void cancel() {
+    cancelled = true;
+    _active?.kill(ProcessSignal.sigkill);
+  }
+
+  Future<Map<String, Object>> run(
+    Sandbox sandbox,
+    Duration timeout, {
+    bool analyze = false,
+  }) async {
+    final watch = Stopwatch()..start();
+    final events = Events();
+    final child = await Process.start(
+      '/usr/bin/bwrap',
+      sandbox.args,
+      includeParentEnvironment: false,
+    );
+    _active = child;
+    unawaited(child.stdin.close());
+    String? stopped;
+    void stop(String cause) {
+      stopped ??= cause;
+      child.kill(ProcessSignal.sigkill);
+    }
+
+    if (cancelled) stop('cancelled');
+    final timer = Timer(timeout, () => stop('timeout'));
+    var bytes = 0;
+    Stream<List<int>> bounded(Stream<List<int>> input) async* {
+      await for (final chunk in input) {
+        bytes += chunk.length;
+        if (bytes > 16 * 1024 * 1024) {
+          stop('output limit exceeded');
+          return;
+        }
+        yield chunk;
+      }
+    }
+
+    final out = bounded(child.stdout)
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .forEach(events.line);
+    final err = bounded(child.stderr)
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .forEach((s) {
+          if (s.startsWith('bwrap:')) stopped ??= 'sandbox unavailable';
+          if (s.contains('read-only') || s.contains('Read-only file system'))
+            events.hint ??= 'Sandbox write refused';
+          if (s.contains('Error:')) events.hint ??= 'Compilation error';
+        });
+    try {
+      final code = await child.exitCode;
+      await Future.wait([out, err]);
+      return {
+        ...events.result(
+          code,
+          stopped: cancelled ? 'cancelled' : stopped,
+          analyze: analyze,
+        ),
+        'durationMs': watch.elapsedMilliseconds,
+      };
+    } finally {
+      timer.cancel();
+      _active = null;
+    }
+  }
+}

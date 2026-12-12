@@ -1,6 +1,6 @@
 # appweval implementation plan
 
-Status: offline discovery implemented. See PROGRESS.md for verification and limitations. Unchecked items and later interfaces describe future behaviour. This plan does not authorize provisioning, deployment or live mutations.
+Status: offline execution and evidence implemented. See PROGRESS.md for verification and limitations. Unchecked items and later interfaces describe future behaviour. This plan does not authorize provisioning, deployment or live mutations.
 
 ## Goal
 
@@ -88,16 +88,16 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Build a small Flutter/Riverpod task board with a synthetic anonymous session, two in-memory tables, Dart task logic and a simulated completion worker.
 - [x] Check both packages with `doctor`. Run the focused backend tests, widget journey and native Linux journey. Verify isolation, duplicate handling and scoped cleanup.
 - [x] Demonstrate a deliberate receipt-count failure after cleanup and a passing retry.
-- [ ] Run the example through appweval's execution and evidence commands once implemented. Keep the School Report and RFG release gates unchanged.
+- [x] Run the example through appweval's execution and evidence commands. Keep the School Report and RFG release gates unchanged.
 - [ ] Separately verify the function via appwlocal and, after approval and isolation checks, real Appwrite authentication, persistence and event delivery.
 
 ## Phase 2. Offline execution and evidence
 
-- [ ] Implement `plan`, `verify --changed`, explicit suites, `inspect --last` and `rerun --failed`. Show the planned checks, owning directories, capabilities and side effects before execution.
-- [ ] Select checks using declared path mappings, merge-base, staged, unstaged and relevant untracked changes. Include shared-package consumers and endpoint contracts. Fall back to broader safe coverage for unknown changes. Never pass an empty plan.
-- [ ] Run Flutter with project FVM, Dart from the function package with its declared SDK and Go through an explicit adapter. Do not expose operator secrets to candidate code. Run untrusted submissions in isolated environments.
-- [ ] Stream progress, capture test counts, timings, exit codes, failure excerpts and revision fingerprints. Produce versioned JSON and a short Markdown report. Preserve the original failure when retrying.
-- [ ] Implement timeouts, cancellation, process-tree cleanup and an interruption journal. Keep evidence private and outside consumer Git trees. Redact credentials and personal data before writing. Configure expiry and size budgets.
+- [x] Implement `plan`, `verify --changed`, explicit suites, `inspect --last` and `rerun --failed`. Show the planned checks, owning directories, capabilities and side effects before execution.
+- [x] Select checks using declared path mappings, merge-base, staged, unstaged and relevant untracked changes. Include shared-package consumers and endpoint contracts. Fall back to broader safe coverage for unknown changes. Never pass an empty plan.
+- [x] Run Flutter with project FVM, Dart from the function package with its declared SDK and Go through an explicit adapter. Do not expose operator secrets to candidate code. Run untrusted submissions in isolated environments.
+- [x] Stream progress, capture test counts, timings, exit codes, failure excerpts and revision fingerprints. Produce versioned JSON and a short Markdown report. Preserve the original failure when retrying.
+- [x] Implement timeouts, cancellation, process-tree cleanup and an interruption journal. Keep evidence private and outside consumer Git trees. Redact credentials and personal data before writing. Configure expiry and size budgets.
 
 **Tests:** analyzer failure, skipped suite, noisy successful command, zero tests, hang, cancellation, redaction canaries and interrupted report writes.
 

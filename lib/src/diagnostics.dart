@@ -40,6 +40,27 @@ bool executable(String path) =>
 Map<String, Object> inspectPackage(String base, Map spec) {
   final root = local(base, spec['root']);
   final issues = <String>[];
+  if (spec['runner'] == 'go') {
+    final sdk =
+        '${Platform.environment['HOME']}/.local/share/mise/installs/go/${spec['go']}';
+    final tests = paths(spec['tests'] ?? const []);
+    if (!executable('$sdk/bin/go') ||
+        !File('$sdk/VERSION').existsSync() ||
+        readSmall('$sdk/VERSION').split('\n').first != 'go${spec['go']}')
+      issues.add('Missing exact Go installation');
+    for (final path in ['go.mod', ...tests]) {
+      if (!File(local(root, path)).existsSync()) issues.add('Missing $path');
+    }
+    return {
+      'root': root,
+      'runner': 'go',
+      'sdk': sdk,
+      'go': spec['go'],
+      'tests': tests,
+      'blockers': issues,
+      'outcome': issues.isEmpty ? 'passed' : 'blocked',
+    };
+  }
   final flutter = spec['flutter'];
   final dart = spec['dart'];
   final client = spec['runner'] == 'flutter';

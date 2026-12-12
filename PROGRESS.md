@@ -34,6 +34,14 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - `EXPECTED_RECEIPTS=2` failed as intended after cleanup (expected two, observed one, exit 1). The normal retry passed. See `examples/task_board/README.md` for commands.
 - Flutter and Dart ran the tests directly. The SDK transport, tables and worker delivery are simulated. The function entrypoint was tested with a fake context. No console project, provisioning, deployment, live authentication, actual event delivery or changes to either pilot.
 
+## Phase 2: offline execution exit verified
+
+- Implemented `plan`, `verify` (including changed paths, explicit suites and analysis), `inspect --last` and `rerun --failed`. See [offline execution](docs/execution.md). Root config defaults to inspection only. Pilot examples explicitly declare focused offline tests.
+- Checked the Linux sandbox with synthetic credentials, a private file, read-only source and a network route check before running pilot code. Tests cover staged, unstaged, untracked and committed changes, conservative fallback, interrupted writes, redaction, analysis failure, noisy output, skips, zero tests, output budget, timeout and cancellation. Source and compiled CLI checks passed.
+- School Report `a06e0b1`: 6 student policy tests passed (`1797098847984806-003bb6dfc3a5`). RFG `4fbe4d5`: 12 Flutter and 17 Dart attendance tests passed (`1797098847888024-b6974bf07dfc`). Initial RFG client run hit a read-only Flutter cache stamp. An ephemeral cache overlay fixed it; the focused retry and a fresh run passed. No SDK or consumer files were changed.
+- Task board: `verify --changed` passed 1 widget and 5 Dart tests. Both analyzer checks passed. Deliberate two-receipt expectation failed with one actual receipt (`1797098917330548-e93262530f3e`). Retry `1797098927166003-4a07624ccd0d` passed, `inspect` matched, and the first report was byte-for-byte unchanged. An isolated single-package Go 1.23.12 smoke test passed.
+- Limits: Linux Bubblewrap only. Source fingerprints cover selected inputs, not every dependency cache file. Reports intentionally omit raw output. No live targets, devices, dashboard or worker delivery were exercised in this phase.
+
 ## Next gate
 
-Phase 2: build offline test planning, focused verification and private evidence. Use Task board's receipt failure to check first-failure preservation and retry. Keep distribution and final journey acceptance open for explicit sign-off. Before running consumer code, verify the execution environment can isolate credentials and prevent unintended network access.
+Phase 3: prove appwlocal orchestration against a synthetic smoke workspace only. Keep live attestation, distribution and final journey acceptance open. Consult the operator before changing shared runtime state.

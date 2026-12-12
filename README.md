@@ -1,6 +1,6 @@
 # appweval
 
-Read-only, offline diagnostics for Flutter and Appwrite worktrees. `doctor` checks the selected checkout and declared package prerequisites. It **does not run tests**, verify a device or authorize a backend.
+Offline test planning and execution for Flutter and Appwrite worktrees. `doctor` checks prerequisites. `plan` previews the checks. `verify` runs them in a Linux Bubblewrap sandbox and saves private JSON and Markdown evidence. No command authorizes a live backend.
 
 For a small runnable example, start with [Task board](examples/task_board/README.md). It has a Flutter client, an offline Dart backend and a native Linux test. It needs no Appwrite project.
 
@@ -20,6 +20,18 @@ dart bin/appweval.dart doctor --worktree ../rfg_app/.worktrees/care-note-read-re
 
 Both commands print one JSON object. Exit 0 means dry-run succeeded or all required prerequisites passed. Inspect individual optional blockers. Exit 2 means blocked or invalid input; 3 means Git unavailable. See [configuration and limits](docs/discovery.md).
 
+## Run focused tests
+
+After restoring [Task board](examples/task_board/README.md), run from this repo:
+
+```sh
+dart bin/appweval.dart plan --changed --config examples/task-board.yaml
+dart bin/appweval.dart verify --changed --config examples/task-board.yaml
+dart bin/appweval.dart inspect --last --config examples/task-board.yaml
+```
+
+See [execution and evidence](docs/execution.md) for pilot commands, sandbox requirements, failure reproduction and retries.
+
 ## Self-tests
 
 ```sh
@@ -28,6 +40,7 @@ dart test/self_test.dart
 dart test/cancel_probe.dart
 dart compile exe bin/appweval.dart -o .dart_tool/appweval
 dart test/self_test.dart .dart_tool/appweval
+dart test/execution.dart .dart_tool/appweval  # requires /usr/bin/bwrap
 dart compile exe test/cancel_probe.dart -o .dart_tool/cancel
 .dart_tool/cancel
 ```

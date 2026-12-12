@@ -8,10 +8,12 @@ Pass `--project PATH` or `--worktree PATH` to select a checkout, otherwise the c
 
 ## Version 1
 
-See [School Report](../examples/school-report.yaml) and [RFG](../examples/rfg.yaml). The only profile is `offline` with capability `inspect`. `packages` maps identifiers to:
+See [School Report](../examples/school-report.yaml) and [RFG](../examples/rfg.yaml). The only profile is `offline`. The default capability is `inspect`. Add `test` to enable sandboxed tests on an explicit CLI request. `packages` maps identifiers to:
 
 - `root`: `.` or a relative package directory. `linked: true` uses the explicit `--link PATH` directory as its base and records its Git revision. There is one linked source in v1. Use the external Phoenix package directory, not the same-named Flutter directory. After an approved cutover, configure a root inside Flutter and remove `linked`. There is no fallback.
 - `runner`: `flutter` for the FVM client or `dart` for a package using the Dart SDK bundled in a named Flutter release. Set exact `flutter` and `dart` versions together. Missing pins block that package. Standalone consumer SDK layouts are not supported yet. The toolkit runtime is independent.
+- `runner: go` requires an exact `go` version from mise, `go.mod` and explicit top-level `_test.go` files. See [adapter limits](execution.md).
+- `changes` lists repo-relative path prefixes for a suite. `dependencies` lists local Dart package directories relative to the suite root. Include shared paths in every affected suite.
 - `entrypoint`: relative Dart function file. `generated` lists representative generated files. `tests` maps this package to specific `test/..._test.dart` files, not arbitrary commands or integration directories. Paths through symlinks are refused. Test lists are candidates for review, never permission to execute.
 - `optional: true` means missing prerequisites do not block unrelated required packages. Invalid configurations still fail. At least one package must be required.
 

@@ -1,6 +1,6 @@
 version: 1
 profiles:
-  offline: [inspect]
+  offline: [inspect, test]
 packages:
   client:
     root: .
@@ -8,6 +8,7 @@ packages:
     flutter: 3.50.0
     dart: 3.14.0
     generated: [lib/utils/r.dart, lib/core/models/user_immutable_info.freezed.dart]
+    changes: [lib, test, api_config/functions/shared, api_config/functions/awr_func]
     tests:
       - test/attendance_confirmation_filter_test.dart
       - test/attendance_vote_submission_gate_test.dart
@@ -17,6 +18,7 @@ packages:
     flutter: 3.24.3
     dart: 3.5.3
     entrypoint: lib/main.dart
+    changes: [api_config/functions/awr_func, api_config/functions/shared, lib/features/dashboard/presentation/attendance, lib/core]
     tests:
       - test/attendance/attendance_confirmation_router_test.dart
       - test/attendance/attendance_helpers_test.dart

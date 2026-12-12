@@ -1,6 +1,6 @@
 version: 1
 profiles:
-  offline: [inspect]
+  offline: [inspect, test]
 packages:
   client:
     root: .
@@ -8,6 +8,8 @@ packages:
     flutter: 3.41.0
     dart: 3.11.0
     generated: [lib/app_routes.g.dart, lib/r.dart]
+    dependencies: [packages/appwrite_cursor_pagination]
+    changes: [lib, test, packages, pubspec.yaml, pubspec.lock]
     tests:
       - test/features/students/presentation/student_form_id_policy_test.dart
       - test/features/org_settings/data/org_settings_student_id_policy_test.dart
