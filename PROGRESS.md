@@ -18,7 +18,14 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Ran the README commands with Dart 3.10.8: offline locked restore, formatting, analysis, source and compiled self-tests and cancellation probes passed. Synthetic tests compared fixture contents across discovery and refusals, including a dirty detached worktree, wrong SDK, stale links, invalid paths, conflicting targets, production aliases and missing authorization.
 - School Report `doctor` passed required client prerequisites. Linked Phoenix resolved to `350fe70` but remains optional and blocked: restored metadata says Dart 3.11.1 / Flutter 3.41.4, not an approved pin.
 - RFG `doctor` passed client and `awr_func` prerequisites using separate toolchains. Optional `main` lacks a lockfile and restored package metadata. No consumer tests ran. No consumer files, schemas, devices or services were changed.
-- Live operations are denied unconditionally. The unchecked live target proof and Phoenix provisioning split must precede any live use. No live policy format, credential access or Phoenix migration was introduced.
+- Live operations remain denied unconditionally. No credentials, live services or Phoenix migration were used.
+
+## Phase 1 follow-up: synthetic target safeguards
+
+- Preserved School Functions work on `tmp/appweval-pre-safety`: `2d70dc4` captures the staged index, `2c876fb` adds tracked working changes and the new handler and test. The original `main` checkout and index remain in place. Private files, backups and an unreviewed local script were left untracked.
+- Phoenix `appweval/phoenix-safety` at `5c19462` is based on clean `350fe70`, not the WIP snapshot. The isolated worktree is `.dart_tool/phoenix-safety`. Provisioning now requires explicit opt-in. Suite setup checks existing schema, user and allowance rather than creating them. Exact project allowlisting is mandatory. Focused analysis, both shell syntax checks and three offline tests passed using the existing lock and Dart 3.11.1. No integration suite ran. Review and merge separately before relying on these guards in the primary checkout.
+- Added the machine policy parser, optional `doctor --check-policy NAME` and synthetic comparison of four independent identities. Analysis and source/compiled CLI self-tests passed. Missing machine policy correctly blocked the requested check (exit 2). No machine policy was installed.
+- Open: independently attest actual isolated targets and runtimes before connecting a live adapter. A passing synthetic comparison is not proof of a live target. No production changes.
 
 ## Next gate
 

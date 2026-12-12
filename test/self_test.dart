@@ -1,12 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
 import 'discovery.dart';
+import 'target_policy.dart';
 
 void check(bool ok, String label) {
   if (!ok) throw StateError(label);
 }
 
 Future<void> main(List<String> args) async {
+  checkTargetPolicy();
   final tmp = Directory.systemTemp.createTempSync('appweval-');
   try {
     final primary = '${tmp.path}/primary';
@@ -106,7 +108,7 @@ Future<void> main(List<String> args) async {
     );
     await checkFakes(linked);
     stdout.writeln(
-      'PASS: worktrees, config, SDK checks, offline refusals, fake appwlocal and Appwrite',
+      'PASS: target policy, worktrees, config, SDK checks, offline refusals, fake appwlocal and Appwrite',
     );
   } finally {
     tmp.deleteSync(recursive: true);

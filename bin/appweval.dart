@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:appweval/src/config.dart';
 import 'package:appweval/src/diagnostics.dart';
+import 'package:appweval/src/target_policy.dart';
 
 Future<void> main(List<String> args) async {
   final report = <String, Object>{
@@ -9,7 +10,7 @@ Future<void> main(List<String> args) async {
     'profile': 'offline',
     'liveAllowed': false,
     'liveBlocker':
-        'No trusted endpoint, dedicated project allowlist or verified runtime. Live operations are disabled.',
+        'No verified live runtime evidence. Live operations are disabled.',
   };
   try {
     final options = parse(args);
@@ -67,12 +68,17 @@ Future<void> main(List<String> args) async {
       report['scope'] = 'offline-prerequisites';
       report['packages'] = packages;
       report['optional'] = optionalChecks(options['--appwlocal']);
+      final alias = options['--check-policy'];
+      if (alias != null) {
+        machinePolicy(alias).checkExpiry(DateTime.now().toUtc());
+        report['policy'] = 'valid configuration only';
+      }
     }
   } on FormatException catch (error) {
     report['reason'] = error.message;
     exitCode = 2;
   } on ProcessException {
-    report['reason'] = 'Git unavailable';
+    report['reason'] = 'Required system tool unavailable';
     exitCode = 3;
   } on FileSystemException {
     report['reason'] = 'Cannot resolve or read selected paths';
@@ -96,7 +102,7 @@ Map<String, String> parse(List<String> args) {
     '--worktree',
     '--profile',
     '--project',
-    if (!init) ...['--link', '--config', '--appwlocal'],
+    if (!init) ...['--link', '--config', '--appwlocal', '--check-policy'],
   };
   for (var i = 1; i < args.length; i++) {
     final key = args[i];

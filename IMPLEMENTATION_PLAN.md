@@ -74,9 +74,10 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Separate tracked configuration from trusted machine policy and private credentials. Default to offline mode. A repository can narrow permissions but cannot grant itself more. Never execute project hooks during discovery.
 - [x] Check SDKs, lockfiles, generated sources, runner availability, ports, devices and fixture prerequisites. Distinguish optional capabilities from blockers. Never install dependencies, rewrite lockfiles, run code generation or switch branches during diagnosis.
 - [x] Deny all live access and mutations in the offline preview, including repository-provided target aliases.
-- [ ] Before live access require an explicit trusted endpoint and dedicated project ID. Before mutation also verify database, tenant, actor, runtime identity and permitted operation. Prove that the client, direct database calls, functions and workers agree. Fail closed for unknown, mixed, production or stale targets.
+- [x] Implement and test the offline policy gate for an explicit trusted endpoint, dedicated project, database, tenant, actor, per-role runtime identities and permitted operations. Reject unknown, mixed, production or stale observations.
+- [ ] Before enabling live access, obtain independent evidence from each real client, direct database connection, function and worker. Verify agreement through the policy gate before operations and recheck before mutation.
 - [x] Keep project creation, API key creation, schema changes, deployments and full resets out of normal verification.
-- [ ] Split Phoenix provisioning from validation and require a nonempty project allowlist before using its harness.
+- [x] Split Phoenix provisioning from validation and require a nonempty project allowlist before using its harness (implemented on `appweval/phoenix-safety`, not yet merged).
 
 **Tests:** detached HEAD, dirty tree, stale symlink, wrong SDK, absent allowlist, conflicting targets, untrusted hooks and production-linked dev alias. Assert zero mutation on refusal.
 
