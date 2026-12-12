@@ -1,0 +1,228 @@
+# appweval implementation plan
+
+Status: proposed. All CLI commands and interfaces below describe future behaviour. This plan does not authorize provisioning, deployment or live mutations.
+
+## Goal
+
+Let an agent reproduce a bug, edit code, operate the running Flutter app, inspect the backend result, fix failures and repeat without requiring the developer to drive the UI. Give the developer a short report they can review from a phone showing what passed, what failed, what was never tested and whether cleanup succeeded.
+
+The first end-to-end release must work in both School Report and RFG. A second agent should be able to repeat the same journey in another worktree without borrowing a developer login, guessing record IDs or touching production.
+
+## Boundaries
+
+| Owner | Responsibility |
+| --- | --- |
+| `~/Projects/appweval` | Independent CLI, versioned configuration, safety checks, execution, evidence, adapters, self-tests, docs and reusable agent skill. |
+| `~/Projects/appwlocal` | Function lifecycle, runtime logs and execution archive. Later, a phone view of evaluation results. Integrate through its HTTP API. |
+| Consumer repository | `.appweval/` configuration, scenario definitions, fixtures, assertions, UI selectors and package-specific tests. Tests remain usable without appweval. |
+| Operator or CI administrator | Approved targets, provisioning, private credentials, devices, retention policy and trusted acceptance tests. A candidate branch cannot grant itself access. |
+
+Do not build another function runner, schema migration engine, Flutter test framework or mandatory hosted service. Keep domain concepts such as orgs and assemblies in consumer adapters. Offline checks must not require Pi, a dashboard, Appwrite credentials or a specific Git layout.
+
+## Pilot baselines
+
+### School Report
+
+- Flutter: `~/Projects/simple_school_report`. Reuse `test/features/students/`, `test/features/org_settings/`, `integration_test/cts_readable_warnings_matrix_test.dart` and `docs/readable_class_summary_warnings_test_results.md`.
+- Phoenix currently lives under `~/Projects/appw_functions/school_functions/phoenix` in the parent Git repository. Reuse `test/integration/`, `tool/it_prepare.dart` and the test contract. The integration harness can patch schema even without bootstrap schema sync. An empty project allowlist currently skips the project check. Both gateway and pipeline suites currently test org creation, not worker completion.
+- Local Phoenix workspace: `~/Projects/oci_appwrite/local`. Recompute and PDF sources are under the Flutter checkout's `appwrite/school_functions/`. Both workspace configurations advertise overlapping functions. Resolve the real entrypoint, not just the function name. Keep the promotion worker dry-run only with processing disabled.
+- Flutter function routing and direct Appwrite clients select targets separately. Localhost does not imply test data. Do not trust saved sessions or use the fixed-target CTS score writer for automatic setup.
+
+### RFG
+
+- Reference worktree: `~/Projects/rfg_app/.worktrees/care-note-read-reuse`, branch `feature/care-note-read-reuse`, inspected at `4fbe4d5`. Reconfirm the requested worktree at run time. The Riverpod 3 migration resolved the older checkout's `custom_lint` conflict.
+- Respect the worktree's `AGENTS.md`, FVM pin and lockfiles. Backend packages have a separate verified Dart 3.5.3 SDK through Flutter 3.24.3. Do not upgrade packages, replace dependencies or switch SDKs to bypass a failed check.
+- Never modify, import or deploy `api_config/appwrite.json`. Review `scripts/build_dev_apk.sh`, `.handoff/care-dev-sample-fixtures.md` and `api_config/dev_verification/`. Reuse the existing dev seeders and verification scripts after reviewing their target guards and side effects.
+- `main` and `awr_func` are request handlers. `users_parity` handles events. Simulated events do not prove actual Appwrite delivery. Isolate notifications, emails, SMS and other external effects.
+
+## Release sequence
+
+| Milestone | Scope | Proof |
+| --- | --- | --- |
+| Offline preview | Phases 0–2 | Identify both worktrees, select tests, run offline and save reproducible results. |
+| First end-to-end release | Phases 3–6 | One isolated UI-to-backend journey in each app, with a known failure, retry and verified teardown. |
+| Agent debugging | Phases 7–8 | Interactive inspection, request correlation, worker outputs and event delivery. |
+| Shared operation | Phases 9–10 | Phone review, CI, independent agent evaluation and third-project onboarding. |
+
+Each phase ends in a runnable demonstration, tests, updated documentation and a list of remaining limitations. Do not block the pilots on a finished dashboard or full platform coverage.
+
+## Phase 0. Repository and baseline
+
+- [ ] Initialize `~/Projects/appweval` as an independent Git repository if needed. Add `README.md`, `AGENTS.md`, sensitive-file ignore rules, a security policy and short decision records. No remote or publication without approval.
+- [ ] Prototype a standalone Dart CLI independent of consumer dependency graphs. Compare a compiled binary with a pinned runtime for installation, subprocess cancellation, structured output and portability. Record the decision before adding dependencies.
+- [ ] Inventory safe test commands, SDKs, package boundaries, generated files, fixture tools and existing failures for both consumers. Do not run an unrestricted backend test suite if it may start live integration tests.
+- [ ] Create a synthetic Git repository with two worktrees, fake Appwrite responses and a simulated appwlocal API for toolkit self-tests. Use no real credentials.
+- [ ] Agree on the two pilot journeys and their independent acceptance criteria.
+
+**Exit:** self-tests run offline after dependency restoration. Both pilots have a documented baseline and explicit unknowns.
+
+### Parallel track: Phoenix migration
+
+Treat the migration as a separate School Report change, not a prerequisite for appweval. Support both layouts until cutover.
+
+- [ ] Identify authoritative refs, outstanding worktrees, uncommitted changes, historical paths and shared files. Back up refs and working changes separately. Audit historical files for secrets before import.
+- [ ] Extract Phoenix history in a disposable clone and rewrite paths under `appwrite/school_functions/phoenix/`. Retain the commit map. Compare source trees, authorship, dates and representative histories. Review the merge on an isolated Flutter branch. Preserve the original repository.
+- [ ] Validate builds, package vendor parity, integration tooling, appwlocal source resolution, docs and CI. Update configuration only through approved project workflows. Leave canonical schema docs and scripts with their existing owner unless separately approved.
+- [ ] Document switching the authoritative workspace and rolling back to the old profile. Do not remove live resources or original history.
+
+**Exit:** the selected profile resolves the intended Phoenix revision before and after migration with no silent fallback to the primary checkout.
+
+## Phase 1. Discovery, configuration and safety
+
+- [ ] Implement `init --dry-run`, `doctor`, `--project`, `--worktree`, `--profile` and `--json`. Discover the Git root from the selected path, resolve symlinks and record linked repository revisions. Require a choice on ambiguity. Never choose a worktree by age or commit count.
+- [ ] Define versioned `.appweval/config.yaml` with package roots, toolchains, function entrypoints, capabilities, profiles and test mappings. Reject unsupported versions, unsafe paths and ambiguous targets. Do not overwrite existing files.
+- [ ] Separate tracked configuration from trusted machine policy and private credentials. Default to offline mode. A repository can narrow permissions but cannot grant itself more. Never execute project hooks during discovery.
+- [ ] Check SDKs, lockfiles, generated sources, runner availability, ports, devices and fixture prerequisites. Distinguish optional capabilities from blockers. Never install dependencies, rewrite lockfiles, run code generation or switch branches during diagnosis.
+- [ ] Before live access require an explicit trusted endpoint and dedicated project ID. Before mutation also verify database, tenant, actor, runtime identity and permitted operation. Prove that the client, direct database calls, functions and workers agree. Fail closed for unknown, mixed, production or stale targets.
+- [ ] Keep project creation, API key creation, schema changes, deployments and full resets out of normal verification. Split Phoenix provisioning from validation and require a nonempty project allowlist before using its harness.
+
+**Tests:** detached HEAD, dirty tree, stale symlink, wrong SDK, absent allowlist, conflicting targets, untrusted hooks and production-linked dev alias. Assert zero mutation on refusal.
+
+**Exit:** `doctor --json` describes the exact checkout and toolchains for each pilot, what can run safely and why any live step is blocked.
+
+## Phase 2. Offline execution and evidence
+
+- [ ] Implement `plan`, `verify --changed`, explicit suites, `inspect --last` and `rerun --failed`. Show the planned checks, owning directories, capabilities and side effects before execution.
+- [ ] Select checks using declared path mappings, merge-base, staged, unstaged and relevant untracked changes. Include shared-package consumers and endpoint contracts. Fall back to broader safe coverage for unknown changes. Never pass an empty plan.
+- [ ] Run Flutter with project FVM, Dart from the function package with its declared SDK and Go through an explicit adapter. Do not expose operator secrets to candidate code. Run untrusted submissions in isolated environments.
+- [ ] Stream progress, capture test counts, timings, exit codes, failure excerpts and revision fingerprints. Produce versioned JSON and a short Markdown report. Preserve the original failure when retrying.
+- [ ] Implement timeouts, cancellation, process-tree cleanup and an interruption journal. Keep evidence private and outside consumer Git trees. Redact credentials and personal data before writing. Configure expiry and size budgets.
+
+**Tests:** analyzer failure, skipped suite, noisy successful command, zero tests, hang, cancellation, redaction canaries and interrupted report writes.
+
+**Exit:** run School Report student policy tests and RFG attendance tests from the selected worktrees. Demonstrate a synthetic failure with a reproducible command. No dashboard or backend required.
+
+## Phase 3. Function orchestration through appwlocal
+
+- [ ] Implement an HTTP adapter using `~/Projects/appwlocal/API.md`. Discover workspaces via `/api/state`. Match canonical paths and entrypoints. Track owned versus borrowed runtimes.
+- [ ] Implement `up`, `status`, `invoke` and `down`. Use the configured exact Origin for JSON POSTs. Poll accepted actions to readiness and probe a safe application endpoint. Check transport status, inner function status and application response separately. Treat truncated evidence as incomplete.
+- [ ] Fingerprint sources, vendored dependencies, runtime versions and relevant non-secret configuration. Detect stale prebuilt bundles. Rebuild only owned runtimes when authorized. Never restart another developer's process to resolve a conflict.
+- [ ] Lease function IDs, source directories, ports and devices. The existing runner prevents simultaneous use of the same function ID or source. Serialize conflicts or report `blocked`; separate ports alone are insufficient.
+- [ ] Record stable dashboard execution IDs for dashboard invocations. Direct Flutter requests need separate tracing. Keep the management API on trusted interfaces. Origin checks are not authentication.
+
+**Tests:** accepted but failed startup, stale bundle, wrong path, busy runtime, timeout, nested HTTP 500, truncation and lost runner. Then use the bundled appwlocal smoke example without consumer credentials.
+
+**Exit:** smoke success and deliberate function failure are classified correctly. Shutdown leaves borrowed services untouched.
+
+## Phase 4. Fixtures and scoped cleanup
+
+- [ ] Define an adapter lifecycle: plan, prepare, verify prerequisites, describe, cleanup and verify cleanup. Return opaque handles, not credentials. Give each run a unique namespace. Journal resources as they are allocated.
+- [ ] Distinguish borrowed read-only fixtures from disposable owned fixtures. Never clean up borrowed data. Validate roles, memberships, policy and derived state before driving the UI. Invalid prerequisites are blocked checks, not product failures.
+- [ ] Extend Phoenix seed primitives and run tagging. Wrap reviewed RFG development seeders and verifiers rather than duplicating business logic. Require proof of the actual target and resource ownership before writes.
+- [ ] Use least-privilege synthetic actors with short-lived sessions. Keep privileged assertions separate from the application actor. Include a second org or assembly for negative authorization tests.
+- [ ] Implement dry-run cleanup, idempotent targeted deletion of owned test records and crash recovery. Drain or fence jobs first. Clean derived data, dependents, core records and operational markers in order. Use cursor pagination. Never delete schema resources. Quarantine uncertain ownership rather than guessing.
+
+**Tests:** interrupted seeding, duplicate invocation, concurrent runs, foreign tenant, outstanding job, failed cleanup and a second cleanup attempt. Verify another run's resources remain intact.
+
+**Exit:** both pilots can establish, verify and retire a minimal fixture twice without manual ID lookup. Report unresolved residue as a required failure.
+
+## Phase 5. Flutter UI and scenario execution
+
+- [ ] Start with Flutter `integration_test` on Linux where supported. Check each app's platform dependencies. Use RFG's isolated Android dev build on an emulator if Linux is unsupported. Never silently substitute a widget test for a device run.
+- [ ] Launch with isolated application storage, identity and test configuration. Verify actor, tenant and backend before action. Provide debug-only function URL configuration for each platform. Keep runner management ports inaccessible to test devices.
+- [ ] Build helpers for sign-in, navigation, stable keys, semantics, text input, scrolling, condition waits and exception capture. Replace fixed sleeps with bounded waits that explain the last visible state.
+- [ ] Define small scenario manifests referencing existing application tests. Specify prerequisites, actors, allowed operations, assertions, deadlines, evidence and teardown. Keep business logic in tested code rather than a complex YAML language.
+- [ ] Capture screenshots only on safe synthetic screens. Record sanitized failures. Prove persistence by an independent read or fresh session, not a screenshot alone.
+
+**Tests:** expired session, wrong actor, missing widget, infinite spinner, layout overflow, denied action, network outage and retry. Verify failed assertions still trigger cleanup.
+
+**Exit:** an agent can start without a developer session, reach a verified screen, demonstrate a controlled failure and rerun after a change.
+
+## Phase 6. Prove both pilot journeys
+
+### School Report: student ID policy
+
+- [ ] Create a school, teacher, class and second unrelated organization. Enable automatic IDs in the approved test environment.
+- [ ] Enroll through Flutter without entering an ID. Verify the backend assigned one and the reopened form shows it read-only.
+- [ ] Exercise manual policy, optional input and blank-edit preservation. Verify persisted values and deny access from the unrelated org.
+- [ ] Demonstrate that a deliberately wrong expectation fails at the intended step in a disposable test. Restore it and repeat.
+
+### RFG: attendance confirmation
+
+- [ ] Use a synthetic assembly, eligible member, valid attendance window and second assembly. Confirm expected behaviour against existing Flutter and `awr_func` tests.
+- [ ] Confirm attendance through the UI. Verify the persisted state independently. Reopen the app, retry and check that no duplicate is created. Verify cross-assembly denial.
+- [ ] Try an ineligible member or closed window. Confirm a visible failure and no unauthorized record. Do not send real notifications.
+
+**Release gate:** run each journey twice from clean fixture state and once in another worktree. Require correct negative results, verified teardown, no cross-run contamination and no manual intervention after provisioning. Publish a short runbook for each pilot. Do not claim end-to-end coverage until the gate passes.
+
+## Phase 7. Interactive debugging and tracing
+
+- [ ] Evaluate Dart/Flutter MCP tools, VM service, Flutter test bindings and browser automation for route inspection, semantics, input, screenshots, exceptions, hot reload and attach/detach. Choose the smallest supported driver for each platform.
+- [ ] Implement a session workflow: launch or explicitly attach, inspect, act, observe, reload, retry and detach. Keep debug controls out of release builds. Confirm hot-reload fixes with a clean launch.
+- [ ] Propagate run and request IDs through trusted test paths. Join Flutter steps, Phoenix requests, dashboard executions, queue IDs and worker outputs. Distinguish exact links from inferred ones. Do not attribute whole-run logs to one request.
+- [ ] Show a timeline identifying the last successful step and first failure. Prefer metadata instrumentation to raw traffic capture. Consider a development proxy only for remaining gaps.
+
+**Exit:** follow a failed UI request to its backend cause, fix it and preserve sanitized before-and-after results.
+
+## Phase 8. Async pipelines and platform coverage
+
+- [ ] School Report: create healthy and missing-gradebook CTS fixtures. Verify warning text, stale evidence, outage and retry. Enqueue recompute, poll for a current derived summary, request a PDF and verify its tenant and expected synthetic content.
+- [ ] RFG: exercise `users_parity` with synthetic events, duplicate delivery and unauthorized input. Add a separately gated real Appwrite delivery check. Never report a simulated event as real delivery.
+- [ ] Add bounded polling, terminal failure detection, retry diagnostics and stale-output checks. Test cancellation with outstanding jobs. Do not drain unrelated queues.
+- [ ] Expand to Android emulator and web where supported. Verify screen sizes, networking and native plugins. Add physical devices and iOS only with appropriate hosts and operator approval.
+
+**Exit:** a stalled worker, stale output or missing event cannot yield a passing pipeline. Reports identify platform and event origin.
+
+## Phase 9. Phone monitoring and CI
+
+- [ ] Expose sanitized summaries through an opt-in appwlocal integration. Start read-only: project, worktree, current step, failed assertion, evidence links and cleanup status.
+- [ ] Require authentication and authorization before remote access. Review tailnet restrictions. No arbitrary shell execution, raw archives or filesystem browsing. Later allow rerun and cancellation only for approved scenarios with ownership checks and an audit log.
+- [ ] Add toolkit CI for unit tests, fake API contracts, redaction, schema compatibility and cancellation. Add consumer CI separately, starting with offline Flutter and function checks. Record baseline failures explicitly.
+- [ ] Use protected runners for live tests, least-privilege credentials, concurrency limits and expiring evidence. Never expose test credentials to untrusted pull-request code.
+
+**Exit:** a phone user can distinguish a product failure from a blocked environment and see cleanup state. CI reproduces the local offline check.
+
+## Phase 10. Independent agent evaluation and onboarding
+
+- [ ] Ship a reusable agent skill and short consumer instructions: identify risk, reproduce, implement, run focused checks, exercise the affected boundary, inspect failures, retry and report evidence. Document permission boundaries.
+- [ ] Separate exploratory checks from scored evaluation. Pin evaluator, acceptance suite, fixture, toolchain and baseline revisions outside candidate control. Isolate candidate code, credentials, device sessions and data namespaces. Worktrees alone are not security boundaries.
+- [ ] Compare agents against identical criteria. Record behavioural outcomes, regressions, retries, duration, blockers and cleanup. Never average away a mandatory failure. Retain first failures and identify flaky retries.
+- [ ] Onboard a third Flutter + Appwrite project with `init --dry-run`. Remove any remaining pilot-specific assumptions. Publish adapter documentation and a configuration upgrade policy.
+
+**Exit:** two branches can be compared under the same trusted criteria without sharing accounts, runtime state or fixtures.
+
+## Proposed layout and command contract
+
+```text
+appweval/
+  bin/                    CLI entrypoint
+  lib/src/                policy, configuration, execution, evidence, adapters
+  test/                   unit, contract and synthetic worktree tests
+  examples/               sanitized manifests and sample projects
+  docs/                   decisions, operator runbooks and adapter guide
+  skills/                 reusable agent instructions
+
+<consumer>/.appweval/
+  config.yaml             versioned project and package map
+  scenarios/              named journeys and required checks
+  fixtures/               reviewed setup and cleanup adapters
+  assertions/             domain verification code
+  profiles/               non-secret capabilities and target aliases
+```
+
+```sh
+appweval init --dry-run
+appweval doctor --worktree <path> --profile offline --json
+appweval plan --changed
+appweval verify --changed
+appweval scenarios
+appweval run student-id-policy --profile isolated-dev --device linux
+appweval run attendance-confirmation --profile isolated-dev --device <emulator>
+appweval inspect --last
+appweval rerun --failed
+appweval cleanup --run <id> --dry-run
+```
+
+### Run and evidence contract
+
+- Resolve source, check permissions, acquire leases, prepare fixtures, execute, assert, collect evidence, clean up, release leases and finalize. Journal transitions for recovery after interruption.
+- Record schema version, run ID, parent run, source revisions, dirty fingerprints, evaluator version, profile alias, platform, SDKs, outcomes, timings, evidence references, cleanup and unresolved risks. Do not copy raw source diffs or secrets.
+- Outcomes: `passed`, `failed`, `blocked`, `skipped`, `cancelled`, `error`. A required check that did not run cannot pass. Explain optional skips. Record cleanup independently. Proposed exit codes: 0 pass, 1 assertion failure, 2 blocked or invalid configuration, 3 infrastructure or cleanup error, 130 interrupted.
+- Machine output: stable JSON on stdout, progress on stderr, optional JSONL events. Human output: short summary, first failure, reproduction command, evidence path and outstanding cleanup.
+- Store run files under a private OS state directory outside consumer repositories. Use restrictive permissions, safe filenames, allowlisted metadata and expiry. Treat screenshots, logs, URLs and API responses as sensitive. Store credentials separately and only as long as needed.
+
+## Open decisions and first milestone
+
+Confirm the CLI distribution model, dedicated targets for both pilots, approved provisioning process, isolated devices, trusted policy location and evidence retention. Resolve each before enabling the corresponding capability. Keep live and remote actions disabled by default.
+
+Start with `doctor --json` and offline `verify` in a synthetic worktree. Then run both against the actual pilot checkouts. Demonstrate rejection of an unapproved target and correct selection of RFG's distinct client and backend SDKs. Produce one reproducible failure report before building live mutation, dashboard or scoring features.
