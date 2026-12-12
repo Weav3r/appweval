@@ -1,5 +1,7 @@
 # Task board
 
+The separate [Appwrite test project](APPWRITE.md) has a schema for Phase 4. These offline commands do not use it.
+
 A small Linux Flutter app for testing appweval without a service, developer account or production data. Sign in as a synthetic guest, add a task, complete it and end the session. The session owns all of its records. Nothing survives a restart.
 
 ## Run

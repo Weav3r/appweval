@@ -89,6 +89,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Check both packages with `doctor`. Run the focused backend tests, widget journey and native Linux journey. Verify isolation, duplicate handling and scoped cleanup.
 - [x] Demonstrate a deliberate receipt-count failure after cleanup and a passing retry.
 - [x] Run the example through appweval's execution and evidence commands. Keep the School Report and RFG release gates unchanged.
+- [x] Prepare the separate [Task board test project](examples/task_board/APPWRITE.md) in Test Org. Verify anonymous auth configuration, row security and schema metadata without touching the pilots.
 - [ ] Separately verify the function via appwlocal and, after approval and isolation checks, real Appwrite authentication, persistence and event delivery.
 
 ## Phase 2. Offline execution and evidence

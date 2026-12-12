@@ -68,6 +68,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - README checks passed, including synthetic policies mounted at the fixed path in a network-isolated Bubblewrap namespace. Distinct projects passed the configuration check; a shared ID across endpoints was blocked. Both cases retained `liveAllowed: false`. No host policy was installed.
 - Host preflight blocked (exit 2): `/etc/appweval/targets.yaml` is absent. Do not create projects or assume a development environment is safe.
 
+## Phase 4: Task board console setup
+
+- The operator approved a separate `appweval-todo` project in Test Org. Confirmed the organization and project in the console and checked that the database list was empty before setup. Created TablesDB `todo`, `tasks` and `completion_receipts`. Both tables are row-secured with empty table permissions. Read-back confirmed seven required columns and three available indexes, including unique `taskId`. Anonymous authentication was already enabled. See [schema and scenarios](examples/task_board/APPWRITE.md).
+- No accounts, test records, API keys, functions or event handlers were created. The app and CLI remain offline by default and have no live fixture adapter. No RFG or School Report changes. README offline restore, analysis, compilation, self-tests, cancellation, sandbox and synthetic fixture tests passed. These tests did not exercise the console project.
+
 ## Next gate
 
-Phase 4 remains open. Before any external fixture operations, obtain operator approval and independent target and runtime proof for each pilot. Real seeders, short-lived actor sessions, negative tenant checks, worker fencing and paginated cleanup must be validated separately. No pilot fixtures or consumer files were changed.
+Phase 4 remains open. Establish independent Task board target and runtime checks before testing two guest sessions, owner-only reads, duplicate completion and scoped teardown. Keep the original pilots isolated and their separate approval gates intact.

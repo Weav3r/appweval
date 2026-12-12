@@ -1,0 +1,39 @@
+# Task board test project
+
+The operator-approved console setup is separate from the offline app. The console showed anonymous sign-in enabled and all columns and indexes available. These checks do not prove guest access or authorize live operations. Keep credentials out of the example.
+
+## Project and authentication
+
+- Organization: Test Org.
+- Project: `appweval-todo`.
+- Authentication: anonymous guest sessions. Trusted code must derive `ownerId` from the authenticated user, not a request field.
+- TablesDB: ID `todo`, display name `Todo`.
+
+## Tables
+
+Both tables have row security enabled and no table-wide permissions.
+
+| Table | Columns (type; required; maximum length where applicable) | Index |
+| --- | --- | --- |
+| `tasks` | `runId` (string; required; 36), `ownerId` (string; required; 36), `title` (string; required; 80), `done` (boolean; required) | `by_run_owner`: key on `runId`, `ownerId` |
+| `completion_receipts` | `runId` (string; required; 36), `ownerId` (string; required; 36), `taskId` (string; required; 36) | `by_run_owner`: key on `runId`, `ownerId`; `by_task`: unique key on `taskId` |
+
+Use Appwrite's system row IDs and system creation/update timestamps; do not add application-managed substitutes for them. The table definitions above do not establish foreign-key behavior.
+
+## Intended access model (not verified)
+
+A trusted server should create task rows with per-owner read access and no client write access. Only trusted code should write receipts. The offline backend does not implement these server operations.
+
+## Two-guest scenarios to exercise later
+
+After verifying the target and runtime, use two separately signed-in anonymous guests, A and B. Check both owners within one run and repeat with a different run ID (at most 36 characters):
+
+1. Have each guest create tasks through the server and read their own rows. Check that queries do not mix owners or runs.
+2. Try reading each other's task rows and confirm access is denied. Try client-side task creation/update and receipt creation and confirm the intended server-only restrictions. A denial should be observed, not inferred from this document.
+3. Have trusted server behavior create a receipt for a task, then verify the unique `by_task` constraint prevents a second receipt for that task. Verify receipt reads are limited to the intended owner policy before relying on them.
+
+These are planned checks, not reported results. The schema alone cannot guarantee tenant isolation, ownership validation, or server trust.
+
+## Cleanup order
+
+Fence outstanding work. For verified run-owned records only, remove receipts before tasks, verify both run-and-owner scopes are empty, and end the temporary sessions. Leave the project, database, tables and indexes intact. Stop and report residue if ownership is uncertain.
