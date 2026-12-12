@@ -32,6 +32,10 @@ dart bin/appweval.dart inspect --last --config examples/task-board.yaml
 
 See [execution and evidence](docs/execution.md) for pilot commands, sandbox requirements, failure reproduction and retries.
 
+## Synthetic functions
+
+`up`, `status`, `invoke` and `down` support two pinned examples on a dedicated appwlocal dashboard. See [setup, safety and smoke tests](docs/appwlocal.md). These commands are separate from sandboxed `verify`.
+
 ## Self-tests
 
 ```sh

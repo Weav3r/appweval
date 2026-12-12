@@ -1,0 +1,134 @@
+// Real disposable dashboard, synthetic CLI by default. Docker requires --docker.
+import assert from 'node:assert/strict';
+import {spawn, spawnSync} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
+import {once} from 'node:events';
+import {copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {dirname, join, resolve} from 'node:path';
+import {createInterface} from 'node:readline';
+
+const docker = process.argv.includes('--docker');
+const board = process.argv.includes('--board');
+const runner = await realpath('../appwlocal');
+const cli = resolve('.dart_tool/appweval');
+const id = `appweval-${randomBytes(8).toString('hex')}`;
+const dir = await mkdtemp(join(tmpdir(), 'appweval-smoke-'));
+const project = join(dir, 'project');
+const env = {
+  PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+  HOME: dir,
+  APPWLOCAL_HOST: '127.0.0.1',
+  APPWLOCAL_DATA_DIR: join(dir, 'archive'),
+  DOCKER_HOST: 'unix:///var/run/docker.sock',
+  NO_COLOR: '1'
+};
+const containers = () => {
+  const result = spawnSync(
+      'docker', ['ps', '-a', '--filter', `name=^/${id}$`, '--format', '{{.Names}}'],
+      {env, encoding: 'utf8', timeout: 10000});
+  assert.equal(result.status, 0, 'Local Docker unavailable');
+  return result.stdout.trim();
+};
+// Simulate the CLI handshake only. Exercise the actual dashboard, archive,
+// readiness polling, invocation transport, and shutdown across CLI processes.
+async function installFixture() {
+  env.PATH = `${dir}:${dirname(process.execPath)}:/usr/bin`;
+  await writeFile(join(dir, 'docker'), '#!/bin/sh\nexit 0\n', {mode: 0o700});
+  await writeFile(
+      join(dir, 'appwrite'), `#!/usr/bin/env node
+const http = require('node:http');
+if(process.argv.includes('--version')) { console.log('appwrite version 28.19.0'); process.exit(0); }
+const port = Number(process.argv[process.argv.indexOf('--port')+1]);
+http.createServer(async (req,res) => {
+  if(req.url==='/health') return res.end('ok');
+  if(req.url==='/check') {
+    let body=''; for await(const chunk of req) body+=chunk;
+    if(req.method!=='POST'||JSON.parse(body).title!=='Review') res.statusCode=400;
+    return res.end(JSON.stringify({synthetic:true,clean:true,receipts:1}));
+  }
+  if(req.url==='/error') res.statusCode=500;
+  res.end(req.url.startsWith('/large')?'x'.repeat(131072):JSON.stringify({ok:true}));
+}).listen(port,'127.0.0.1',()=>console.log('Visit http://localhost:'+port+'/ to execute your function.'));
+`,
+      {mode: 0o700});
+}
+let server, closed;
+try {
+  if (docker)
+    assert.equal(containers(), '');
+  else
+    await installFixture();
+  const source = join(runner, 'examples/smoke');
+  const config = JSON.parse(await readFile(join(source, 'appwrite.config.json'), 'utf8'));
+  config.functions[0].$id = id;
+  if (board) {
+    Object.assign(
+        config.functions[0],
+        {name: 'Board', runtime: 'dart-3.11', path: 'backend', entrypoint: 'lib/main.dart'});
+    await mkdir(join(project, 'backend/lib'), {recursive: true});
+    for (const file
+             of ['lib/main.dart', 'lib/tasks.dart', 'lib/worker.dart', 'pubspec.yaml',
+                 'pubspec.lock']) {
+      await copyFile(join('examples/task_board/backend', file), join(project, 'backend', file));
+    }
+  } else {
+    await mkdir(join(project, 'hello'), {recursive: true});
+    for (const file of ['main.go', 'go.mod'])
+      await copyFile(join(source, 'hello', file), join(project, 'hello', file));
+  }
+  await writeFile(join(project, 'appwrite.config.json'), JSON.stringify(config));
+  server = spawn(
+      process.execPath, [join(runner, 'server.mjs'), project, '0'],
+      {cwd: dir, env, stdio: ['ignore', 'pipe', 'ignore']});
+  closed = once(server, 'close');
+  const lines = createInterface({input: server.stdout});
+  const [first] = await once(lines, 'line', {signal: AbortSignal.timeout(10000)});
+  const origin = first.match(/^Appwrite Functions Runner: (http:\/\/127\.0\.0\.1:\d+)$/)?.[1];
+  assert.ok(origin, 'Missing private runner origin');
+  async function check(command, expected, ...extra) {
+    const child = spawn(
+        cli, [command, '--workspace', project, '--origin', origin, '--json', ...extra],
+        {env, cwd: dir, stdio: ['ignore', 'pipe', 'inherit'], timeout: 125000});
+    let text = '';
+    child.stdout.on('data', chunk => {
+      text += chunk;
+    });
+    const [code] = await once(child, 'close');
+    const result = JSON.parse(text);
+    console.log(
+        command, result.outcome, result.status, result.functionStatus, result.executionId,
+        result.reason ?? '');
+    assert.equal(code, expected);
+    return result;
+  }
+  assert.equal((await check('status', 0)).ownership, 'none');
+  const up = await check('up', 0);
+  assert.equal(up.ownership, 'owned');
+  assert.equal((await check('status', 0)).runId, up.runId);
+  assert.equal((await check('invoke', 0)).applicationPassed, true);
+  if (!board) {
+    assert.equal((await check('invoke', 1, '--path', '/error')).functionStatus, 500);
+    assert.equal(
+        (await check('invoke', 3, '--path', '/large?kb=128')).reason,
+        'Incomplete function response');
+  }
+  // Forget nothing: a second private registry cannot adopt or stop this run.
+  env.HOME = join(dir, 'observer');
+  await mkdir(env.HOME);
+  assert.equal((await check('status', 0)).ownership, 'borrowed');
+  await check('down', 2);
+  await check('invoke', 2);
+  env.HOME = dir;
+  assert.equal((await check('status', 0)).runId, up.runId);
+  assert.equal((await check('down', 0)).status, 'stopped');
+  assert.equal((await check('status', 0)).ownership, 'none');
+} finally {
+  if (server) {
+    server.kill('SIGTERM');
+    await closed;
+  }
+  if (docker && server)
+    assert.equal(containers(), '', `Check for leftover synthetic container ${id}`);
+  await rm(dir, {recursive: true, force: true});
+}

@@ -1,0 +1,37 @@
+# Synthetic function checks
+
+Use a dedicated appwlocal process with one fresh workspace, a temporary home and a separate archive. Never use a shared dashboard. The API has neither authentication nor an atomic stop-by-run-ID operation. Only use a trusted instance under exclusive control. Do not edit its project, restart functions externally or share the archive during a run.
+
+## Reproduce
+
+Build `.dart_tool/appweval` using the README. With Node 22.16+ and `../appwlocal` (tested against `43a9e7c`):
+
+```sh
+node test/appwlocal_contract.mjs
+node test/appwlocal_smoke.mjs
+node test/appwlocal_smoke.mjs --board
+```
+
+The contract test injects dashboard faults. Both smoke commands start the real dashboard on an ephemeral loopback port and use its SQLite archive. They copy the reviewed example into a disposable workspace, assign a random function ID and simulate the Appwrite CLI, Docker and function responses. They do **not** execute Go or Dart function code. The harness stops its own dashboard and removes temporary files, including the archive.
+
+The separate `node test/appwlocal_smoke.mjs --docker` check uses the bundled Go function, Appwrite CLI 28.19.0 and a local Docker daemon instead of the fixture. Only run on an approved isolated host with outbound access controlled for both the CLI and containers. The harness supplies no saved login or project. Appwlocal itself does not isolate outbound traffic. Task board requires Dart 3.11; do not substitute a 3.5 image. Its runtime compatibility is unverified.
+
+## Commands
+
+For a manually prepared, exclusive instance use the origin it printed, not a guessed default. The workspace layout and accepted files are illustrated by `test/appwlocal_smoke.mjs`.
+
+```sh
+cli=.dart_tool/appweval
+args=(--workspace "$PROJECT" --origin "$ORIGIN")
+"$cli" status "${args[@]}"
+"$cli" up "${args[@]}" --timeout 90
+"$cli" invoke "${args[@]}"
+"$cli" invoke "${args[@]}" --path /error  # Go only: expect exit 1
+"$cli" down "${args[@]}"
+```
+
+`up` requests a fresh CLI run, polls startup and probes `/` (Go) or `/health` (Task board). `invoke` defaults to `/` or a synthetic `POST /check`. Only fixed routes are accepted. No custom headers, request data, project IDs or build commands. The local entrypoint must match the pinned example; the dashboard does not independently expose it. Prebuilt bundles and unreviewed source or dependency changes are refused. A source pin is not proof of a Docker image or fetched dependency contents.
+
+The JSON result separates dashboard `transportStatus`, `functionStatus` and `applicationPassed`. Exit 0 means the requested action succeeded, 1 a failed assertion or function response, 2 blocked and 3 infrastructure error or incomplete evidence. Use `executionId` with `/api/execution?id=...` on that archive only. Logs and response bodies are not copied. Direct app requests do not have these IDs.
+
+A private registry under `~/.local/state/appweval/runtime` serializes actions and reserves function ID, canonical source, port and optional `--device` label across cooperating processes. `--port` requests a specific port. The device label reserves a name only; no device commands run. The CLI checks the probe's archive run, start time and port before invoking or stopping an owned function. It never adopts or restarts a borrowed service. After a timeout or lost dashboard, inspect the dedicated runner. Do not delete leases or stop anything on uncertain ownership. Once that same instance reports stopped, `down` can release the reservation.

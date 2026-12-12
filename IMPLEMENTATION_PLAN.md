@@ -105,15 +105,17 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 3. Function orchestration through appwlocal
 
-- [ ] Implement an HTTP adapter using `~/Projects/appwlocal/API.md`. Discover workspaces via `/api/state`. Match canonical paths and entrypoints. Track owned versus borrowed runtimes.
-- [ ] Implement `up`, `status`, `invoke` and `down`. Use the configured exact Origin for JSON POSTs. Poll accepted actions to readiness and probe a safe application endpoint. Check transport status, inner function status and application response separately. Treat truncated evidence as incomplete.
+- [x] Implement an HTTP adapter using `~/Projects/appwlocal/API.md`. Discover workspaces via `/api/state`. Match canonical paths and entrypoints. Track owned versus borrowed runtimes.
+- [x] Implement `up`, `status`, `invoke` and `down`. Use the configured exact Origin for JSON POSTs. Poll accepted actions to readiness and probe a safe application endpoint. Check transport status, inner function status and application response separately. Treat truncated evidence as incomplete.
 - [ ] Fingerprint sources, vendored dependencies, runtime versions and relevant non-secret configuration. Detect stale prebuilt bundles. Rebuild only owned runtimes when authorized. Never restart another developer's process to resolve a conflict.
-- [ ] Lease function IDs, source directories, ports and devices. The existing runner prevents simultaneous use of the same function ID or source. Serialize conflicts or report `blocked`; separate ports alone are insufficient.
+- [x] Lease function IDs, source directories, ports and devices. The existing runner prevents simultaneous use of the same function ID or source. Serialize conflicts or report `blocked`; separate ports alone are insufficient.
 - [ ] Record stable dashboard execution IDs for dashboard invocations. Direct Flutter requests need separate tracing. Keep the management API on trusted interfaces. Origin checks are not authentication.
 
 **Tests:** accepted but failed startup, stale bundle, wrong path, busy runtime, timeout, nested HTTP 500, truncation and lost runner. Then use the bundled appwlocal smoke example without consumer credentials.
 
 **Exit:** smoke success and deliberate function failure are classified correctly. Shutdown leaves borrowed services untouched.
+
+**Checkpoint:** [Synthetic dashboard checks](docs/appwlocal.md) exercised both examples with a fixture CLI. Real Docker smoke and a fresh build of the final changes remain open. Prebuilt bundles are refused, not rebuilt.
 
 ## Phase 4. Fixtures and scoped cleanup
 

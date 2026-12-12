@@ -42,6 +42,13 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Task board: `verify --changed` passed 1 widget and 5 Dart tests. Both analyzer checks passed. Deliberate two-receipt expectation failed with one actual receipt (`1797098917330548-e93262530f3e`). Retry `1797098927166003-4a07624ccd0d` passed, `inspect` matched, and the first report was byte-for-byte unchanged. An isolated single-package Go 1.23.12 smoke test passed.
 - Limits: Linux Bubblewrap only. Source fingerprints cover selected inputs, not every dependency cache file. Reports intentionally omit raw output. No live targets, devices, dashboard or worker delivery were exercised in this phase.
 
+## Phase 3: synthetic dashboard checkpoint, exit pending
+
+- Added [appwlocal commands](docs/appwlocal.md), pinned example inputs, persistent resource leases and archive ownership checks. No shared dashboard, consumer project or saved login was used. Unverifiable prebuilt bundles are blocked. No rebuild or direct Flutter tracing yet.
+- The initial Phase 3 binary passed analysis and compilation before the session environment changed. With that binary and appwlocal `43a9e7c`, the disposable dashboard and fixture CLI passed both Go and Task board request flows. The Go fixture produced probe #1, success #2, intentional HTTP 500 #3 (exit 1) and truncated #4 (exit 3). A second home could neither invoke nor stop the borrowed run. The owner stopped it successfully. These were simulated handlers, not Docker function runs.
+- Contract checks passed for failed startup after acceptance, conflicts on all four resource types, stale inputs, wrong paths, busy, timeout, lost runner, application failure and replaced runs. A subsequent assertion exposed missing execution ID #3 on dashboard HTTP 502 in the existing binary. Source now retains that ID and tightens scratch-file, state and archive checks. This final revision has not been rebuilt; the new assertion still fails against the old executable.
+- Formatting and both cancellation probes passed. The current environment lacks the locked `crypto` and `yaml` cache entries, blocking offline restore, analysis, recompilation and Dart suites. Bubblewrap namespace creation failed (ENOSPC). The Docker smoke preflight failed because `/var/run/docker.sock` is absent. No SDK changes or dependency substitutions.
+
 ## Next gate
 
-Phase 3: prove appwlocal orchestration against a synthetic smoke workspace only. Keep live attestation, distribution and final journey acceptance open. Consult the operator before changing shared runtime state.
+Repeat the README checks on a host with the locked cache and Bubblewrap support. Recompile before running all three Node checks in `docs/appwlocal.md`, then run the isolated Go `--docker` smoke on an approved host. Keep Phase 3 open until those pass. Consult the operator before changing shared runtime state.

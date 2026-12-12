@@ -1,0 +1,284 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:crypto/crypto.dart';
+import 'config.dart';
+import 'evidence.dart';
+
+// This preview admits only reviewed, credential-free examples. Never treat a
+// function name, a CLI flag, or an arbitrary repository as a trust grant.
+class Example {
+  final String root, id, path, runtime, entrypoint, fingerprint;
+  final bool smoke;
+  Example._(
+    this.root,
+    this.id,
+    this.path,
+    this.runtime,
+    this.entrypoint,
+    this.fingerprint,
+    this.smoke,
+  );
+
+  factory Example.load(String directory, {required bool starting}) {
+    final root = Directory(directory).resolveSymbolicLinksSync();
+    final config = readSmall(local(root, 'appwrite.config.json'));
+    final data = fields(jsonDecode(config), {'functions'});
+    final functions = data['functions'];
+    if (functions is! List || functions.length != 1)
+      block('Expected one synthetic function');
+    final fn = fields(functions.single, {
+      r'$id',
+      'name',
+      'runtime',
+      'path',
+      'entrypoint',
+      'timeout',
+    });
+    final id = fn[r'$id'];
+    if (id is! String ||
+        !(id == 'appwlocal-smoke-example' ||
+            RegExp(r'^appweval-[a-f0-9]{16}$').hasMatch(id)))
+      block('Expected an isolated example ID');
+    final smoke = fn['runtime'] == 'go-1.23';
+    final runtime = smoke ? 'go-1.23' : 'dart-3.11';
+    final path = smoke ? 'hello' : 'backend';
+    final entrypoint = smoke ? 'main.go' : 'lib/main.dart';
+    if (fn['runtime'] != runtime ||
+        fn['path'] != path ||
+        fn['entrypoint'] != entrypoint ||
+        fn['timeout'] != 15)
+      block('Unrecognized example runtime or entrypoint');
+    final source = local(root, path);
+    for (final item in Directory(root).listSync(followLinks: false)) {
+      if (item.path != source && item.path != '$root/appwrite.config.json')
+        block('Use a dedicated example directory');
+    }
+    final hashes = <List<String>>[];
+    final files = Directory(source).listSync(
+      recursive: true,
+      followLinks: false,
+    )..sort((a, b) => a.path.compareTo(b.path));
+    for (final file in files) {
+      final name = file.path.substring(source.length + 1);
+      if (file is Link) block('Linked runtime input');
+      if (name == '.appwrite' || name.startsWith('.appwrite/')) {
+        if (starting)
+          block('Use a fresh workspace without runner scratch files');
+        continue;
+      }
+      if (file is Directory) continue;
+      if (file is! File ||
+          !RegExp(
+            r'^(main\.go|go\.mod|lib/(main|tasks|worker)\.dart|pubspec\.(yaml|lock))$',
+          ).hasMatch(name) ||
+          file.lengthSync() > 65536)
+        block('Unexpected runtime input');
+      hashes.add([name, sha256.convert(file.readAsBytesSync()).toString()]);
+    }
+    final hash = digest(jsonEncode(hashes));
+    final expected = smoke
+        ? '43fd48447a32ef34145fb9ebfb87bd9fb130ce7a5fc5c745c6c91974fdfdccc3'
+        : '7a0aa4e8865a5644630d77c9dc2f55b79279773446164aae675edc89c5581892';
+    if (hash != expected) block('Example source or dependencies have changed');
+    return Example._(
+      root,
+      id,
+      path,
+      runtime,
+      entrypoint,
+      digest('$config:$hash'),
+      smoke,
+    );
+  }
+}
+
+class RunnerFault implements Exception {
+  final String message;
+  RunnerFault(this.message);
+}
+
+class Dashboard {
+  final String origin;
+  final Example example;
+  final Duration timeout;
+  final client = HttpClient()..findProxy = (_) => 'DIRECT';
+  final output = <String, Object>{};
+  late String workspace;
+  Dashboard(this.origin, this.example, this.timeout) {
+    final uri = Uri.tryParse(origin);
+    if (uri == null ||
+        !RegExp(r'^http://127\.0\.0\.1:[1-9][0-9]{0,4}$').hasMatch(origin) ||
+        uri.port > 65535 ||
+        uri.origin != origin)
+      block('Use an exact dedicated IPv4 loopback HTTP origin');
+  }
+
+  Future<Map> api(String route, {Map? post}) async {
+    Future<Map> send() async {
+      final request = await client.openUrl(
+        post == null ? 'GET' : 'POST',
+        Uri.parse('$origin/api/$route'),
+      );
+      request.followRedirects = false;
+      if (post != null) {
+        request.headers.set('Origin', origin);
+        request.headers.contentType = ContentType.json;
+        request.write(
+          jsonEncode({'workspace': workspace, 'id': example.id, ...post}),
+        );
+      }
+      final response = await request.close();
+      final bytes = <int>[];
+      await for (final part in response) {
+        if (bytes.length + part.length > 512 * 1024)
+          throw RunnerFault('Oversized dashboard response');
+        bytes.addAll(part);
+      }
+      final status = response.statusCode;
+      Object? value;
+      try {
+        value = jsonDecode(utf8.decode(bytes));
+      } on FormatException {
+        // Never include dashboard response text in diagnostics.
+      }
+      if (route == 'invoke') {
+        output['transportStatus'] = status;
+        // appwlocal can archive an invocation even when the runtime drops it.
+        final id = value is Map ? value['executionId'] : null;
+        if (id is int && id > 0) output['executionId'] = id;
+      }
+      if (status == 409) block('Dashboard resource busy');
+      if (status != (route == 'start' || route == 'stop' ? 202 : 200)) {
+        output['transportStatus'] = status;
+        throw RunnerFault('Dashboard rejected request');
+      }
+      if (value is! Map) throw RunnerFault('Invalid dashboard response');
+      return value;
+    }
+
+    return send().timeout(timeout);
+  }
+
+  Future<Map> state() async {
+    final overview = await api('state');
+    final list = overview['workspaces'];
+    if (list is! List ||
+        list.length != 1 ||
+        list.single is! Map ||
+        list.single['project'] != example.root ||
+        list.single['error'] != null)
+      block('Expected one exact, dedicated workspace');
+    final key = list.single['id'];
+    if (key is! String || !RegExp(r'^[1-9][0-9]*$').hasMatch(key))
+      block('Invalid workspace ID');
+    if (output.containsKey('workspace') && key != workspace)
+      block('Dashboard workspace changed');
+    workspace = key;
+    output['workspace'] = key;
+    final detail = (await api(
+      'state?workspace=$key&function=${example.id}',
+    ))['workspace'];
+    if (detail is! Map ||
+        detail['id'] != key ||
+        detail['project'] != example.root ||
+        detail['projectId'] != null ||
+        detail['error'] != null)
+      block('Unexpected dashboard target');
+    final functions = detail['functions'];
+    if (functions is! List || functions.length != 1 || functions.single is! Map)
+      block('Ambiguous dashboard function');
+    final fn = functions.single as Map;
+    if (fn['id'] != example.id ||
+        fn['path'] != example.path ||
+        fn['runtime'] != example.runtime ||
+        fn['timeout'] != 15 ||
+        (fn['entrypoint'] != null && fn['entrypoint'] != example.entrypoint))
+      block('Function identity mismatch');
+    if (fn['prebuilt'] != false)
+      block('Prebuilt bundle freshness is unverified');
+    if (fn['repeat'] != null || fn['invoking'] != false)
+      block('Function is busy');
+    if (![
+      'starting',
+      'running',
+      'stopping',
+      'stopped',
+      'failed',
+    ].contains(fn['status']))
+      block('Unknown runtime status');
+    output['status'] = fn['status'];
+    if (fn['port'] is int) output['port'] = fn['port'];
+    return fn;
+  }
+
+  Future<void> waitFor(String target, int port) async {
+    final watch = Stopwatch()..start();
+    while (watch.elapsed < timeout) {
+      final fn = await state().timeout(timeout - watch.elapsed);
+      if (fn['status'] == 'failed') throw RunnerFault('Accepted action failed');
+      if (fn['port'] != null && fn['port'] != port)
+        block('Runtime port changed');
+      if (fn['status'] == target && (target == 'stopped' || fn['port'] == port))
+        return;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+    throw TimeoutException('Runtime readiness');
+  }
+
+  Future<int> invoke(String path) async {
+    final task = path == '/check';
+    final result = await api(
+      'invoke',
+      post: {
+        'method': task ? 'POST' : 'GET',
+        'path': path,
+        if (task) 'body': jsonEncode({'title': 'Review'}),
+      },
+    );
+    final id = result['executionId'];
+    final status = result['status'];
+    if (id is! int || id < 1 || status is! int)
+      throw RunnerFault('Incomplete execution metadata');
+    output.addAll({'executionId': id, 'functionStatus': status});
+    if (result['truncated'] != false || result['body'] is! String)
+      throw RunnerFault('Incomplete function response');
+    final body = result['body'] as String;
+    Object? json;
+    try {
+      json = jsonDecode(body);
+    } on FormatException {
+      /* health can be text */
+    }
+    final valid = path == '/health'
+        ? body == 'ok'
+        : json is Map &&
+              (task
+                  ? json['synthetic'] == true &&
+                        json['clean'] == true &&
+                        json['receipts'] == 1
+                  : json['ok'] == true);
+    output['applicationPassed'] = status == 200 && valid;
+    return id;
+  }
+
+  Future<Map> runOf(int executionId) async {
+    final detail = await api('execution?id=$executionId');
+    final run = detail['run'];
+    final execution = detail['execution'];
+    if (run is! Map ||
+        execution is! Map ||
+        execution['id'] != executionId ||
+        execution['run'] != run['id'] ||
+        execution['function'] != example.id ||
+        execution['workspace']?.toString() != workspace ||
+        run['id'] is! int ||
+        run['started'] is! int ||
+        run['function'] != example.id ||
+        run['workspace']?.toString() != workspace ||
+        run['ended'] != null ||
+        run['status'] != 'running')
+      block('Cannot confirm active dashboard run');
+    return run;
+  }
+}

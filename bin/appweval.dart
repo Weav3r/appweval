@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:appweval/src/appwlocal.dart';
+import 'package:appweval/src/runtime.dart';
 import 'package:appweval/src/changes.dart';
 import 'package:appweval/src/config.dart';
 import 'package:appweval/src/diagnostics.dart';
@@ -17,7 +19,14 @@ Future<void> main(List<String> args) async {
   };
   try {
     final options = parse(args);
-    await dispatch(args.first, options, report);
+    if (runtimeActions.contains(args.first)) {
+      await runtimeCommand(args.first, options, report);
+    } else {
+      await dispatch(args.first, options, report);
+    }
+  } on RunnerFault catch (error) {
+    report['reason'] = error.message;
+    exitCode = 3;
   } on FormatException catch (e) {
     report['reason'] = e.source == null ? e.message : 'Invalid input';
     exitCode = 2;
@@ -32,6 +41,7 @@ Future<void> main(List<String> args) async {
       (report['run'] as Map?)?['outcome'] ??
       switch (exitCode) {
         0 => 'passed',
+        1 => 'failed',
         2 => 'blocked',
         _ => 'error',
       };
@@ -116,9 +126,11 @@ Future<void> dispatch(
   }
 }
 
+const runtimeActions = {'up', 'status', 'invoke', 'down'};
+
 Map<String, String> parse(List<String> args) {
   const usage =
-      'Expected doctor, init --dry-run, plan, verify, inspect --last or rerun --failed';
+      'Expected doctor, init --dry-run, plan, verify, inspect --last, rerun --failed, up, status, invoke or down';
   if (args.isEmpty ||
       ![
         'init',
@@ -127,6 +139,7 @@ Map<String, String> parse(List<String> args) {
         'verify',
         'inspect',
         'rerun',
+        ...runtimeActions,
       ].contains(args.first))
     block(usage);
   final action = args.first;
@@ -141,15 +154,23 @@ Map<String, String> parse(List<String> args) {
     ?requiredFlag,
     if (select) ...['--changed', '--analyze'],
   };
-  final values = {
-    '--worktree',
-    '--profile',
-    '--project',
-    if (action != 'init') ...['--config', '--link'],
-    if (action == 'doctor') ...['--appwlocal', '--check-policy'],
-    if (select) ...['--base', '--suite'],
-    if (select || action == 'rerun') ...['--timeout', '--dart-define'],
-  };
+  final values = runtimeActions.contains(action)
+      ? {
+          '--workspace',
+          '--origin',
+          '--timeout',
+          if (action == 'up') ...['--port', '--device'],
+          if (action == 'invoke') '--path',
+        }
+      : {
+          '--worktree',
+          '--profile',
+          '--project',
+          if (action != 'init') ...['--config', '--link'],
+          if (action == 'doctor') ...['--appwlocal', '--check-policy'],
+          if (select) ...['--base', '--suite'],
+          if (select || action == 'rerun') ...['--timeout', '--dart-define'],
+        };
   final options = <String, String>{};
   for (var i = 1; i < args.length; i++) {
     final key = args[i];

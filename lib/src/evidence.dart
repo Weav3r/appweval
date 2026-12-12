@@ -24,6 +24,27 @@ String _privateDir(String path) {
   return path;
 }
 
+String privateState(String key, List<String> trees, {bool existing = false}) {
+  final home = Platform.environment['HOME'];
+  if (home == null ||
+      !home.startsWith('/') ||
+      Directory(home).resolveSymbolicLinksSync() != home)
+    block('Private home required');
+  final state = '$home/.local/state';
+  for (final tree in trees) {
+    if ('$state/appweval/'.startsWith('$tree/'))
+      block('Evidence must be outside the checkout');
+  }
+  if (existing && !Directory('$state/appweval/$key').existsSync())
+    block('No run for this checkout and configuration');
+  for (final part in ['$home/.local', state]) {
+    if (FileSystemEntity.isLinkSync(part)) block('Unsafe state path');
+    Directory(part).createSync();
+  }
+  final base = _privateDir('$state/appweval');
+  return _privateDir('$base/$key');
+}
+
 class Evidence {
   final String path;
   static final _id = RegExp(r'^\d{16}-[0-9a-f]{12}$');
@@ -36,26 +57,8 @@ class Evidence {
     String? linked, {
     bool existing = false,
   }) {
-    final home = Platform.environment['HOME'];
-    if (home == null ||
-        !home.startsWith('/') ||
-        Directory(home).resolveSymbolicLinksSync() != home)
-      block('Private home required');
-    final state = '$home/.local/state';
-    for (final tree in [root, ?linked]) {
-      if ('$state/appweval/'.startsWith('$tree/'))
-        block('Evidence must be outside the checkout');
-    }
     final key = digest(jsonEncode([root, config, linked]));
-    if (existing && !Directory('$state/appweval/$key').existsSync()) {
-      block('No run for this checkout and configuration');
-    }
-    for (final part in ['$home/.local', state]) {
-      if (FileSystemEntity.isLinkSync(part)) block('Unsafe state path');
-      Directory(part).createSync();
-    }
-    final base = _privateDir('$state/appweval');
-    return Evidence._(_privateDir('$base/$key'));
+    return Evidence._(privateState(key, [root, ?linked], existing: existing));
   }
 
   List<String> _ids() =>
