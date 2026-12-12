@@ -43,7 +43,12 @@ class Example {
     final smoke = fn['runtime'] == 'go-1.23';
     final runtime = smoke ? 'go-1.23' : 'dart-3.11';
     final path = smoke ? 'hello' : 'backend';
-    final entrypoint = smoke ? 'main.go' : 'lib/main.dart';
+    final visibility = !smoke && fn['entrypoint'] == 'lib/read_probe.dart';
+    final entrypoint = smoke
+        ? 'main.go'
+        : visibility
+        ? 'lib/read_probe.dart'
+        : 'lib/main.dart';
     if (fn['runtime'] != runtime ||
         fn['path'] != path ||
         fn['entrypoint'] != entrypoint ||
@@ -70,7 +75,7 @@ class Example {
       if (file is Directory) continue;
       if (file is! File ||
           !RegExp(
-            r'^(main\.go|go\.mod|lib/(main|tasks|worker)\.dart|pubspec\.(yaml|lock))$',
+            r'^(main\.go|go\.mod|lib/(main|tasks|worker|read_probe|visibility)\.dart|pubspec\.(yaml|lock))$',
           ).hasMatch(name) ||
           file.lengthSync() > 65536)
         block('Unexpected runtime input');
@@ -79,6 +84,8 @@ class Example {
     final hash = digest(jsonEncode(hashes));
     final expected = smoke
         ? '43fd48447a32ef34145fb9ebfb87bd9fb130ce7a5fc5c745c6c91974fdfdccc3'
+        : visibility
+        ? '12f71bfa9f215f356e045c94f036fd72c05744c591a90c75732445b1cbf68c00'
         : '0e9a9d83736bd0756796941cd57df8f437177c8a3d32790da5791303e968dbd3';
     if (hash != expected) block('Example source or dependencies have changed');
     return Example._(

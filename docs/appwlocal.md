@@ -14,7 +14,13 @@ node test/appwlocal_smoke.mjs --board
 
 The contract test injects dashboard faults. Both smoke commands start the real dashboard on an ephemeral loopback port and use its SQLite archive. They copy the reviewed example into a disposable workspace, assign a random function ID and simulate the Appwrite CLI, Docker and function responses. They do **not** execute Go or Dart function code. The harness stops its own dashboard and removes temporary files, including the archive.
 
-The separate `node test/appwlocal_smoke.mjs --docker` check uses the bundled Go function, Appwrite CLI 28.19.0 and a local Docker daemon instead of the fixture. Only run on an approved isolated host with outbound access controlled for both the CLI and containers. The harness supplies no saved login or project. It expects `appwrite` alongside Node, `/usr/bin/bwrap` and `/run/docker.sock`. Bubblewrap limits the CLI's filesystem view, not its network: the CLI checks the Docker-published port on host loopback. Docker builds can fetch Go dependencies. Appwlocal itself does not isolate outbound traffic. Task board requires Dart 3.11; do not substitute a 3.5 image. Its runtime compatibility is unverified.
+The separate `node test/appwlocal_smoke.mjs --docker` check uses the bundled Go function, Appwrite CLI 28.19.0 and a local Docker daemon instead of the fixture. Only run on an approved isolated host with outbound access controlled for both the CLI and containers. The harness supplies no saved login or project. It expects `appwrite` alongside Node, `/usr/bin/bwrap` and `/run/docker.sock`. Bubblewrap limits the CLI's filesystem view, not its network: the CLI checks the Docker-published port on host loopback. Docker builds can fetch Go dependencies. Appwlocal itself does not isolate outbound traffic. `node test/appwlocal_smoke.mjs --board --docker` runs the Task board function with Dart 3.11. It checks in-memory behavior, not Appwrite persistence.
+
+## Optional public visibility check
+
+`node test/appwlocal_smoke.mjs --board --docker --todo-read` stages a separately pinned entrypoint and explicitly contacts the real `appweval-todo` project. Use only with approval for that target. The operator harness asks the disposable dashboard to invoke `/public-visibility` and checks the execution against the owned run. This route is absent from the normal build and is not an `appweval invoke` option.
+
+The function makes two unauthenticated HTTPS GETs to the fixed `todo` TablesDB, requesting at most one ID from each table. It refuses redirects and returns only whether both queries succeeded with zero visible rows. An empty table passes even if its permissions are wrong. This proves connectivity, not user isolation, write authorization, or runtime identity. No credentials, session creation, deployments or row writes are involved.
 
 ## Commands
 

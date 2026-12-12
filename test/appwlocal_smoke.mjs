@@ -10,6 +10,8 @@ import {createInterface} from 'node:readline';
 
 const docker = process.argv.includes('--docker');
 const board = process.argv.includes('--board');
+const visibility = process.argv.includes('--todo-read');
+if (visibility) assert.ok(board && docker, '--todo-read requires --board --docker');
 const runner = await realpath('../appwlocal');
 const cli = resolve('.dart_tool/appweval');
 const id = `appweval-${randomBytes(8).toString('hex')}`;
@@ -81,9 +83,12 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
         config.functions[0],
         {name: 'Board', runtime: 'dart-3.11', path: 'backend', entrypoint: 'lib/main.dart'});
     await mkdir(join(project, 'backend/lib'), {recursive: true});
-    for (const file
-             of ['lib/main.dart', 'lib/tasks.dart', 'lib/worker.dart', 'pubspec.yaml',
-                 'pubspec.lock']) {
+    const files = ['lib/main.dart', 'lib/tasks.dart', 'lib/worker.dart', 'pubspec.yaml', 'pubspec.lock'];
+    if (visibility) {
+      config.functions[0].entrypoint = 'lib/read_probe.dart';
+      files.push('lib/read_probe.dart', 'lib/visibility.dart');
+    }
+    for (const file of files) {
       await copyFile(join('examples/task_board/backend', file), join(project, 'backend', file));
     }
   } else {
@@ -121,6 +126,28 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
   assert.equal(up.ownership, 'owned');
   assert.equal((await check('status', 0)).runId, up.runId);
   assert.equal((await check('invoke', 0)).applicationPassed, true);
+  if (visibility) {
+    // Only this explicit operator test may request the two fixed public GETs.
+    // appweval's synthetic CLI routes and the ordinary build never request them.
+    const opts = {redirect: 'error', signal: AbortSignal.timeout(18000)};
+    const response = await fetch(`${origin}/api/invoke`, {
+      ...opts, method: 'POST', headers: {Origin: origin, 'Content-Type': 'application/json'},
+      body: JSON.stringify({workspace: up.workspace, id, method: 'POST',
+        path: '/public-visibility', body: 'check-appweval-todo'})
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    console.log('public visibility', result.status, 'execution', result.executionId);
+    assert.equal(result.status, 200);
+    assert.equal(result.truncated, false);
+    assert.ok(Number.isSafeInteger(result.executionId) && result.executionId > 0);
+    const detail = await fetch(`${origin}/api/execution?id=${result.executionId}`, opts);
+    assert.equal(detail.status, 200);
+    const {execution, run} = await detail.json();
+    assert.ok(run.id === up.runId && execution.run === up.runId && execution.function === id &&
+      execution.id === result.executionId && String(execution.workspace) === up.workspace);
+    assert.ok(JSON.parse(result.body).publicRowsHidden === true);
+  }
   if (!board) {
     assert.equal((await check('invoke', 1, '--path', '/error')).functionStatus, 500);
     assert.equal(

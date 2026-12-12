@@ -19,7 +19,7 @@ flutter run --no-pub -d linux
 
 ```sh
 dart analyze
-(cd backend && dart test test/tasks_test.dart test/tables_board_test.dart)
+(cd backend && dart test test/tasks_test.dart test/tables_board_test.dart test/visibility_test.dart)
 flutter test --no-pub test/board_test.dart
 flutter test --no-pub -d linux integration_test/board_test.dart
 ```
@@ -45,4 +45,4 @@ Riverpod supplies the run-local backend. `backend/lib/tasks.dart` exercises the 
 
 A second widget test injects `TablesBoard` from `backend/lib/tables_board.dart` using the same Riverpod provider. It exercises the Appwrite TablesDB SDK with `backend/lib/testing/fake_tables.dart` instead of HTTP. The default UI still uses `TaskBackend`. The SDK test checks request shapes and returned rows, not real access enforcement or durable persistence.
 
-`backend/lib/main.dart` is a separate function smoke entrypoint. `POST /check` with `{"title":"Review"}` exercises a fresh guest and returns synthetic receipt and cleanup counts. Unit tests supply a fake context. The UI calls the same task logic directly, not over HTTP. No real authentication, Appwrite event delivery, persistent database or appwlocal runtime has been verified.
+`backend/lib/main.dart` is a separate function smoke entrypoint. `POST /check` with `{"title":"Review"}` exercises a fresh guest and returns synthetic receipt and cleanup counts. Unit tests supply a fake context. The UI calls the same task logic directly, not over HTTP. The [appwlocal Docker check](../../docs/appwlocal.md) runs this handler in Dart 3.11. A separate opt-in build tests unauthenticated visibility on the real tables. Neither check proves authentication, writes or event delivery.
