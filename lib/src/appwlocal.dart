@@ -226,6 +226,31 @@ class Dashboard {
     throw TimeoutException('Runtime readiness');
   }
 
+  // Docker can accept TCP before the handler has started. Only retry the
+  // read-only startup probe, never an explicit invocation or a function 500.
+  Future<int> probe(int port) async {
+    final attempts = <int>[];
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await invoke(example.smoke ? '/' : '/health');
+      } on RunnerFault {
+        if (output['transportStatus'] != 502 || attempt >= 3) rethrow;
+        final id = output['executionId'];
+        if (id is int) {
+          attempts.add(id);
+          output['retryProbeIds'] = attempts;
+        }
+        await Future<void>.delayed(Duration(milliseconds: 200 << attempt));
+        final fn = await state();
+        if (fn['status'] != 'running' || fn['port'] != port) {
+          block('Runtime changed during readiness probe');
+        }
+        output.remove('executionId');
+        output.remove('transportStatus');
+      }
+    }
+  }
+
   Future<int> invoke(String path) async {
     final task = path == '/check';
     final result = await api(

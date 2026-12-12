@@ -179,7 +179,7 @@ Future<void> runtimeCommand(
       }
       rethrow;
     }
-    final id = await dashboard.invoke(example.smoke ? '/' : '/health');
+    final id = await dashboard.probe(selected).timeout(dashboard.timeout);
     final run = await dashboard.runOf(id);
     held.addAll({'probe': id, 'run': run['id'], 'started': run['started']});
     leases.save();

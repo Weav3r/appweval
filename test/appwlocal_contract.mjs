@@ -73,7 +73,10 @@ const server = createServer(async (request, response) => {
     return reply({}, 202);
   }
   assert.equal(url.pathname, '/api/invoke');
-  if (scenario === 'transport') return reply({error: 'PRIVATE', executionId: ++executionId}, 502);
+  if (scenario === 'transport' || scenario === 'warming') {
+    if (scenario === 'warming') scenario = 'success';
+    return reply({error: 'PRIVATE', executionId: ++executionId}, 502);
+  }
   reply({
     executionId: ++executionId,
     status: 200,
@@ -126,8 +129,10 @@ try {
   assert.equal(posts, before);
   fn.status = 'stopped';
   await check('down', 0);
-  scenario = 'success';
-  await check('up', 0, '', '--device', 'test-1');
+  scenario = 'warming';
+  const ready = await check('up', 0, '', '--device', 'test-1');
+  assert.deepEqual(ready.retryProbeIds, [1]);
+  assert.equal(ready.executionId, 2);
   // Simulate competing reservations from another dashboard in this home.
   const registry = join(home, '.local/state/appweval/runtime/leases.json');
   const original = await readFile(registry, 'utf8');
@@ -152,7 +157,9 @@ try {
   scenario = 'invalid';
   assert.equal((await check('invoke', 1)).applicationPassed, false);
   scenario = 'transport';
+  const last = executionId;
   const dropped = await check('invoke', 3, /rejected/);
+  assert.equal(executionId, last + 1);
   assert.equal(dropped.transportStatus, 502);
   assert.equal(dropped.executionId, executionId);
   scenario = 'replaced';

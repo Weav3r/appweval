@@ -49,6 +49,13 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Contract checks passed for failed startup after acceptance, conflicts on all four resource types, stale inputs, wrong paths, busy, timeout, lost runner, application failure and replaced runs. A subsequent assertion exposed missing execution ID #3 on dashboard HTTP 502 in the existing binary. Source now retains that ID and tightens scratch-file, state and archive checks. This final revision has not been rebuilt; the new assertion still fails against the old executable.
 - Formatting and both cancellation probes passed. The current environment lacks the locked `crypto` and `yaml` cache entries, blocking offline restore, analysis, recompilation and Dart suites. Bubblewrap namespace creation failed (ENOSPC). The Docker smoke preflight failed because `/var/run/docker.sock` is absent. No SDK changes or dependency substitutions.
 
+## Phase 3: Docker exit verified
+
+- With Docker 29.9.2 and the locked package cache accessible again, the README self-tests, cancellation probes, sandbox execution, format, analysis, rebuild, contract checks (including HTTP 502 execution IDs) and both dashboard fixture flows passed.
+- Ran the actual bundled Go smoke function through appwlocal `43a9e7c` and Appwrite CLI 28.19.0 in a fresh home with no project. Network namespace isolation blocked CLI loopback readiness; the harness now isolates CLI filesystem inputs and shares host loopback. Docker fetched Go dependencies. This is not an offline test.
+- A transient dashboard 502 exposed a race before the handler was ready. Added bounded retries for startup GETs only. Two Docker runs then passed. Final archive: #1 transient 502, #2 successful probe, #3 success, #4 intentional 500 (exit 1), #5 truncated (exit 3). A separate registry could not invoke or stop the borrowed run. Owner shutdown passed and the random container was absent. The disposable archives were removed.
+- Open: no prebuilt reuse or rebuild, no general runtime attestation and no Docker proof for Task board's Dart 3.11 runtime. Live targets remain disabled.
+
 ## Next gate
 
-Repeat the README checks on a host with the locked cache and Bubblewrap support. Recompile before running all three Node checks in `docs/appwlocal.md`, then run the isolated Go `--docker` smoke on an approved host. Keep Phase 3 open until those pass. Consult the operator before changing shared runtime state.
+Phase 4: exercise scoped fixture ownership, interruption and cleanup against synthetic data first. Both real pilot adapters remain gated on independently verified targets and operator approval.

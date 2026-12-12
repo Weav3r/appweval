@@ -14,7 +14,7 @@ node test/appwlocal_smoke.mjs --board
 
 The contract test injects dashboard faults. Both smoke commands start the real dashboard on an ephemeral loopback port and use its SQLite archive. They copy the reviewed example into a disposable workspace, assign a random function ID and simulate the Appwrite CLI, Docker and function responses. They do **not** execute Go or Dart function code. The harness stops its own dashboard and removes temporary files, including the archive.
 
-The separate `node test/appwlocal_smoke.mjs --docker` check uses the bundled Go function, Appwrite CLI 28.19.0 and a local Docker daemon instead of the fixture. Only run on an approved isolated host with outbound access controlled for both the CLI and containers. The harness supplies no saved login or project. Appwlocal itself does not isolate outbound traffic. Task board requires Dart 3.11; do not substitute a 3.5 image. Its runtime compatibility is unverified.
+The separate `node test/appwlocal_smoke.mjs --docker` check uses the bundled Go function, Appwrite CLI 28.19.0 and a local Docker daemon instead of the fixture. Only run on an approved isolated host with outbound access controlled for both the CLI and containers. The harness supplies no saved login or project. It expects `appwrite` alongside Node, `/usr/bin/bwrap` and `/run/docker.sock`. Bubblewrap limits the CLI's filesystem view, not its network: the CLI checks the Docker-published port on host loopback. Docker builds can fetch Go dependencies. Appwlocal itself does not isolate outbound traffic. Task board requires Dart 3.11; do not substitute a 3.5 image. Its runtime compatibility is unverified.
 
 ## Commands
 
@@ -30,7 +30,7 @@ args=(--workspace "$PROJECT" --origin "$ORIGIN")
 "$cli" down "${args[@]}"
 ```
 
-`up` requests a fresh CLI run, polls startup and probes `/` (Go) or `/health` (Task board). `invoke` defaults to `/` or a synthetic `POST /check`. Only fixed routes are accepted. No custom headers, request data, project IDs or build commands. The local entrypoint must match the pinned example; the dashboard does not independently expose it. Prebuilt bundles and unreviewed source or dependency changes are refused. A source pin is not proof of a Docker image or fetched dependency contents.
+`up` requests a fresh CLI run, polls startup and probes `/` (Go) or `/health` (Task board). If the TCP port opens before the handler is ready, the probe retries a dashboard 502 up to three times, recording `retryProbeIds`. Explicit invocations and function errors are never retried automatically. `invoke` defaults to `/` or a synthetic `POST /check`. Only fixed routes are accepted. No custom headers, request data, project IDs or build commands. The local entrypoint must match the pinned example; the dashboard does not independently expose it. Prebuilt bundles and unreviewed source or dependency changes are refused. A source pin is not proof of a Docker image or fetched dependency contents.
 
 The JSON result separates dashboard `transportStatus`, `functionStatus` and `applicationPassed`. Exit 0 means the requested action succeeded, 1 a failed assertion or function response, 2 blocked and 3 infrastructure error or incomplete evidence. Use `executionId` with `/api/execution?id=...` on that archive only. Logs and response bodies are not copied. Direct app requests do not have these IDs.
 

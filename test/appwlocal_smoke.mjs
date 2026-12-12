@@ -55,10 +55,24 @@ http.createServer(async (req,res) => {
 }
 let server, closed;
 try {
-  if (docker)
+  if (docker) {
     assert.equal(containers(), '');
-  else
+    // Restrict filesystem inputs to the disposable home, tools and local socket.
+    // CLI readiness probes use host loopback. This does not isolate networking.
+    env.PATH = `${dir}:${env.PATH}`;
+    env.NODE_ROOT = dirname(dirname(process.execPath));
+    env.SMOKE_CLI = join(dirname(process.execPath), 'appwrite');
+    await writeFile(join(dir, 'appwrite'), `#!/bin/sh
+exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
+  --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \\
+  --ro-bind "$NODE_ROOT" "$NODE_ROOT" \\
+  --proc /proc --dev /dev --tmpfs /tmp --bind "$HOME" "$HOME" \\
+  --bind /run/docker.sock /run/docker.sock --symlink /run /var/run \\
+  --chdir "$PWD" -- "$SMOKE_CLI" "$@"
+`, {mode: 0o700});
+  } else {
     await installFixture();
+  }
   const source = join(runner, 'examples/smoke');
   const config = JSON.parse(await readFile(join(source, 'appwrite.config.json'), 'utf8'));
   config.functions[0].$id = id;
@@ -113,7 +127,7 @@ try {
         (await check('invoke', 3, '--path', '/large?kb=128')).reason,
         'Incomplete function response');
   }
-  // Forget nothing: a second private registry cannot adopt or stop this run.
+  // A second private registry cannot adopt or stop this run.
   env.HOME = join(dir, 'observer');
   await mkdir(env.HOME);
   assert.equal((await check('status', 0)).ownership, 'borrowed');
