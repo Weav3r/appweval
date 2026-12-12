@@ -83,6 +83,14 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 **Exit:** `doctor --json` describes the exact checkout and toolchains for each pilot, what can run safely and why any live step is blocked.
 
+## Reference app before Phase 2
+
+- [x] Build a small Flutter/Riverpod task board with a synthetic anonymous session, two in-memory tables, Dart task logic and a simulated completion worker.
+- [x] Check both packages with `doctor`. Run the focused backend tests, widget journey and native Linux journey. Verify isolation, duplicate handling and scoped cleanup.
+- [x] Demonstrate a deliberate receipt-count failure after cleanup and a passing retry.
+- [ ] Run the example through appweval's execution and evidence commands once implemented. Keep the School Report and RFG release gates unchanged.
+- [ ] Separately verify the function via appwlocal and, after approval and isolation checks, real Appwrite authentication, persistence and event delivery.
+
 ## Phase 2. Offline execution and evidence
 
 - [ ] Implement `plan`, `verify --changed`, explicit suites, `inspect --last` and `rerun --failed`. Show the planned checks, owning directories, capabilities and side effects before execution.

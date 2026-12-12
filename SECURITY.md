@@ -1,6 +1,6 @@
 # Safety policy
 
-Only offline Git and package diagnostics and synthetic toolkit tests are supported. The trusted permission ceiling is fixed at offline inspection. Neither a checked-in config nor an operator-supplied example can widen it. No production access, live requests, credentials, provisioning, schema changes, deployment, fixture operations or consumer test execution. Do not read saved sessions. Do not import, modify or deploy RFG's `api_config/appwrite.json`.
+The CLI supports offline Git and package diagnostics. The toolkit self-tests and the Task board example run separately with synthetic data. The trusted permission ceiling is fixed at offline inspection. Neither a checked-in config nor an operator-supplied example can widen it. No production access, live requests, credentials, provisioning, schema changes, deployment, fixture operations or consumer test execution. Do not read saved sessions. Do not import, modify or deploy RFG's `api_config/appwrite.json`.
 
 A checkout cannot authorize a target. `doctor --check-policy NAME` validates only the operator's non-secret policy under `/etc/appweval/`. This check cannot enable a live profile. See [target policy](docs/target-policy.md). Localhost, a dev label and a matching function name do not establish isolation. Future live work needs operator approval and independent verification of endpoint, dedicated project and all participating clients. Writes also require confirmed database, tenant, actor, runtime and operation. Block unknown or inconsistent targets.
 

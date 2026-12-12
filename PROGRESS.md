@@ -27,6 +27,13 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Added the machine policy parser, optional `doctor --check-policy NAME` and synthetic comparison of four independent identities. Analysis and source/compiled CLI self-tests passed. Missing machine policy correctly blocked the requested check (exit 2). No machine policy was installed.
 - Open: independently attest actual isolated targets and runtimes before connecting a live adapter. A passing synthetic comparison is not proof of a live target. No production changes.
 
+## Reference app: offline journey verified
+
+- Built `examples/task_board` with Flutter 3.41.0 / Dart 3.11.0. The client and backend have separate locked packages. Both passed `doctor` with `examples/task-board.yaml`.
+- Analysis, five Dart tests, one widget journey, one native Linux journey and the Linux debug build passed. Commands ran in a separate network namespace. Masking all of `/tmp` prevented one native launch from connecting to the display. Retrying with the host display sockets available and network isolation retained passed.
+- `EXPECTED_RECEIPTS=2` failed as intended after cleanup (expected two, observed one, exit 1). The normal retry passed. See `examples/task_board/README.md` for commands.
+- Flutter and Dart ran the tests directly. The SDK transport, tables and worker delivery are simulated. The function entrypoint was tested with a fake context. No console project, provisioning, deployment, live authentication, actual event delivery or changes to either pilot.
+
 ## Next gate
 
-Phase 2: build offline test planning, focused verification and private evidence. Start with a synthetic reproducible failure. Keep distribution and final journey acceptance open for explicit sign-off. Before running consumer code, verify the execution environment can isolate credentials and prevent unintended network access.
+Phase 2: build offline test planning, focused verification and private evidence. Use Task board's receipt failure to check first-failure preservation and retry. Keep distribution and final journey acceptance open for explicit sign-off. Before running consumer code, verify the execution environment can isolate credentials and prevent unintended network access.

@@ -2,6 +2,8 @@
 
 Read-only, offline diagnostics for Flutter and Appwrite worktrees. `doctor` checks the selected checkout and declared package prerequisites. It **does not run tests**, verify a device or authorize a backend.
 
+For a small runnable example, start with [Task board](examples/task_board/README.md). It has a Flutter client, an offline Dart backend and a native Linux test. It needs no Appwrite project.
+
 ## Try it
 
 Use Linux with `/usr/bin/git` (tested with Git 2.56), standalone Dart 3.10.8 and the locked toolkit dependencies. Run from appweval, not a consumer package. For the local prototype SDK, first run `export PATH="$PWD/.dart_tool/prototype/dart-sdk/bin:$PATH"` if present.
@@ -21,7 +23,7 @@ Both commands print one JSON object. Exit 0 means dry-run succeeded or all requi
 ## Self-tests
 
 ```sh
-dart analyze
+dart analyze bin lib test
 dart test/self_test.dart
 dart test/cancel_probe.dart
 dart compile exe bin/appweval.dart -o .dart_tool/appweval

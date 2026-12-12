@@ -1,0 +1,17 @@
+version: 1
+profiles:
+  offline: [inspect]
+packages:
+  board:
+    root: examples/task_board
+    runner: flutter
+    flutter: 3.41.0
+    dart: 3.11.0
+    tests: [test/board_test.dart]
+  tasks:
+    root: examples/task_board/backend
+    runner: dart
+    flutter: 3.41.0
+    dart: 3.11.0
+    entrypoint: lib/main.dart
+    tests: [test/tasks_test.dart]
