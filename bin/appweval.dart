@@ -6,6 +6,7 @@ import 'package:appweval/src/changes.dart';
 import 'package:appweval/src/config.dart';
 import 'package:appweval/src/diagnostics.dart';
 import 'package:appweval/src/evidence.dart';
+import 'package:appweval/src/fixtures.dart';
 import 'package:appweval/src/target_policy.dart';
 import 'package:appweval/src/verify.dart';
 
@@ -18,11 +19,15 @@ Future<void> main(List<String> args) async {
         'No verified live runtime evidence. Live operations are disabled.',
   };
   try {
-    final options = parse(args);
-    if (runtimeActions.contains(args.first)) {
-      await runtimeCommand(args.first, options, report);
+    if (args.isNotEmpty && ['fixture', 'cleanup'].contains(args.first)) {
+      fixtureCommand(args, report);
     } else {
-      await dispatch(args.first, options, report);
+      final options = parse(args);
+      if (runtimeActions.contains(args.first)) {
+        await runtimeCommand(args.first, options, report);
+      } else {
+        await dispatch(args.first, options, report);
+      }
     }
   } on RunnerFault catch (error) {
     report['reason'] = error.message;
@@ -130,7 +135,7 @@ const runtimeActions = {'up', 'status', 'invoke', 'down'};
 
 Map<String, String> parse(List<String> args) {
   const usage =
-      'Expected doctor, init --dry-run, plan, verify, inspect --last, rerun --failed, up, status, invoke or down';
+      'Expected doctor, init --dry-run, plan, verify, inspect --last, rerun --failed, up, status, invoke, down, fixture or cleanup';
   if (args.isEmpty ||
       ![
         'init',

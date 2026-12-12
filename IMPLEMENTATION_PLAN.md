@@ -119,7 +119,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 4. Fixtures and scoped cleanup
 
-- [ ] Define an adapter lifecycle: plan, prepare, verify prerequisites, describe, cleanup and verify cleanup. Return opaque handles, not credentials. Give each run a unique namespace. Journal resources as they are allocated.
+- [x] Define an adapter lifecycle: plan, prepare, verify prerequisites, describe, cleanup and verify cleanup. Return opaque handles, not credentials. Give each run a unique namespace. Journal resources as they are allocated.
 - [ ] Distinguish borrowed read-only fixtures from disposable owned fixtures. Never clean up borrowed data. Validate roles, memberships, policy and derived state before driving the UI. Invalid prerequisites are blocked checks, not product failures.
 - [ ] Extend Phoenix seed primitives and run tagging. Wrap reviewed RFG development seeders and verifiers rather than duplicating business logic. Require proof of the actual target and resource ownership before writes.
 - [ ] Use least-privilege synthetic actors with short-lived sessions. Keep privileged assertions separate from the application actor. Include a second org or assembly for negative authorization tests.
@@ -128,6 +128,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 **Tests:** interrupted seeding, duplicate invocation, concurrent runs, foreign tenant, outstanding job, failed cleanup and a second cleanup attempt. Verify another run's resources remain intact.
 
 **Exit:** both pilots can establish, verify and retire a minimal fixture twice without manual ID lookup. Report unresolved residue as a required failure.
+
+**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. The bounded local store does not prove pilot ownership, short-lived sessions, real job fencing or cursor pagination. Pilot exit remains open.
 
 ## Phase 5. Flutter UI and scenario execution
 

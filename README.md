@@ -36,6 +36,10 @@ See [execution and evidence](docs/execution.md) for pilot commands, sandbox requ
 
 `up`, `status`, `invoke` and `down` support two pinned examples on a dedicated appwlocal dashboard. See [setup, safety and smoke tests](docs/appwlocal.md). These commands are separate from sandboxed `verify`.
 
+## Synthetic fixtures
+
+Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
+
 ## Self-tests
 
 ```sh
@@ -45,6 +49,7 @@ dart test/cancel_probe.dart
 dart compile exe bin/appweval.dart -o .dart_tool/appweval
 dart test/self_test.dart .dart_tool/appweval
 dart test/execution.dart .dart_tool/appweval  # requires /usr/bin/bwrap
+dart test/fixtures.dart .dart_tool/appweval
 dart compile exe test/cancel_probe.dart -o .dart_tool/cancel
 .dart_tool/cancel
 ```

@@ -56,6 +56,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - A transient dashboard 502 exposed a race before the handler was ready. Added bounded retries for startup GETs only. Two Docker runs then passed. Final archive: #1 transient 502, #2 successful probe, #3 success, #4 intentional 500 (exit 1), #5 truncated (exit 3). A separate registry could not invoke or stop the borrowed run. Owner shutdown passed and the random container was absent. The disposable archives were removed.
 - Open: no prebuilt reuse or rebuild, no general runtime attestation and no Docker proof for Task board's Dart 3.11 runtime. Live targets remain disabled.
 
+## Phase 4: local synthetic fixture checkpoint
+
+- Added [fixture preparation and cleanup](docs/fixtures.md). A random handle identifies a per-run synthetic store and allocation journal. The borrowed policy is read-only. Unknown ownership, wrong tenant, schema rows, outstanding jobs and unverified cleanup never authorize deletion. The adapter has no live target or session capability.
+- Ran the README offline checks: locked restore, format, analysis, compilation, CLI self-tests, sandbox execution, fixture tests and both cancellation probes passed. The appwlocal fault contract also passed. The Task board suite is named `tasks`, not `backend`; after the wrong selector was blocked, all five backend tests passed (`1797105179060610-c4ec2605da7c`). Those tests are independent of the local fixture simulation.
+- Interrupted child processes after two allocations and after two deletions. Resumed without duplicating records, rejected a busy run, confirmed dry-run and duplicate prepare left the snapshot unchanged, simulated storage failure and verified an idempotent second cleanup. Concurrent runs remained byte-for-byte intact until their own teardown. No pending fixtures remained in the disposable home.
+
 ## Next gate
 
-Phase 4: exercise scoped fixture ownership, interruption and cleanup against synthetic data first. Both real pilot adapters remain gated on independently verified targets and operator approval.
+Phase 4 remains open. Before any external fixture operations, obtain operator approval and independent target and runtime proof for each pilot. Real seeders, short-lived actor sessions, negative tenant checks, worker fencing and paginated cleanup must be validated separately. No pilot fixtures or consumer files were changed.
