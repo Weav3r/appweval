@@ -1,6 +1,6 @@
 # appweval implementation plan
 
-Status: proposed. All CLI commands and interfaces below describe future behaviour. This plan does not authorize provisioning, deployment or live mutations.
+Status: offline discovery implemented. See PROGRESS.md for verification and limitations. Unchecked items and later interfaces describe future behaviour. This plan does not authorize provisioning, deployment or live mutations.
 
 ## Goal
 
@@ -48,10 +48,10 @@ Each phase ends in a runnable demonstration, tests, updated documentation and a 
 
 ## Phase 0. Repository and baseline
 
-- [ ] Initialize `~/Projects/appweval` as an independent Git repository if needed. Add `README.md`, `AGENTS.md`, sensitive-file ignore rules, a security policy and short decision records. No remote or publication without approval.
-- [ ] Prototype a standalone Dart CLI independent of consumer dependency graphs. Compare a compiled binary with a pinned runtime for installation, subprocess cancellation, structured output and portability. Record the decision before adding dependencies.
-- [ ] Inventory safe test commands, SDKs, package boundaries, generated files, fixture tools and existing failures for both consumers. Do not run an unrestricted backend test suite if it may start live integration tests.
-- [ ] Create a synthetic Git repository with two worktrees, fake Appwrite responses and a simulated appwlocal API for toolkit self-tests. Use no real credentials.
+- [x] Initialize `~/Projects/appweval` as an independent Git repository if needed. Add `README.md`, `AGENTS.md`, sensitive-file ignore rules, a security policy and short decision records. No remote or publication without approval.
+- [x] Prototype a standalone Dart CLI independent of consumer dependency graphs. Compare a compiled binary with a pinned runtime for installation, subprocess cancellation, structured output and portability. Record the decision before adding dependencies.
+- [x] Inventory safe test commands, SDKs, package boundaries, generated files, fixture tools and existing failures for both consumers. Do not run an unrestricted backend test suite if it may start live integration tests.
+- [x] Create a synthetic Git repository with two worktrees, fake Appwrite responses and a simulated appwlocal API for toolkit self-tests. Use no real credentials.
 - [ ] Agree on the two pilot journeys and their independent acceptance criteria.
 
 **Exit:** self-tests run offline after dependency restoration. Both pilots have a documented baseline and explicit unknowns.
@@ -69,12 +69,14 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 1. Discovery, configuration and safety
 
-- [ ] Implement `init --dry-run`, `doctor`, `--project`, `--worktree`, `--profile` and `--json`. Discover the Git root from the selected path, resolve symlinks and record linked repository revisions. Require a choice on ambiguity. Never choose a worktree by age or commit count.
-- [ ] Define versioned `.appweval/config.yaml` with package roots, toolchains, function entrypoints, capabilities, profiles and test mappings. Reject unsupported versions, unsafe paths and ambiguous targets. Do not overwrite existing files.
-- [ ] Separate tracked configuration from trusted machine policy and private credentials. Default to offline mode. A repository can narrow permissions but cannot grant itself more. Never execute project hooks during discovery.
-- [ ] Check SDKs, lockfiles, generated sources, runner availability, ports, devices and fixture prerequisites. Distinguish optional capabilities from blockers. Never install dependencies, rewrite lockfiles, run code generation or switch branches during diagnosis.
+- [x] Implement `init --dry-run`, `doctor`, `--project`, `--worktree`, `--profile` and `--json`. Discover the Git root from the selected path, resolve symlinks and record linked repository revisions. Require a choice on ambiguity. Never choose a worktree by age or commit count.
+- [x] Define versioned `.appweval/config.yaml` with package roots, toolchains, function entrypoints, capabilities, profiles and test mappings. Reject unsupported versions, unsafe paths and ambiguous targets. Do not overwrite existing files.
+- [x] Separate tracked configuration from trusted machine policy and private credentials. Default to offline mode. A repository can narrow permissions but cannot grant itself more. Never execute project hooks during discovery.
+- [x] Check SDKs, lockfiles, generated sources, runner availability, ports, devices and fixture prerequisites. Distinguish optional capabilities from blockers. Never install dependencies, rewrite lockfiles, run code generation or switch branches during diagnosis.
+- [x] Deny all live access and mutations in the offline preview, including repository-provided target aliases.
 - [ ] Before live access require an explicit trusted endpoint and dedicated project ID. Before mutation also verify database, tenant, actor, runtime identity and permitted operation. Prove that the client, direct database calls, functions and workers agree. Fail closed for unknown, mixed, production or stale targets.
-- [ ] Keep project creation, API key creation, schema changes, deployments and full resets out of normal verification. Split Phoenix provisioning from validation and require a nonempty project allowlist before using its harness.
+- [x] Keep project creation, API key creation, schema changes, deployments and full resets out of normal verification.
+- [ ] Split Phoenix provisioning from validation and require a nonempty project allowlist before using its harness.
 
 **Tests:** detached HEAD, dirty tree, stale symlink, wrong SDK, absent allowlist, conflicting targets, untrusted hooks and production-linked dev alias. Assert zero mutation on refusal.
 

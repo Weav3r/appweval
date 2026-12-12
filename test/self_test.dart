@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'discovery.dart';
 
 void check(bool ok, String label) {
   if (!ok) throw StateError(label);
@@ -54,7 +55,7 @@ Future<void> main(List<String> args) async {
     Future<Map> doctor(
       String path, {
       String profile = 'offline',
-      int code = 0,
+      int code = 2,
     }) async {
       final source = args.isEmpty;
       final result = await Process.run(
@@ -86,11 +87,14 @@ Future<void> main(List<String> args) async {
     final first = await doctor(primary);
     final second = await doctor(alias.path);
     check(
-      second['root'] == Directory(linked).resolveSymbolicLinksSync() &&
+      second['reason'].startsWith('Missing .appweval') &&
+          second['branch'] == 'HEAD' &&
+          second['root'] == Directory(linked).resolveSymbolicLinksSync() &&
           first['revision'] != second['revision'],
       'wrong checkout',
     );
     await doctor(linked, profile: 'dev', code: 2);
+    await checkDiscovery(tmp.path, primary, linked, args);
     await doctor(tmp.path, code: 2);
     final broken = Directory('${tmp.path}/broken')..createSync();
     File('${broken.path}/.git').writeAsStringSync('gitdir: ../absent\n');
@@ -102,7 +106,7 @@ Future<void> main(List<String> args) async {
     );
     await checkFakes(linked);
     stdout.writeln(
-      'PASS: Git identity, offline refusals, fake appwlocal and Appwrite',
+      'PASS: worktrees, config, SDK checks, offline refusals, fake appwlocal and Appwrite',
     );
   } finally {
     tmp.deleteSync(recursive: true);

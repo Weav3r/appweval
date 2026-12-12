@@ -1,0 +1,117 @@
+import 'dart:io';
+import 'package:yaml/yaml.dart';
+
+Never block(String reason) => throw FormatException(reason);
+
+// Paths from a checkout are always relative to the operator-selected root.
+String relative(Object? value, {bool root = false}) {
+  if (root && value == '.') return '.';
+  if (value is! String ||
+      value.length > 512 ||
+      value
+          .split('/')
+          .any((s) => !RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$').hasMatch(s))) {
+    block('Unsafe relative path');
+  }
+  return value;
+}
+
+String local(String base, String path) {
+  if (path == '.') return base;
+  var current = base;
+  for (final part in path.split('/')) {
+    current = '$current/$part';
+    if (FileSystemEntity.isLinkSync(current))
+      block('Symlink in project metadata or package path');
+  }
+  return current;
+}
+
+String readSmall(String path, {int limit = 65536}) {
+  if (!FileSystemEntity.isFileSync(path) || File(path).lengthSync() > limit) {
+    block('Missing, oversized or irregular metadata file');
+  }
+  return File(path).readAsStringSync();
+}
+
+Map fields(Object? value, Set<String> allowed) {
+  if (value is! Map || value.keys.any((key) => !allowed.contains(key))) {
+    block('Unknown or unsupported configuration field');
+  }
+  return value;
+}
+
+bool version(Object? value) =>
+    value is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(value);
+
+List<String> paths(Object? value) {
+  if (value is! List || value.length > 100) block('Expected a path list');
+  return value.map((e) => relative(e)).toList();
+}
+
+Map<String, Map> loadConfig(String path) {
+  final text = readSmall(path);
+  Object? yaml;
+  try {
+    yaml = loadYaml(text);
+  } catch (_) {
+    block('Invalid YAML'); // Parser exceptions may contain private input.
+  }
+  final config = fields(yaml, {'version', 'profiles', 'packages'});
+  if (config['version'] is! int || config['version'] != 1)
+    block('Expected config version 1');
+  final profiles = fields(config['profiles'], {'offline'});
+  final capabilities = profiles['offline'];
+  if (capabilities is! List ||
+      capabilities.length != 1 ||
+      capabilities.first != 'inspect') {
+    block('Only the offline inspect capability is supported');
+  }
+  final packages = config['packages'];
+  if (packages is! Map || packages.isEmpty || packages.length > 32)
+    block('Expected 1 to 32 packages');
+  final result = <String, Map>{};
+  final roots = <String>{};
+  for (final entry in packages.entries) {
+    final name = entry.key;
+    if (name is! String || !RegExp(r'^[a-z][a-z0-9_-]{0,63}$').hasMatch(name))
+      block('Invalid package name');
+    final p = fields(entry.value, {
+      'root',
+      'runner',
+      'flutter',
+      'dart',
+      'tests',
+      'generated',
+      'entrypoint',
+      'linked',
+      'optional',
+    });
+    final root = relative(p['root'], root: true);
+    for (final flag in ['linked', 'optional']) {
+      if (p.containsKey(flag) && p[flag] is! bool)
+        block('Expected boolean flag');
+    }
+    if (!roots.add('${p['linked'] == true}:$root'))
+      block('Ambiguous package root');
+    if (!['flutter', 'dart'].contains(p['runner'])) block('Unsupported runner');
+    if (p.containsKey('flutter') || p.containsKey('dart')) {
+      if (!version(p['flutter']) || !version(p['dart']))
+        block('Expected exact Flutter and Dart versions');
+    }
+    if (p.containsKey('entrypoint') &&
+        !relative(p['entrypoint']).endsWith('.dart'))
+      block('Expected Dart entrypoint');
+    for (final test in paths(p['tests'] ?? const [])) {
+      if (!test.startsWith('test/') ||
+          !test.endsWith('_test.dart') ||
+          test.startsWith('test/integration/'))
+        block('Expected focused test path');
+    }
+    paths(p['generated'] ?? const []);
+    result[name] = p;
+  }
+  if (result.values.every((p) => p['optional'] == true))
+    block('At least one required package is needed');
+  return result;
+}

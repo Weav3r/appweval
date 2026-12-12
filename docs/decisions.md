@@ -2,7 +2,7 @@
 
 ## 001. Prototype runtime, not a distribution commitment
 
-Use standalone Dart 3.10.8 and its standard library for the prototype. Do not add dependencies or pick a shipping format until reviewed. This avoids resolving either pilot's dependency graph. The temporary Linux x64 SDK under `.dart_tool/prototype/` came from the official Dart archive and passed its SHA-256 check. No system or consumer SDK was changed.
+Use standalone Dart 3.10.8 and its standard library for the prototype. Keep distribution undecided. Phase 1 uses `package:yaml` from the existing local cache with a toolkit-only lockfile rather than writing a parser. Consumer dependencies are unchanged. This avoids resolving either pilot's dependency graph. The temporary Linux x64 SDK under `.dart_tool/prototype/` came from the official Dart archive and passed its SHA-256 check. No system or consumer SDK was changed.
 
 The SDK occupies 563 MiB here. Source execution needs that runtime but needs no build. The compiled executable occupies 6.3 MiB and needs Git but no Dart installation at runtime. It requires a build per supported platform and architecture. Both passed the same JSON and exit-code tests. Both cancellation probes sent SIGTERM and observed child exit -15. Neither proves process-tree cleanup or interruption recovery. Only Linux x64 was tested.
 

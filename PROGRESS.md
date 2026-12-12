@@ -12,6 +12,14 @@
 
 School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck, RFG Git identity passed on `feature/care-note-read-reuse` at `4fbe4d5`. Both FVM links resolve. Verified Flutter tags and Dart versions for School Report (3.41.0 / 3.11.0), RFG client (3.50.0 / 3.14.0) and RFG backend (3.24.3 / 3.5.3). The earlier access blockers cleared without repair. No consumer tests, migrations, fixture operations, live requests or deployments ran. Current product results are unknown.
 
+## Phase 1: offline discovery exit verified
+
+- Added `init --dry-run`, versioned YAML, explicit project/worktree selection, linked Git identity, per-package checks and optional environment hints. `examples/` supplies both pilot configurations without writing consumer files. See `docs/discovery.md`.
+- Ran the README commands with Dart 3.10.8: offline locked restore, formatting, analysis, source and compiled self-tests and cancellation probes passed. Synthetic tests compared fixture contents across discovery and refusals, including a dirty detached worktree, wrong SDK, stale links, invalid paths, conflicting targets, production aliases and missing authorization.
+- School Report `doctor` passed required client prerequisites. Linked Phoenix resolved to `350fe70` but remains optional and blocked: restored metadata says Dart 3.11.1 / Flutter 3.41.4, not an approved pin.
+- RFG `doctor` passed client and `awr_func` prerequisites using separate toolchains. Optional `main` lacks a lockfile and restored package metadata. No consumer tests ran. No consumer files, schemas, devices or services were changed.
+- Live operations are denied unconditionally. The unchecked live target proof and Phoenix provisioning split must precede any live use. No live policy format, credential access or Phoenix migration was introduced.
+
 ## Next gate
 
-Confirm the student ID policy and attendance confirmation journeys and whether to keep pinned Dart source for development, deferring binary distribution. Phase 1 still needs configuration, toolchain diagnosis and safety checks. Phase 2 execution and evidence are not implemented.
+Phase 2: build offline test planning, focused verification and private evidence. Start with a synthetic reproducible failure. Keep distribution and final journey acceptance open for explicit sign-off. Before running consumer code, verify the execution environment can isolate credentials and prevent unintended network access.

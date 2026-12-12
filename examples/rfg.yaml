@@ -1,0 +1,36 @@
+version: 1
+profiles:
+  offline: [inspect]
+packages:
+  client:
+    root: .
+    runner: flutter
+    flutter: 3.50.0
+    dart: 3.14.0
+    generated: [lib/utils/r.dart, lib/core/models/user_immutable_info.freezed.dart]
+    tests:
+      - test/attendance_confirmation_filter_test.dart
+      - test/attendance_vote_submission_gate_test.dart
+  attendance:
+    root: api_config/functions/awr_func
+    runner: dart
+    flutter: 3.24.3
+    dart: 3.5.3
+    entrypoint: lib/main.dart
+    tests:
+      - test/attendance/attendance_confirmation_router_test.dart
+      - test/attendance/attendance_helpers_test.dart
+  main:
+    optional: true
+    root: api_config/functions/main
+    runner: dart
+    flutter: 3.24.3
+    dart: 3.5.3
+    entrypoint: lib/main.dart
+  users_parity:
+    optional: true
+    root: api_config/functions/users_parity
+    runner: dart
+    flutter: 3.24.3
+    dart: 3.5.3
+    entrypoint: lib/main.dart

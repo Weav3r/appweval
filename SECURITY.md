@@ -1,6 +1,6 @@
 # Safety policy
 
-Only offline Git discovery and synthetic tests are supported. No production access, live requests, credentials, provisioning, schema changes, deployment, fixture operations or consumer test execution. Do not read saved sessions. Do not import, modify or deploy RFG's `api_config/appwrite.json`.
+Only offline Git and package diagnostics and synthetic toolkit tests are supported. The trusted permission ceiling is fixed at offline inspection. Neither a checked-in config nor an operator-supplied example can widen it. No production access, live requests, credentials, provisioning, schema changes, deployment, fixture operations or consumer test execution. Do not read saved sessions. Do not import, modify or deploy RFG's `api_config/appwrite.json`.
 
 A checkout cannot authorize a target. Localhost, a dev label and a matching function name do not establish isolation. Future live work needs operator approval and independent verification of endpoint, dedicated project and all participating clients. Writes also require confirmed database, tenant, actor, runtime and operation. Block unknown or inconsistent targets.
 
