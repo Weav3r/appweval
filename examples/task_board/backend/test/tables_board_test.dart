@@ -59,7 +59,16 @@ void main() {
       for (final row in [receipt, transport.rows['tasks/${task.id}']!]) {
         expect(row['ownerId'], a.actor);
         expect(row['runId'], board.runId);
-        expect(row[r'$permissions'], ['read("user:${a.actor}")']);
+        expect(
+          row[r'$permissions'],
+          unorderedEquals([
+            'read("user:${a.actor}")',
+            if (row[r'$tableId'] == 'tasks') ...[
+              'update("user:${a.actor}")',
+              'delete("user:${a.actor}")',
+            ],
+          ]),
+        );
       }
       expect(a.list().single.done, isTrue);
       await a.close();

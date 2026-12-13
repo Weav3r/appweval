@@ -66,13 +66,14 @@ class _Retirement {
   };
 
   void check(models.Row row, String table, String id, {bool creating = false}) {
+    final acl = _ownerPermissions(table, actor);
     if (row.$databaseId != _db ||
         row.$tableId != table ||
         row.$id != id ||
         row.data['runId'] != run ||
         row.data['ownerId'] != actor ||
-        row.$permissions.length != 1 ||
-        row.$permissions.single != Permission.read(Role.user(actor)) ||
+        row.$permissions.length != acl.length ||
+        !acl.every(row.$permissions.contains) ||
         row.$sequence < 1 ||
         (!creating && _entries(table)[id] != row.$sequence) ||
         (table == _receipts &&

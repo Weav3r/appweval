@@ -87,10 +87,15 @@ class Tables(BaseHTTPRequestHandler):
             return self.reply(200, {'$id': 'todo', 'enabled': fault != 'disabled-db'})
         if self.command == 'GET' and url.path in (tables + 'tasks', tables + 'completion_receipts'):
             table = url.path.split('/')[-1]
+            grants = ['create("users")'] if table == 'tasks' else []
+            if fault == 'grants':
+                grants.append('read("any")')
+            if fault == 'receipt-grant' and table == 'completion_receipts':
+                grants.append('create("users")')
             return self.reply(200, {'$id': table, 'databaseId': 'wrong' if fault == 'database' else 'todo',
                                     'enabled': fault != 'disabled',
                                     'rowSecurity': not (fault == 'insecure' and table == 'completion_receipts'),
-                                    '$permissions': ['read("any")'] if fault == 'grants' else []})
+                                    '$permissions': grants})
         if self.command == 'POST' and url.path == base:
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             row_id = body['rowId']
@@ -98,7 +103,7 @@ class Tables(BaseHTTPRequestHandler):
             owner = body['data']['ownerId']
             assert re.fullmatch('fx-[0-9a-f]{32}', owner) and owner != 'fx-' + row_id
             assert body['data'] == {'runId': 'fx-' + row_id, 'ownerId': owner, 'title': 'Fixture', 'done': False}
-            assert body['permissions'] == [f'read("user:{owner}")']
+            assert body['permissions'] == [f'{op}("user:{owner}")' for op in ('read', 'update', 'delete')]
             created.append(row_id)
             rows[row_id] = {'$id': row_id, '$tableId': 'tasks', '$databaseId': 'todo',
                             '$createdAt': '2026-01-01T12:00:00.000+00:00', '$updatedAt': '2026-01-01T12:00:00.000+00:00',
@@ -216,7 +221,7 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     Path('/work/appwrite.config.json').write_text(json.dumps({'projectId': 'wrong-project'}))
     cli_env.update(APPWRITE_PROJECT_ID='wrong-project', APPWRITE_ENVIRONMENT_ID='wrong-environment',
                    APPWRITE_ENDPOINT='http://127.0.0.1:32722/v1', APPWRITE_CONFIG_FILE='/work/appwrite.config.json')
-    for fault in ('actor', 'inactive', 'project', 'team', 'database', 'disabled-db', 'disabled', 'insecure', 'grants'):
+    for fault in ('actor', 'inactive', 'project', 'team', 'database', 'disabled-db', 'disabled', 'insecure', 'grants', 'receipt-grant'):
         fixture('fixture prepare', expected=2)
         assert not created and not fixture('fixture pending')['pending']
     fault = None
@@ -275,7 +280,10 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     fixture('cleanup --apply', handle, 3)
     assert handle[3:] not in deleted
     del rows['extra']
+    row['$permissions'].reverse()
+    fixture('fixture verify', handle)
     for field, changed in [('ownerId', 'other'), ('$sequence', '999'), ('$permissions', []),
+                           ('$permissions', row['$permissions'][:2] + ['delete("any")']),
                            ('$createdAt', '2026-01-02T12:00:00Z'), ('$updatedAt', '2026-01-02T12:00:00Z')]:
         original = row[field]
         row[field] = changed

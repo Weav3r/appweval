@@ -191,6 +191,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - The CLI adapter now checks account status and the database, generates a distinct synthetic owner, records both server timestamps and checks receipts by exact ID as well as scope and task link. It repeats the inventory before committing a clean journal. Version 2 journals are confined to the disposable CLI sandbox.
 - README offline checks and `bash test/appwrite_cli.sh` passed. Two consecutive CLI cycles passed. A failed verification still returned exit 2 after successful cleanup. A refused delete and a lost create acknowledgement returned exit 3 with pending recovery. A receipt injected between the two post-delete inventories prevented a clean result, and recovery did not repeat the delete.
 
+## Phase 4: live anonymous owner CRUD
+
+- The operator authorized direct guest CRUD on Todo. Row security was already enabled. Used the existing CLI to grant only `create("users")` on `todo.tasks`. This grant remains enabled. Confirmed both tables retained row security, task columns and indexes were unchanged, and receipt table grants stayed empty.
+- Two isolated anonymous client sessions each created, read, updated and deleted one task. Each run-filtered list returned only its own task. Both directions returned 404 for foreign reads and 401 for foreign update/delete. CLI reads verified unchanged data and owner-only read/update/delete permissions. Checked exact IDs, run, owner and receipt links for residue before removing the two accounts with the CLI. Verified account absence, checked for residue again and confirmed both sessions returned 401. Private journal ended clean.
+- Updated the offline CLI and SDK adapters to check exact, order-independent owner permissions. Receipt rows remain owner-read-only. README checks and isolated CLI tests passed. Run `1797169975891176-aba7841b6cad` passed 25 backend and two widget tests. This live test used the client API, not Flutter, a worker or an automated live profile. Client-supplied fields must not authorize receipt creation.
+
 ## Next gate
 
 Phase 4 remains open. Confirm a least-privilege identity for automated fixture operations. Independently establish the machine policy and runtime identities before live access. Then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.

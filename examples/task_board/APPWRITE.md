@@ -17,7 +17,7 @@ This file contains no credentials or row data. It is not an allowlist or a deplo
 
 ## Tables
 
-Both tables have row security enabled and no table-wide permissions.
+Both tables have row security enabled. `tasks` grants only `create("users")` at table level. This includes signed-in anonymous guests. `completion_receipts` has no table-wide permissions.
 
 | Table | Columns (type; required; maximum length where applicable) | Index |
 | --- | --- | --- |
@@ -26,19 +26,17 @@ Both tables have row security enabled and no table-wide permissions.
 
 Use Appwrite's system row IDs and system creation/update timestamps; do not add application-managed substitutes for them. The table definitions above do not establish foreign-key behavior.
 
-## Intended access model (not verified)
+## Owner access
 
-A trusted server should create task rows with per-owner read access and no client write access. Only trusted code should write receipts. `backend/lib/tables_board.dart` exercises these requests using synthetic guests and an offline SDK transport. It tracks confirmed allocations, queues operations per session and refuses cleanup after an uncertain allocation. The UI list is a session cache. The SDK test adapter expires synthetic guest access after ten minutes, but permits the evaluator to finish cleanup. This is not live session enforcement. Do not substitute a privileged client in Flutter.
+On task creation, grant `read`, `update` and `delete` on the row only to the authenticated user. Only trusted code should write receipts, with read access for the owner. Appwrite enforces row permissions, not a match between `ownerId` and the session. A client with create access supplies its own data and permissions. Do not trust `ownerId`, `runId` or a client-written `done` flag as proof of ownership or authorization to issue a receipt.
 
-## Two-guest scenarios to exercise later
+`backend/lib/tables_board.dart` exercises these requests using synthetic guests and an offline SDK transport. It tracks confirmed allocations, queues operations per session and refuses cleanup after an uncertain allocation. The UI list is a session cache. The SDK test adapter expires synthetic guest access after ten minutes, but permits the evaluator to finish cleanup. This is not live session enforcement. Do not substitute a privileged client in Flutter.
 
-After verifying the target and runtime, use two separately signed-in anonymous guests, A and B. Check both owners within one run and repeat with a different run ID (at most 36 characters):
+## Live two-guest check
 
-1. Have each guest create tasks through the server and read their own rows. Check that queries do not mix owners or runs.
-2. Try reading each other's task rows and confirm access is denied. Try client-side task creation/update and receipt creation and confirm the intended server-only restrictions. A denial should be observed, not inferred from this document.
-3. Have trusted server behavior create a receipt for a task, then verify the unique `by_task` constraint prevents a second receipt for that task. Verify receipt reads are limited to the intended owner policy before relying on them.
+In one operator-approved run, two separate anonymous sessions each created, read, edited and deleted one owner-scoped task through the client API. Each run-filtered list contained only the caller's task. In both directions, foreign GET returned 404 and foreign PATCH and DELETE returned 401. Independent CLI reads confirmed the original rows were intact. After owner deletion the CLI verified no matching tasks or receipts, removed both temporary accounts and verified absence. Both sessions then returned 401 on account lookup.
 
-These are planned checks, not reported results. The schema alone cannot guarantee tenant isolation, ownership validation, or server trust.
+This checked the specified row grants, not Flutter or a worker. Still to verify: repeatability across runs, server-side receipt authorization, unique `by_task` enforcement and receipt visibility.
 
 ## Offline SDK cleanup and recovery
 

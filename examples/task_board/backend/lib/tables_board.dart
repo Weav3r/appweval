@@ -19,6 +19,14 @@ String _id() {
   ).join();
 }
 
+List<String> _ownerPermissions(String table, String actor) {
+  final user = Role.user(actor);
+  return [
+    Permission.read(user),
+    if (table == _tasks) ...[Permission.update(user), Permission.delete(user)],
+  ];
+}
+
 // Server-side contract exercised through the real SDK with no HTTP transport.
 class TablesBoard implements BoardBackend {
   TablesBoard(
@@ -114,7 +122,6 @@ class TablesSession implements BoardSession {
     return next;
   }
 
-  List<String> get _acl => [Permission.read(Role.user(actor))];
   Map<String, String> get _scope => {'ownerId': actor, 'runId': _run};
 
   Future<models.Row> _read(String table, String id) =>
@@ -139,7 +146,7 @@ class TablesSession implements BoardSession {
         tableId: _tasks,
         rowId: id,
         data: {..._scope, 'title': title, 'done': false},
-        permissions: _acl,
+        permissions: _ownerPermissions(_tasks, actor),
       );
       _retirement.record(row, _tasks, id);
       final task = (id: id, title: title, owner: actor, done: false);
@@ -180,7 +187,7 @@ class TablesSession implements BoardSession {
           tableId: _receipts,
           rowId: id,
           data: {..._scope, 'taskId': id},
-          permissions: _acl,
+          permissions: _ownerPermissions(_receipts, actor),
         );
         _retirement.record(receipt, _receipts, id);
         _uncertain = false;

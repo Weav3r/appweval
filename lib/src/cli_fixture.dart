@@ -46,7 +46,9 @@ class _CliFixture implements FixtureAdapter {
           meta['enabled'] != true ||
           meta['rowSecurity'] != true ||
           grants is! List ||
-          grants.isNotEmpty) {
+          (table == 'tasks'
+              ? grants.length != 1 || grants.single != 'create("users")'
+              : grants.isNotEmpty)) {
         block('Unexpected CLI table or access policy');
       }
     }
@@ -68,7 +70,9 @@ class _CliFixture implements FixtureAdapter {
   String get rowId => id.substring(3);
   late final String owner;
   String? createdAt, updatedAt;
-  String get permission => 'read("user:$owner")';
+  List<String> get permissions => [
+    for (final op in ['read', 'update', 'delete']) '$op("user:$owner")',
+  ];
   Map<String, Object> get data => {
     'runId': id,
     'ownerId': owner,
@@ -180,8 +184,8 @@ class _CliFixture implements FixtureAdapter {
                 row[r'$createdAt'] != createdAt ||
                 row[r'$updatedAt'] != updatedAt)) ||
         acl is! List ||
-        acl.length != 1 ||
-        acl.single != permission ||
+        acl.length != permissions.length ||
+        !permissions.every(acl.contains) ||
         data.entries.any((field) => row[field.key] != field.value)) {
       block('Unverified CLI fixture ownership');
     }
@@ -242,8 +246,7 @@ class _CliFixture implements FixtureAdapter {
       rowId,
       '--data',
       jsonEncode(data),
-      '--permissions',
-      permission,
+      for (final permission in permissions) ...['--permissions', permission],
     ]);
     sequence = _check(created);
     createdAt = created[r'$createdAt'];
