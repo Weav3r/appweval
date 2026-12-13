@@ -146,6 +146,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Built a local `appweval-todo-host` package with the compiled helpers, pinned scripts, inactive relay units and sysusers definitions for the reader and non-secret policy group. No policy, certificate, credential, allow rule or live consumer is packaged. The builder verifies the file list and contents without installing anything.
 - `bash test/todo_package.sh` rehearsed the payload in a disposable Bubblewrap root. The nine account and component checks passed, the four operator inputs stayed blocked, and systemd verified the units. All README offline checks passed. Actual host preflight still exits 2 with all prerequisites absent. Local operator review and installation are pending.
 
+## Phase 4: local installation confirmed
+
+- Operator installed `appweval-todo-host` 0.1.0-1. `pacman -Qkk` reported no altered files, both installed binaries matched the staged inputs, the reader belongs to the policy group and both relay units were inactive. Installed preflight passed nine checks. Policy, address pin, allow rule and trust file remain blocked.
+- Both advertised IPv4 destinations passed TLS hostname verification. Staged one address and a matching single-address allow rule locally, plus the OS trust store's ISRG Root X2. A TLS-only handshake succeeded with just that root. No HTTP request, session, credential or activation. Shared CDN addresses and a valid certificate do not establish Appwrite project or runtime identity. Operator review is required before installing the route.
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.
