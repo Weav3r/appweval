@@ -102,6 +102,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Injected lost acknowledgements after deletions 2 and 29. A new adapter resumed from the private snapshot against retained fake row state. Repeated recovery left other guests and runs unchanged. This tests interruption during deletion only, not durable remote allocation or real worker delivery.
 - Initial `1797121721515870-31573a0dcdbb` blocked six backend tests on the journal directory guard. Made the test directory canonical and explicitly mode 0700. Linked retry `1797121786498056-cd9ec9933799` passed. With the additional expiry case, `1797121940167549-fa34d871c420` passed all 21 backend and 2 widget tests. Task board analysis and all README offline checks passed. No live calls, credentials or dashboard. The host Todo policy check remains blocked (exit 2).
 
+## Phase 4: offline credential consumer
+
+- Bound the encrypted Todo payload to the exact machine policy. A test-only reader checked a synthetic task and receipt over loopback TLS inside Bubblewrap. It rejected a changed operator, unsafe credential files and an unrelated TLS certificate before sending HTTP. Redirects, incorrect ownership or permissions, mismatched receipts and oversized or echoed responses failed without consumer output.
+- All README offline checks passed, including `bash test/todo_key.sh`. The test simulates credential delivery, not a running systemd service. No host installation, external connection, real key, guest or dashboard. Todo preflight still exits 2: protected policy missing, runtime unverified.
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.

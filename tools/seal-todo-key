@@ -1,6 +1,6 @@
 #!/usr/bin/bash -p
 # Operator-only provisioning step. Install a reviewed copy outside the checkout.
-# The plaintext goes directly from the terminal prompt to systemd-creds.
+# The key flows from the terminal prompt to systemd-creds, never a shell variable.
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin LC_ALL=C
@@ -23,13 +23,18 @@ check_policy() {
 }
 check_policy
 policy=$(sha256sum /etc/appweval/targets.yaml)
+check_policy
 file=/run/appweval-todo-rows.cred
 [[ ! -e $file && ! -L $file ]] || fail 'Existing envelope: do not overwrite it.'
 tmp=$(mktemp -d /run/appweval-todo.XXXXXXXXXX)
 trap 'rm -f -- "$tmp/rows.cred"; rmdir -- "$tmp"' EXIT
 # Require an existing host secret: this helper must not initialize host keys.
 [[ -s /var/lib/systemd/credential.secret ]] || fail 'Operator must initialize systemd host encryption first.'
-env -i /usr/bin/systemd-ask-password --timeout=60 --echo=no -n 'Short-lived appweval-todo rows key:' |
+# Bind the sealed payload to the reviewed policy, including actor and runtimes.
+{
+  printf 'todo-v1:%s\n' "${policy%% *}"
+  env -i /usr/bin/systemd-ask-password --timeout=60 --echo=no -n 'Short-lived appweval-todo rows key:'
+} |
   env -i /usr/bin/systemd-creds encrypt --with-key=host --name=todo-rows --not-after=+15min - "$tmp/rows.cred"
 check_policy
 [[ $(sha256sum /etc/appweval/targets.yaml) == "$policy" ]] || fail 'Todo policy changed during handoff.'

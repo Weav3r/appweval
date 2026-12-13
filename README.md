@@ -50,7 +50,7 @@ dart compile exe bin/appweval.dart -o .dart_tool/appweval
 dart test/self_test.dart .dart_tool/appweval
 dart test/execution.dart .dart_tool/appweval  # requires /usr/bin/bwrap
 dart test/fixtures.dart .dart_tool/appweval   # synthetic /etc in Bubblewrap
-bash test/todo_key.sh                       # isolated systemd-creds test, Python 3
+bash test/todo_key.sh                       # isolated systemd-creds and TLS test, Python 3 + OpenSSL
 dart compile exe test/cancel_probe.dart -o .dart_tool/cancel
 .dart_tool/cancel
 ```

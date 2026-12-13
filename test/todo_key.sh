@@ -9,11 +9,19 @@ exec /usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv \
   --dir /etc/appweval --dir /usr/local/libexec \
   --ro-bind "$PWD/.dart_tool/appweval" /usr/local/libexec/appweval \
   --ro-bind "$PWD/tools/seal-todo-key" /usr/local/libexec/seal-todo-key \
+  --ro-bind "$PWD/test/todo_consumer.py" /consumer.py \
+  --ro-bind "$PWD/test/todo_peer.py" /peer.py \
   --chdir / -- /usr/bin/bash -eu <<'SANDBOX'
+ulimit -c 0
 mkdir -p /var/lib/systemd
+for name in test unrelated; do
+  openssl req -x509 -newkey rsa:2048 -nodes -days 1 -config /dev/null -subj /CN=localhost \
+    -addext subjectAltName=IP:127.0.0.1 -keyout /tmp/$name.key -out /tmp/$name.crt 2>/dev/null
+done
 printf '%s\n' 11111111111111111111111111111111 >/etc/machine-id
 /usr/bin/python3 - <<'PY'
-import errno, json, os, pathlib, pty, secrets, signal, subprocess
+import errno, hashlib, json, os, pathlib, pty, secrets, signal, subprocess
+from peer import exercise
 signal.alarm(25)
 program = '/usr/local/libexec/seal-todo-key'
 policy = pathlib.Path('/etc/appweval/targets.yaml')
@@ -82,9 +90,11 @@ def decrypt(name, timestamp='now'):
     return subprocess.run(['systemd-creds','decrypt','--name='+name,'--timestamp='+timestamp,
                            str(envelope),'-'],capture_output=True)
 result = decrypt('todo-rows')
-assert result.returncode == 0 and result.stdout == canary
+header = b'todo-v1:' + hashlib.sha256(policy.read_bytes()).hexdigest().encode() + b'\n'
+assert result.returncode == 0 and result.stdout == header + canary
 assert decrypt('another-service').returncode != 0
 assert decrypt('todo-rows','+16min').returncode != 0
-print('PASS: isolated Todo key prompt, policy refusal, encrypted handoff, no overwrite, name and expiry')
+exercise(result.stdout, canary, policy)
+print('PASS: isolated Todo key prompt, policy binding, no overwrite, name, expiry and loopback TLS consumer')
 PY
 SANDBOX
