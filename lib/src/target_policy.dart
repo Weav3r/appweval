@@ -21,10 +21,19 @@ const todoFunctionImage =
     '4702df37a82c41cc17307037c3957f0bc406bd3820c1a5eb0ca812978b6848e3';
 
 // The operator controls /etc. No alternate path from a worktree, flag or HOME.
-String _machinePolicyText() {
-  for (final path in ['/etc', '/etc/appweval', policyPath]) {
+void requireProtectedFile(String file) {
+  if (!file.startsWith('/')) block('Expected absolute operator path');
+  final paths = <String>[file];
+  for (
+    var parent = File(file).parent;
+    parent.path != '/';
+    parent = parent.parent
+  ) {
+    paths.add(parent.path);
+  }
+  for (final path in paths.reversed) {
     final info = FileStat.statSync(path);
-    final expected = path == policyPath
+    final expected = path == file
         ? FileSystemEntityType.file
         : FileSystemEntityType.directory;
     if (FileSystemEntity.isLinkSync(path) ||
@@ -41,6 +50,10 @@ String _machinePolicyText() {
       block('Machine policy must be root-owned');
     }
   }
+}
+
+String _machinePolicyText() {
+  requireProtectedFile(policyPath);
   return readSmall(policyPath);
 }
 

@@ -38,7 +38,7 @@ See [execution and evidence](docs/execution.md) for pilot commands, sandbox requ
 
 ## Synthetic fixtures
 
-Use `.dart_tool/appweval fixture preflight --todo` to check the [Task board policy](docs/target-policy.md#task-board-only) offline. Without `--todo`, the command checks the two original pilot entries. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
+Use `.dart_tool/appweval fixture preflight --todo` to check the [Task board policy](docs/target-policy.md#task-board-only) offline. Add `--host --json` to check the [operator installation prerequisites](docs/todo-host/README.md) without connecting or reading credentials. Without `--todo`, the command checks the two original pilot entries. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
 
 ## Self-tests
 

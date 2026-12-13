@@ -4,6 +4,7 @@ import 'dart:math';
 import 'config.dart';
 import 'evidence.dart';
 import 'target_policy.dart';
+import 'todo_host.dart';
 
 // No paths, record IDs or targets are accepted from a fixture manifest. The
 // synthetic store and its allocation journal commit together on each step.
@@ -257,7 +258,7 @@ void fixtureCommand(
     if (arg == '--run' && handle == null && ++i < args.length) {
       handle = args[i];
     } else if (!(arg == '--json' ||
-            action == 'preflight' && arg == '--todo' ||
+            action == 'preflight' && ['--todo', '--host'].contains(arg) ||
             cleanup && ['--apply', '--dry-run'].contains(arg)) ||
         !flags.add(arg)) {
       block('Invalid fixture options');
@@ -268,6 +269,17 @@ void fixtureCommand(
   if (action == 'preflight') {
     if (handle != null) block('Unexpected fixture handle');
     final todo = flags.contains('--todo');
+    if (flags.contains('--host')) {
+      if (!todo) block('--host requires --todo');
+      report.addAll({
+        'scope': 'todo-host-static-only',
+        'runtimeProof': 'not verified',
+        'host': 'blocked',
+      });
+      checkTodoHost(report);
+      report['host'] = 'valid static configuration only';
+      return;
+    }
     report.addAll({
       'scope': todo ? 'todo-policy-only' : 'pilot-policy-only',
       if (!todo) 'pilots': pilotAliases.toList(),

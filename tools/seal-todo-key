@@ -19,7 +19,7 @@ done
 [[ -f $preflight && -x $preflight ]] || fail 'Install the reviewed preflight binary first.'
 [[ $(stat -f -c %T /run) == tmpfs ]] || fail 'Expected volatile storage under /run.'
 check_policy() {
-  env -i "$preflight" fixture preflight --todo --json >/dev/null || fail 'Todo machine policy blocked.'
+  env -i "$preflight" fixture preflight --todo --host --json >/dev/null || fail 'Todo host configuration blocked.'
 }
 check_policy
 policy=$(sha256sum /etc/appweval/targets.yaml)

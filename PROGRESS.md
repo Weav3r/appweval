@@ -128,6 +128,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - The optional Todo journal now records intent before creating a task or receipt, then saves the confirmed sequence. Recovery refuses an ambiguous allocation or a busy handle. Recovery of confirmed allocations before `close()` fences the original session and preserves other guests. This is a simulated store, not remote crash recovery.
 - Task board analysis passed. Two consecutive offline runs `1797150339957077-22b0359f5c45` and `1797150362341842-e2d29acf0ff3` each passed 25 backend and 2 widget tests. Neither run involved real guest accounts or keys. Both live policy checks remain blocked; the original pilots have not run their two fixture cycles.
 
+## Phase 4: operator configuration review
+
+- Added [review-only templates](docs/todo-host/README.md) and `fixture preflight --todo --host --json`. The static check reports missing or unsafe prerequisites without returning local identifiers or reading credentials. The installed key helper must pass it before prompting and again before publishing an envelope.
+- All README offline checks passed. Inside Bubblewrap the unfilled policy failed and the templates with test values passed. Broad or extra allow rules, mismatched or writable pins, a malformed trust file, a privileged login account and an altered relay unit blocked the check. An insecure host blocked the key prompt even with a valid policy.
+- On this host the static check and pilot preflight both exit 2. No reviewed installation, policy, trust file, address rule or local reader is present. No host changes, keys, dashboard, pilot access or live calls. Static file checks cannot attest running services or enforce egress.
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.

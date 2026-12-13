@@ -186,6 +186,9 @@ Future<void> main(List<String> args) async {
       await preflight('', 2, todo: {invalid.key: invalid.value});
     }
     await run('fixture prepare --todo', 2);
+    await run('fixture preflight --host', 2);
+    await run('fixture prepare --host', 2);
+    await run('fixture preflight --todo --host --host', 2);
     await run('fixture preflight --project untrusted', 2);
     await run('fixture preflight --run fx-00000000000000000000000000000000', 2);
     final plan = await run('fixture plan');

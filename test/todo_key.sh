@@ -20,6 +20,8 @@ exec /usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv \
   --ro-bind "$PWD/tools/appweval-todo-egress.socket" /tmp/units/appweval-todo-egress.socket \
   --ro-bind "$PWD/tools/appweval-todo-egress.service" /tmp/units/appweval-todo-egress.service \
   --ro-bind "$PWD/test/todo_peer.py" /peer.py \
+  --ro-bind "$PWD/test/todo_host.py" /host.py \
+  --ro-bind "$PWD/docs/todo-host" /templates \
   --chdir / -- /usr/bin/bash -eu <<'SANDBOX'
 ulimit -c 0
 mkdir -p /var/lib/systemd /run/todo-test /run/appweval-todo-egress
@@ -41,7 +43,8 @@ printf '%s\n' 11111111111111111111111111111111 >/etc/machine-id
 /usr/bin/python3 - <<'PY'
 import errno, hashlib, json, os, pathlib, pty, secrets, signal, subprocess
 from peer import exercise
-signal.alarm(25)
+from host import verify_host
+signal.alarm(40)
 program = '/usr/local/libexec/seal-todo-key'
 policy = pathlib.Path('/etc/appweval/targets.yaml')
 envelope = pathlib.Path('/run/appweval-todo-rows.cred')
@@ -85,10 +88,15 @@ entry = dict(environment='dedicated-test',endpoint='https://todo-lab.invalid/v1'
 def save():
     policy.write_text(json.dumps(dict(version=1,targets={'appweval-todo':entry})))
 save()
+verify_host()
 invoke()  # no host key
 assert not envelope.exists()
 # Only the ephemeral /var inside this namespace is used for this test key.
 subprocess.run(['systemd-creds','setup'],check=True,stderr=subprocess.DEVNULL)
+pin = pathlib.Path('/etc/appweval-todo.hosts')
+pin.chmod(0o666)
+invoke()  # valid policy but insecure host must never prompt
+pin.chmod(0o644)
 invoke(args=('forbidden',))
 assert subprocess.run([program],stdin=subprocess.DEVNULL,capture_output=True).returncode == 2
 entry['project']='other'
@@ -113,7 +121,9 @@ header = b'todo-v1:' + hashlib.sha256(policy.read_bytes()).hexdigest().encode() 
 assert result.returncode == 0 and result.stdout == header + canary
 assert decrypt('another-service').returncode != 0
 assert decrypt('todo-rows','+16min').returncode != 0
+# Switch only the disposable namespace to loopback for the TLS peer.
+pin.write_text('127.0.0.1 todo-lab.invalid\n')
 exercise(result.stdout, canary, policy)
-print('PASS: isolated Todo key prompt, policy binding, no overwrite, name, expiry, unit verification and Unix-only TLS consumer')
+print('PASS: static host checks, isolated Todo key prompt, policy binding, no overwrite, name, expiry, unit verification and Unix-only TLS consumer')
 PY
 SANDBOX
