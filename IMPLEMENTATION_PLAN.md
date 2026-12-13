@@ -137,6 +137,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Exercise the installed Appwrite CLI against a disposable loopback fake with a fresh home: two create/read/list/delete cycles, a failed delete acknowledgement and an untouched foreign run. Check deployment help only.
 - [x] Connect the shared `fixture` and `cleanup` command handler to the installed CLI in a sandbox-only test harness. Verify journal recovery, dry-run, scoped reads, explicit retry, changed ownership, overlapping runs and quarantine after an uncertain create.
 - [x] Test fresh interactive CLI login, explicit project selection, actor and organization checks, rejection of conflicting targets and logout against a disposable fake. Do not infer live privileges from this test.
+- [x] Check the real Todo CLI query shapes with fresh random IDs, read-only. Exercise table policy drift and unexpected receipts before and after deletion against the isolated fake.
 - [ ] Integrate the [Appwrite CLI workflow](#appwrite-cli-is-the-backend-operations-tool) with `fixture` and `cleanup` for approved live profiles. Verify exact version, isolated authentication, effective target and permissions before using reviewed commands. Keep offline checks independent of the CLI installation.
 
 - [x] Define an adapter lifecycle: plan, prepare, verify prerequisites, describe, cleanup and verify cleanup. Return opaque handles, not credentials. Give each run a unique namespace. Journal resources as they are allocated.

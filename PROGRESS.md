@@ -174,6 +174,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - At the operator’s explicit request, used the existing authenticated Appwrite CLI for a one-off, read-only project lookup and `pull settings` in an isolated working directory. Verified the generated config selects `appweval-todo` and the expected Test Org without a project environment override. Saved the non-secret [settings snapshot](examples/task_board/appwrite.config.json). The automated runner still cannot use a developer login.
 - Anonymous authentication is enabled. `tablesdb get-table` exposes `databaseId` (not the row field `$databaseId`). Both tables in `todo` are enabled with row security and no table-wide grants: tasks has four columns and one index, receipts three columns and two indexes. No rows, session files or credentials inspected. No deployment, provisioning or remote data change. All README offline checks and the isolated Appwrite CLI suite passed.
 
+## Phase 4: scoped Todo preflight and receipt checks
+
+- Confirmed the real Todo project and organization with the existing Appwrite CLI. Read-only queries for fresh random IDs returned no matching rows: run/owner and exact ID on both tables, plus receipt task ID. No live record was created, updated or deleted. Empty queries do not prove a live teardown.
+- The sandbox adapter checks table identity, enabled state, row security and grants. It now checks for collisions before creating a task and refuses unexpected receipts by scope or task ID. The isolated CLI suite passed, including late receipt residue and reconciliation without a second delete. README offline checks passed. Live preflight remains blocked (exit 2, missing machine policy).
+
 ## Next gate
 
 Phase 4 remains open. Confirm a least-privilege identity for automated fixture operations. Independently establish the machine policy and runtime identities before live access. Then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.

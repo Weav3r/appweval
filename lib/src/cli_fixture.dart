@@ -31,6 +31,18 @@ class _CliFixture implements FixtureAdapter {
         project['teamId'] != 'fixture-org') {
       block('Unexpected CLI project or organization');
     }
+    for (final table in ['tasks', 'completion_receipts']) {
+      final meta = _request('get-table', [], table: table);
+      final grants = meta[r'$permissions'];
+      if (meta[r'$id'] != table ||
+          meta['databaseId'] != 'todo' ||
+          meta['enabled'] != true ||
+          meta['rowSecurity'] != true ||
+          grants is! List ||
+          grants.isNotEmpty) {
+        block('Unexpected CLI table or access policy');
+      }
+    }
   }
 
   static const blueprint = {
@@ -97,14 +109,14 @@ class _CliFixture implements FixtureAdapter {
     phase = next;
   }
 
-  Map _request(String action, List<String> args) {
+  Map _request(String action, List<String> args, {String table = 'tasks'}) {
     final result = cli([
       'tablesdb',
       action,
       '--database-id',
       'todo',
       '--table-id',
-      'tasks',
+      table,
       ...args,
       if (action != 'delete-row') '--raw',
     ]);
@@ -139,7 +151,7 @@ class _CliFixture implements FixtureAdapter {
     return seq;
   }
 
-  bool _exists(Map<String, String> filters) {
+  bool _exists(Map<String, String> filters, {String table = 'tasks'}) {
     final page = _request('list-rows', [
       for (final e in filters.entries) ...[
         '--queries',
@@ -149,7 +161,7 @@ class _CliFixture implements FixtureAdapter {
           'values': [e.value],
         }),
       ],
-    ]);
+    ], table: table);
     final rows = page['rows'];
     if (rows is! List ||
         rows.length > 1 ||
@@ -158,13 +170,18 @@ class _CliFixture implements FixtureAdapter {
       block('Unexpected CLI fixture inventory');
     }
     if (rows.isEmpty) return false;
+    // An incomplete task must never own a receipt. Do not adopt or delete it.
+    if (table != 'tasks') block('Unexpected completion receipt');
     if (rows.single is! Map) block('Malformed CLI fixture row');
     _check(rows.single as Map);
     return true;
   }
 
   bool _present() {
-    final scoped = _exists({'runId': id, 'ownerId': 'owner'});
+    final scope = {'runId': id, 'ownerId': 'owner'};
+    _exists(scope, table: 'completion_receipts');
+    _exists({'taskId': rowId}, table: 'completion_receipts');
+    final scoped = _exists(scope);
     if (scoped != _exists({r'$id': rowId}))
       block('Conflicting CLI fixture reads');
     return scoped;
@@ -180,6 +197,7 @@ class _CliFixture implements FixtureAdapter {
     if (phase == 'ready') return verify();
     if (file.existsSync()) block('Retired or unconfirmed CLI allocation');
     _checkContext();
+    if (_present()) block('Fixture allocation already exists');
     _save('allocating');
     final created = _request('create-row', [
       '--row-id',
