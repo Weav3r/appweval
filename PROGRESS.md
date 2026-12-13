@@ -123,6 +123,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - The operator-only destination helper reads one validated machine policy snapshot. The socket relay requires an independently pinned numeric address for that hostname. The TLS reader checks the same policy digest against the sealed credential for each read. Appwrite project, tenant, database and image constraints remain fixed.
 - All README offline checks passed. The actual socket proxy reached the alternate `todo-lab.invalid` test peer inside Bubblewrap. Three malformed or mismatched address pins failed at activation. Endpoint changes invalidated the old dummy credential. Neither preflight can proceed on this host (exit 2: missing protected policy). No host installation or external access.
 
+## Phase 4: interrupted offline allocation
+
+- The optional Todo journal now records intent before creating a task or receipt, then saves the confirmed sequence. Recovery refuses an ambiguous allocation or a busy handle. Recovery of confirmed allocations before `close()` fences the original session and preserves other guests. This is a simulated store, not remote crash recovery.
+- Task board analysis passed. Two consecutive offline runs `1797150339957077-22b0359f5c45` and `1797150362341842-e2d29acf0ff3` each passed 25 backend and 2 widget tests. Neither run involved real guest accounts or keys. Both live policy checks remain blocked; the original pilots have not run their two fixture cycles.
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.

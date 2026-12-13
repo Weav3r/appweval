@@ -13,6 +13,50 @@ class _Retirement {
   final tasks = <String, int>{};
   final receipts = <String, int>{};
   bool _started = false;
+  static final _busy = <String>{};
+
+  // Prevent a second adapter from retiring an in-flight allocation. POSIX
+  // locks are process-scoped, so also reject reentry in this isolate.
+  static Future<T> locked<T>(
+    Directory? directory,
+    String handle,
+    Future<T> Function() action,
+  ) async {
+    if (directory == null) return action();
+    final path = _file(directory, handle, 'lock').path;
+    if (!_busy.add(path)) throw StateError('Busy inventory');
+    RandomAccessFile? lock;
+    try {
+      lock = File(path).openSync(mode: FileMode.append);
+      lock.lockSync(FileLock.exclusive);
+      return await action();
+    } finally {
+      _busy.remove(path);
+      lock?.closeSync();
+    }
+  }
+
+  void checkOpen() {
+    if (directory != null && _file(directory!, handle).existsSync()) {
+      throw StateError('Inventory already retired');
+    }
+  }
+
+  void intent(String table, String id) {
+    if (directory == null) return;
+    if (_entries(table).containsKey(id))
+      throw StateError('Duplicate allocation');
+    _publish(_file(directory!, handle, 'active'), {'table': table, 'id': id});
+  }
+
+  void _publish(File file, Map<String, String>? pending) {
+    final temp = _file(directory!, _id(), 'tmp');
+    final text = _snapshot(pending);
+    temp.createSync(exclusive: true);
+    temp.writeAsStringSync(text, flush: true);
+    temp.renameSync(file.path);
+  }
+
   _Retirement(this.tables, this.run, this.actor, this.directory, this.handle);
 
   Map<String, int> _entries(String table) => switch (table) {
@@ -42,6 +86,7 @@ class _Retirement {
       throw StateError('Invalid allocation');
     check(row, table, id, creating: true);
     _entries(table)[id] = row.$sequence;
+    if (directory != null) _publish(_file(directory!, handle, 'active'), null);
   }
 
   Future<models.Row> read(String table, String id) async {
@@ -129,22 +174,20 @@ class _Retirement {
     await _scan(_receipts);
   }
 
-  static File _file(Directory dir, String handle) {
+  static File _file(Directory dir, String handle, [String suffix = 'json']) {
     if (!_validId.hasMatch(handle) ||
         dir.resolveSymbolicLinksSync() != dir.path ||
         (dir.statSync().mode & 0x1ff) != 0x1c0)
       throw StateError('Private journal directory required');
-    final file = File('${dir.path}/$handle.json');
+    final file = File('${dir.path}/$handle.$suffix');
     if (FileSystemEntity.isLinkSync(file.path))
       throw StateError('Linked journal');
     return file;
   }
 
-  // The immutable snapshot precedes the first delete. It contains neither
-  // session secrets nor task titles. Keep it for idempotent recovery.
-  void _freeze() {
-    final file = _file(directory!, handle);
+  String _snapshot(Map<String, String>? pending) {
     final text = jsonEncode({
+      if (pending != null) 'pending': pending,
       'version': 1,
       'handle': handle,
       'run': run,
@@ -154,15 +197,27 @@ class _Retirement {
     });
     if (text.length > 1024 * 1024)
       throw StateError('Oversized cleanup journal');
-    file.createSync(exclusive: true);
-    file.writeAsStringSync(text, flush: true);
+    return text;
+  }
+
+  // Freeze before the first delete. The terminal snapshot takes precedence
+  // over the allocation ledger and also fences the original session.
+  void _freeze() {
+    final file = _file(directory!, handle);
+    if (file.existsSync()) throw StateError('Inventory already retired');
+    _publish(file, null);
   }
 
   static _Retirement restore(TablesDB tables, Directory dir, String handle) {
-    final file = _file(dir, handle);
+    final frozen = _file(dir, handle);
+    final retiring = frozen.existsSync();
+    final file = retiring ? frozen : _file(dir, handle, 'active');
     if (!file.existsSync() || file.lengthSync() > 1024 * 1024)
       throw StateError('Missing or oversized journal');
     final data = jsonDecode(file.readAsStringSync());
+    if (data is Map && data.containsKey('pending')) {
+      throw StateError('Unresolved allocation: review required');
+    }
     if (data is! Map ||
         data.length != 6 ||
         data['version'] != 1 ||
@@ -179,7 +234,7 @@ class _Retirement {
       data['actor'] as String,
       dir,
       handle,
-    ).._started = true;
+    ).._started = retiring;
     for (final (name, entries) in [
       ('tasks', plan.tasks),
       ('receipts', plan.receipts),

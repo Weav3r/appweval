@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dart_appwrite/dart_appwrite.dart';
@@ -8,6 +9,8 @@ import 'package:test/test.dart';
 class _Faults extends FakeTables {
   final deleted = <String>[];
   int? interruptAt;
+  bool loseCreate = false;
+  Completer<void>? created, resume;
   bool repeatPage = false;
   void Function()? afterDelete;
 
@@ -32,6 +35,11 @@ class _Faults extends FakeTables {
       headers: headers,
       responseType: responseType,
     );
+    if (method.name == 'post') {
+      created?.complete();
+      await resume?.future;
+      if (loseCreate) throw StateError('Lost allocation acknowledgement');
+    }
     if (method.name == 'delete') {
       deleted.add(path.split('/')[4]);
       afterDelete?.call();
@@ -71,10 +79,15 @@ void main() {
       final guest = await board.signIn();
       await populate(guest, 53);
       final before = jsonEncode(transport.rows);
+      String inventory() => jsonEncode({
+        for (final file in directory.listSync().whereType<File>())
+          file.path: file.readAsStringSync(),
+      });
+      final initial = inventory();
       expect(await guest.previewCleanup(), (tasks: 53, receipts: 53));
       expect(transport.listCalls, 6);
       expect(jsonEncode(transport.rows), before);
-      expect(directory.listSync(), isEmpty);
+      expect(inventory(), initial);
       final last =
           (transport.rows.keys
                   .where((key) => key.startsWith('completion_receipts/'))
@@ -86,7 +99,7 @@ void main() {
       row[r'$sequence'] = 100000;
       await expectLater(guest.close(), throwsStateError);
       expect(transport.deleted, isEmpty);
-      expect(directory.listSync(), isEmpty);
+      expect(inventory(), initial);
       row[r'$sequence'] = sequence;
       await guest.close();
       expect(transport.deleted, [
@@ -97,6 +110,73 @@ void main() {
       await guest.close();
     },
   );
+
+  test(
+    'recover confirmed rows before close and fence the original session',
+    () async {
+      final guest = await board.signIn();
+      final foreign = await board.signIn();
+      await populate(foreign, 1);
+      final sentinel = jsonEncode(transport.rows);
+      await populate(guest, 2);
+      final task = await guest.create('unfinished');
+      await TablesBoard.recover(transport, directory, guest.cleanupHandle);
+      await expectLater(guest.create('late'), throwsStateError);
+      await expectLater(guest.complete(task.id), throwsStateError);
+      await TablesBoard.recover(transport, directory, guest.cleanupHandle);
+      expect(jsonEncode(transport.rows), sentinel);
+      expect(transport.deleted, hasLength(5));
+    },
+  );
+
+  for (final receipt in [false, true]) {
+    test(
+      'lost ${receipt ? 'receipt' : 'task'} create response quarantines the whole run',
+      () async {
+        final guest = await board.signIn();
+        final task = await guest.create('known');
+        transport.loseCreate = true;
+        if (receipt) {
+          await expectLater(guest.complete(task.id), throwsStateError);
+        } else {
+          await expectLater(guest.create('uncertain'), throwsStateError);
+        }
+        final active = File(
+          '${directory.path}/${guest.cleanupHandle}.active',
+        ).readAsStringSync();
+        expect(active, isNot(contains('uncertain')));
+        final pending = jsonDecode(active)['pending'];
+        expect(
+          transport.rows.containsKey("${pending['table']}/${pending['id']}"),
+          isTrue,
+        );
+        await expectLater(guest.close(), throwsStateError);
+        await expectLater(
+          TablesBoard.recover(transport, directory, guest.cleanupHandle),
+          throwsStateError,
+        );
+        expect(transport.rows, hasLength(2));
+        expect(transport.deleted, isEmpty);
+      },
+    );
+  }
+
+  test('recovery cannot race an allocation acknowledgement', () async {
+    final guest = await board.signIn();
+    transport.created = Completer<void>();
+    transport.resume = Completer<void>();
+    final creating = guest.create('in flight');
+    await transport.created!.future;
+    await expectLater(
+      TablesBoard.recover(transport, directory, guest.cleanupHandle),
+      throwsStateError,
+    );
+    expect(transport.deleted, isEmpty);
+    transport.resume!.complete();
+    await creating;
+    await guest.close();
+    expect(transport.rows, isEmpty);
+  });
 
   test('an extra row with the right labels cannot be adopted', () async {
     final guest = await board.signIn();

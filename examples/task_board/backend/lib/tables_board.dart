@@ -46,14 +46,17 @@ class TablesBoard implements BoardBackend {
     );
   }
 
-  // Recovery can only retire a previously fenced offline session, never
+  // Recovery can only fence and retire an offline session, never
   // sign in as its actor, allocate more rows or supply a different target.
   static Future<void> recover(
     OfflineRows transport,
     Directory directory,
     String handle,
-  ) async =>
-      _Retirement.restore(TablesDB(transport), directory, handle).apply();
+  ) => _Retirement.locked(
+    directory,
+    handle,
+    () => _Retirement.restore(TablesDB(transport), directory, handle).apply(),
+  );
 }
 
 class TablesSession implements BoardSession {
@@ -78,6 +81,7 @@ class TablesSession implements BoardSession {
   bool get _active => !_closing && _validTime;
 
   void _checkJob() {
+    _retirement.checkOpen();
     if (!_validTime) throw StateError('Session expired');
     if (_uncertain) throw StateError('Unresolved allocation');
   }
@@ -103,7 +107,9 @@ class TablesSession implements BoardSession {
   // Serialize completion and cleanup. Once retirement begins no new job may
   // enqueue, even if deletion fails and needs to be retried.
   Future<T> _enqueue<T>(Future<T> Function() operation) {
-    final next = _tail.then((_) => operation());
+    final next = _tail.then(
+      (_) => _Retirement.locked(_directory, cleanupHandle, operation),
+    );
     _tail = next.then<void>((_) {}, onError: (Object _) {});
     return next;
   }
@@ -127,6 +133,7 @@ class TablesSession implements BoardSession {
       // A missing or inconsistent response cannot establish ownership. Do
       // not report an empty session as clean after an ambiguous write.
       _uncertain = true;
+      _retirement.intent(_tasks, id);
       final row = await _tables.createRow(
         databaseId: _db,
         tableId: _tasks,
@@ -165,8 +172,9 @@ class TablesSession implements BoardSession {
         throw StateError('Completion mismatch');
       // Receipt ID equals the task ID. A conflict alone is not proof that
       // this run already wrote the correct receipt.
-      _uncertain = true;
-      try {
+      if (!_retirement.receipts.containsKey(id)) {
+        _uncertain = true;
+        _retirement.intent(_receipts, id);
         final receipt = await _tables.createRow(
           databaseId: _db,
           tableId: _receipts,
@@ -175,10 +183,8 @@ class TablesSession implements BoardSession {
           permissions: _acl,
         );
         _retirement.record(receipt, _receipts, id);
-      } on AppwriteException catch (e) {
-        if (e.code != 409 || !_retirement.receipts.containsKey(id)) rethrow;
+        _uncertain = false;
       }
-      _uncertain = false;
       await _read(_receipts, id);
       _owned[id] = (id: id, title: _owned[id]!.title, owner: actor, done: true);
     });
