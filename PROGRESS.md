@@ -159,6 +159,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - All README offline checks passed. `bash test/appwrite_cli.sh` exercised npm Appwrite CLI 28.19.0 in Bubblewrap without saved sessions, external networking or project files. Two TablesDB create/get/list/delete cycles preserved a foreign row. A third delete committed but the CLI returned 1 on a bodyless JSON response; a scoped reread confirmed no residue. Deployment commands were checked via help only.
 - `fixture preflight --todo` still blocks without the operator policy. `--host` is rejected. No real credential, deployment, host change or live row operation occurred in this checkpoint.
 
+## Phase 4: Appwrite CLI fixture command adapter
+
+- The isolated harness now runs `fixtureCommand` with the real CLI for one fake task, using separate processes and a private journal. The default executable still uses the synthetic store. The CLI required the same disposable working directory for configuration and execution and a decimal string for `$sequence`.
+- All README checks and `bash test/appwrite_cli.sh` passed. Verified two complete cycles, duplicate preparation, read-only preview, overlapping runs, protection of foreign and replaced rows, failed delete retry, a nonzero delete with verified absence, and quarantine after an unacknowledged creation. No saved sessions, live calls, deployments or changes to the original pilots. Todo policy preflight still blocks (exit 2).
+
 ## Next gate
 
-Phase 4 remains open. Connect the reviewed Appwrite CLI fixture workflow to run journals and cleanup. Confirm isolated authentication without exposing secrets, verify the effective target and runtime identities, then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.
+Phase 4 remains open. Verify the existing project's CLI authentication and target selection workflow before adding a live runner. Confirm isolated authentication without exposing secrets, verify the effective target and runtime identities, then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.

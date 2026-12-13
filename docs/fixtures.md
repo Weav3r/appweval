@@ -17,7 +17,9 @@ id=$("$cli" fixture prepare | jq -er .fixture) || exit 1
 
 ## Appwrite CLI contract (offline)
 
-`bash test/appwrite_cli.sh` runs the installed npm CLI against a loopback HTTP fake, not the JSON store. The sandbox has an empty home and working directory. Its `client` configuration uses a public dummy marker, never a real key. `tablesdb create-row`, `get-row` and `list-rows` use `--raw` to retain false values and empty lists. Queries filter on both run and owner. Only the known row ID goes to `delete-row`; the test rereads the filtered list even when the delete exits nonzero. A failed acknowledgement is not proof that repeating a mutation is safe.
+`bash test/appwrite_cli.sh` compiles `test/appwrite_fixture.dart` and runs the shared `fixtureCommand` parser with an Appwrite CLI adapter against a loopback HTTP fake. The normal executable still selects the synthetic store. Only the sandbox test injects the process runner. Each command starts a fresh process, using a separate journal namespace and the same disposable CLI home and working directory as `appwrite client`. The configuration uses a public dummy marker, never a real key.
+
+The adapter owns one incomplete task per handle. It records intent before creation, then confirms the server sequence (a decimal string in CLI 28.19), exact row ID, permissions, scope and data. An unacknowledged create stays pending and cannot be repeated or deleted. `tablesdb create-row`, `get-row` and `list-rows` use `--raw` to retain false values and empty lists. Cleanup compares a run-and-owner query with a separate row-ID query, then rereads the exact task before a single targeted delete. If a delete returns an error but both queries confirm absence, the report distinguishes `deleteAcknowledged: false` from `cleanup: verified`. Residue or ambiguous ownership blocks success. No receipts, worker delivery or guest authorization are simulated by this adapter.
 
 The [live adapter is pending](../IMPLEMENTATION_PLAN.md#phase-4-fixtures-and-scoped-cleanup). It must reuse the project’s existing CLI workflow, preserve the ownership and job checks below, and keep deployment separate from verification.
 

@@ -40,7 +40,7 @@ See [execution and evidence](docs/execution.md) for pilot commands, sandbox requ
 
 Use the existing **Appwrite CLI** for resource deployment, fixtures, independent backend verification and cleanup. `appweval` orchestrates checks and evidence; appwlocal runs local functions. No Todo host package or custom service is needed. Deployment is a separate operator action, never part of `verify`. See the [CLI integration plan](IMPLEMENTATION_PLAN.md#appwrite-cli-is-the-backend-operations-tool).
 
-Optional: `bash test/appwrite_cli.sh` exercises the installed npm Appwrite CLI 28.19.0 on Linux x64 with Node, Python 3 and Bubblewrap. It uses a private network, empty home and fake TablesDB. No real login, deployment or project is used. The live fixture adapter is not yet enabled.
+Optional: `bash test/appwrite_cli.sh` compiles the [offline fixture command harness](docs/fixtures.md#appwrite-cli-contract-offline) with Dart and exercises the installed npm Appwrite CLI 28.19.0 on Linux x64 with Node, Python 3 and Bubblewrap. It uses a private network, empty home and fake TablesDB. No real login, deployment or project is used. The live fixture adapter is not yet enabled.
 
 Use `.dart_tool/appweval fixture preflight --todo` to check the [Task board policy](docs/target-policy.md#task-board-only) offline. Without `--todo`, the command checks the two original pilot entries. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
 

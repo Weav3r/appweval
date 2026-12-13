@@ -22,6 +22,7 @@ for path in "$node" "$run_js" "$package/bin/appwrite" "$rows"; do
   fi
 done
 
+dart compile exe test/appwrite_fixture.dart -o .dart_tool/appwrite-fixture
 /usr/bin/bwrap \
   --unshare-all --die-with-parent --new-session --clearenv \
   --setenv PATH /usr/bin --setenv HOME /home/smoke --setenv LC_ALL C \
@@ -39,6 +40,7 @@ done
   --ro-bind "$package/package.json" /opt/node_modules/appwrite-cli/node_modules/appwrite-cli-linux-x64/package.json \
   --ro-bind "$package/bin/appwrite" /opt/node_modules/appwrite-cli/node_modules/appwrite-cli-linux-x64/bin/appwrite \
   --ro-bind "$rows" /rows.py \
+  --ro-bind "$PWD/.dart_tool/appwrite-fixture" /fixtures \
   --chdir /work -- /usr/bin/bash -euo pipefail -c '
     appwrite() { /opt/node /opt/node_modules/appwrite-cli/run.js "$@"; }
     version=$(appwrite --version)

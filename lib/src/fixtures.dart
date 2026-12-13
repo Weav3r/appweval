@@ -5,6 +5,8 @@ import 'config.dart';
 import 'evidence.dart';
 import 'target_policy.dart';
 
+part 'cli_fixture.dart';
+
 // No paths, record IDs or targets are accepted from a fixture manifest. The
 // synthetic store and its allocation journal commit together on each step.
 const _actions = {
@@ -51,25 +53,7 @@ class SyntheticFixture implements FixtureAdapter {
   @override
   Map<String, Object> plan() => blueprint;
 
-  static String get _directory =>
-      privateState('fixtures', [Directory.current.resolveSymbolicLinksSync()]);
-
-  static List<String> pending() {
-    final result = <String>[];
-    for (final entry in Directory(_directory).listSync(followLinks: false)) {
-      final name = entry.path.split('/').last;
-      if (!name.endsWith('.json')) continue;
-      final id = name.substring(0, name.length - 5);
-      if (!_handle.hasMatch(id)) continue;
-      try {
-        if (entry is File && _read(entry, id)['phase'] == 'clean') continue;
-      } on FormatException {
-        /* Uncertain ownership must remain discoverable. */
-      }
-      result.add(id);
-    }
-    return result..sort();
-  }
+  static List<String> pending() => _pending('fixtures', _read);
 
   static Map _read(File file, String id) {
     final state = fields(jsonDecode(readSmall(file.path)), {
@@ -102,40 +86,24 @@ class SyntheticFixture implements FixtureAdapter {
     return state;
   }
 
-  // The lock covers validation through the final read-back, even on a retry.
-  static void _withRun(
+  static SyntheticFixture _open(
     String id,
-    void Function(FixtureAdapter) use, {
-    bool create = false,
+    File file,
+    bool create,
     void Function()? afterCommit,
-  }) {
-    if (!_handle.hasMatch(id)) block('Invalid fixture handle');
-    final base = _directory;
-    final file = File(local(base, '$id.json'));
-    if (!create && !file.existsSync()) block('Unknown fixture handle');
-    final lock = File(local(base, '$id.lock')).openSync(mode: FileMode.append);
-    try {
-      try {
-        lock.lockSync();
-      } on FileSystemException {
-        block('Fixture operation in progress');
+  ) {
+    final fixture = SyntheticFixture._(id, file, afterCommit);
+    if (create) {
+      fixture._save();
+    } else {
+      final state = _read(file, id);
+      fixture._phase = state['phase'];
+      fixture._jobs = state['jobs'];
+      for (final row in state['rows']) {
+        fixture._rows[row['kind']] = row;
       }
-      final fixture = SyntheticFixture._(id, file, afterCommit);
-      if (create) {
-        if (file.existsSync()) block('Fixture handle already allocated');
-        fixture._save();
-      } else {
-        final state = _read(file, id);
-        fixture._phase = state['phase'];
-        fixture._jobs = state['jobs'];
-        for (final row in state['rows']) {
-          fixture._rows[row['kind']] = row;
-        }
-      }
-      use(fixture);
-    } finally {
-      lock.closeSync();
     }
+    return fixture;
   }
 
   void _save() {
@@ -146,13 +114,7 @@ class SyntheticFixture implements FixtureAdapter {
       'jobs': _jobs,
       'rows': _rows.values.toList(),
     };
-    // Only the renamed snapshot counts. Replace a partial staging file left by
-    // a killed writer without opening it for writing or following links.
-    final staging = File(local(_file.parent.path, '$id.tmp'));
-    if (staging.existsSync()) staging.deleteSync();
-    staging.createSync(exclusive: true);
-    staging.writeAsStringSync(jsonEncode(data), flush: true);
-    staging.renameSync(_file.path);
+    _commit(_file, id, data);
     _afterCommit?.call();
   }
 
@@ -239,10 +201,70 @@ class SyntheticFixture implements FixtureAdapter {
   }
 }
 
+String _store(String key) =>
+    privateState(key, [Directory.current.resolveSymbolicLinksSync()]);
+
+List<String> _pending(String store, Map Function(File, String) read) {
+  final result = <String>[];
+  for (final entry in Directory(_store(store)).listSync(followLinks: false)) {
+    final name = entry.path.split('/').last;
+    if (!name.endsWith('.json')) continue;
+    final id = name.substring(0, name.length - 5);
+    if (!_handle.hasMatch(id)) continue;
+    try {
+      if (entry is File && read(entry, id)['phase'] == 'clean') continue;
+    } on FormatException {
+      /* Uncertain ownership must remain discoverable. */
+    }
+    result.add(id);
+  }
+  return result..sort();
+}
+
+// The lock covers validation through the final read-back, even on a retry.
+void _withRun(
+  String id,
+  void Function(FixtureAdapter) use, {
+  required bool create,
+  void Function()? afterCommit,
+  FixtureCli? cli,
+}) {
+  if (!_handle.hasMatch(id)) block('Invalid fixture handle');
+  final base = _store(cli == null ? 'fixtures' : _CliFixture.store);
+  final file = File(local(base, '$id.json'));
+  if (!create && !file.existsSync()) block('Unknown fixture handle');
+  final lock = File(local(base, '$id.lock')).openSync(mode: FileMode.append);
+  try {
+    try {
+      lock.lockSync();
+    } on FileSystemException {
+      block('Fixture operation in progress');
+    }
+    if (create && file.existsSync()) block('Fixture handle already allocated');
+    use(
+      cli == null
+          ? SyntheticFixture._open(id, file, create, afterCommit)
+          : _CliFixture(id, file, cli, create),
+    );
+  } finally {
+    lock.closeSync();
+  }
+}
+
+void _commit(File file, String id, Map data) {
+  // Only the renamed snapshot counts. Never follow a stale staging link.
+  final staging = File(local(file.parent.path, '$id.tmp'));
+  if (staging.existsSync()) staging.deleteSync();
+  staging.createSync(exclusive: true);
+  staging.writeAsStringSync(jsonEncode(data), flush: true);
+  staging.renameSync(file.path);
+}
+
 void fixtureCommand(
   List<String> args,
   Map<String, Object> report, {
   void Function()? afterCommit,
+  FixtureCli? cli,
 }) {
   final cleanup = args.first == 'cleanup';
   final action = cleanup ? 'cleanup' : args.elementAtOrNull(1);
@@ -282,13 +304,19 @@ void fixtureCommand(
     report['policy'] = 'valid configuration only';
     return;
   }
-  report['profile'] = 'synthetic-fixtures';
+  report['profile'] = cli == null
+      ? 'synthetic-fixtures'
+      : 'offline-appwrite-cli';
   if (action == 'plan' || action == 'pending') {
     if (handle != null) block('Unexpected fixture handle');
     if (action == 'plan') {
-      report.addAll(SyntheticFixture.blueprint);
+      report.addAll(
+        cli == null ? SyntheticFixture.blueprint : _CliFixture.blueprint,
+      );
     } else {
-      report['pending'] = SyntheticFixture.pending();
+      report['pending'] = cli == null
+          ? SyntheticFixture.pending()
+          : _pending(_CliFixture.store, _CliFixture.read);
     }
     return;
   }
@@ -300,7 +328,7 @@ void fixtureCommand(
   final requiredCleanup = action == 'verify-clean' || flags.contains('--apply');
   if (cleanup) report['dryRun'] = !requiredCleanup;
   try {
-    SyntheticFixture._withRun(
+    _withRun(
       handle,
       (fixture) {
         try {
@@ -320,6 +348,7 @@ void fixtureCommand(
       },
       create: create,
       afterCommit: afterCommit,
+      cli: cli,
     );
     if (requiredCleanup) report['cleanup'] = 'verified';
   } on FormatException {

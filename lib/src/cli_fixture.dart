@@ -1,0 +1,205 @@
+part of 'fixtures.dart';
+
+// Only the isolated test entrypoint supplies this runner. No CLI option, YAML
+// field or environment variable can select a command or a live profile.
+typedef FixtureCli = ({int exit, String output}) Function(List<String> args);
+
+// A bounded CLI contract: one incomplete task, no event workers or receipts.
+// Reuse the fixture command parser, lock, journal commits and failure reporting.
+class _CliFixture implements FixtureAdapter {
+  static const store = 'offline-cli-fixtures';
+  static const blueprint = {
+    'owned': ['task'],
+    'borrowed': <String>[],
+    'cleanupOrder': ['task'],
+  };
+  final String id;
+  final File file;
+  final FixtureCli cli;
+  String phase = 'allocating';
+  bool? deleteAcknowledged;
+  // CLI 28.19 expects a decimal string, not the Dart SDK model's int.
+  static final _sequence = RegExp(r'^[1-9][0-9]{0,19}$');
+  String? sequence;
+  String get rowId => id.substring(3);
+  static const permission = 'read("user:owner")';
+  Map<String, Object> get data => {
+    'runId': id,
+    'ownerId': 'owner',
+    'title': 'Fixture',
+    'done': false,
+  };
+
+  _CliFixture(this.id, this.file, this.cli, bool create) {
+    if (!create) {
+      final saved = read(file, id);
+      phase = saved['phase'];
+      sequence = saved['sequence'];
+    }
+  }
+
+  static Map read(File file, String id) {
+    final state = fields(jsonDecode(readSmall(file.path)), {
+      'version',
+      'id',
+      'phase',
+      'sequence',
+    });
+    final seq = state['sequence'];
+    if (state['version'] != 1 ||
+        state['id'] != id ||
+        ![
+          'allocating',
+          'ready',
+          'cleaning',
+          'clean',
+        ].contains(state['phase']) ||
+        (state['phase'] == 'allocating'
+            ? seq != null
+            : seq is! String || !_sequence.hasMatch(seq))) {
+      block('Invalid CLI fixture journal');
+    }
+    return state;
+  }
+
+  void _save(String next) {
+    _commit(file, id, {
+      'version': 1,
+      'id': id,
+      'phase': next,
+      'sequence': sequence,
+    });
+    phase = next;
+  }
+
+  Map _request(String action, List<String> args) {
+    final result = cli([
+      'tablesdb',
+      action,
+      '--database-id',
+      'todo',
+      '--table-id',
+      'tasks',
+      ...args,
+      if (action != 'delete-row') '--raw',
+    ]);
+    if (action == 'delete-row') {
+      // A 204 marked as JSON may make the CLI exit nonzero after a successful
+      // deletion. Never repeat the write here. Reconcile by independent reads.
+      deleteAcknowledged = result.exit == 0;
+      return const {};
+    }
+    if (result.exit != 0 || result.output.length > 65536)
+      block('CLI fixture operation unconfirmed');
+    final value = jsonDecode(result.output);
+    if (value is! Map) block('Invalid CLI row response');
+    return value;
+  }
+
+  String _check(Map row) {
+    final seq = row[r'$sequence'];
+    final acl = row[r'$permissions'];
+    if (row[r'$id'] != rowId ||
+        row[r'$databaseId'] != 'todo' ||
+        row[r'$tableId'] != 'tasks' ||
+        seq is! String ||
+        !_sequence.hasMatch(seq) ||
+        (sequence != null && seq != sequence) ||
+        acl is! List ||
+        acl.length != 1 ||
+        acl.single != permission ||
+        data.entries.any((field) => row[field.key] != field.value)) {
+      block('Unverified CLI fixture ownership');
+    }
+    return seq;
+  }
+
+  bool _exists(Map<String, String> filters) {
+    final page = _request('list-rows', [
+      for (final e in filters.entries) ...[
+        '--queries',
+        jsonEncode({
+          'method': 'equal',
+          'attribute': e.key,
+          'values': [e.value],
+        }),
+      ],
+    ]);
+    final rows = page['rows'];
+    if (rows is! List ||
+        rows.length > 1 ||
+        page['total'] is! int ||
+        page['total'] != rows.length) {
+      block('Unexpected CLI fixture inventory');
+    }
+    if (rows.isEmpty) return false;
+    if (rows.single is! Map) block('Malformed CLI fixture row');
+    _check(rows.single as Map);
+    return true;
+  }
+
+  bool _present() {
+    final scoped = _exists({'runId': id, 'ownerId': 'owner'});
+    if (scoped != _exists({r'$id': rowId}))
+      block('Conflicting CLI fixture reads');
+    return scoped;
+  }
+
+  void _get() => _check(_request('get-row', ['--row-id', rowId]));
+
+  @override
+  Map<String, Object> plan() => blueprint;
+
+  @override
+  void prepare() {
+    if (phase == 'ready') return verify();
+    if (file.existsSync()) block('Retired or unconfirmed CLI allocation');
+    _save('allocating');
+    final created = _request('create-row', [
+      '--row-id',
+      rowId,
+      '--data',
+      jsonEncode(data),
+      '--permissions',
+      permission,
+    ]);
+    sequence = _check(created);
+    _save('ready');
+    verify();
+  }
+
+  @override
+  void verify() {
+    if (phase != 'ready' || !_present()) block('CLI fixture not ready');
+    _get();
+  }
+
+  @override
+  void cleanup({required bool dryRun}) {
+    if (phase == 'allocating') block('Unconfirmed CLI allocation');
+    if (phase == 'clean') return verifyClean();
+    final present = _present();
+    if (!present && phase == 'ready') block('Missing CLI allocation');
+    if (dryRun) return;
+    _save('cleaning');
+    if (present) {
+      _get();
+      _request('delete-row', ['--row-id', rowId, '--force']);
+    }
+    if (_present()) block('CLI fixture remains');
+    _save('clean');
+  }
+
+  @override
+  void verifyClean() {
+    if (phase != 'clean' || _present()) block('CLI cleanup unconfirmed');
+  }
+
+  @override
+  Map<String, Object> describe() => {
+    'phase': phase,
+    if (deleteAcknowledged != null) 'deleteAcknowledged': deleteAcknowledged!,
+    if (phase != 'allocating') 'remaining': phase == 'clean' ? 0 : 1,
+    'cleanupOrder': phase == 'clean' ? <String>[] : ['task'],
+  };
+}
