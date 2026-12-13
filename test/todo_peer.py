@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import time
 import json
 from pathlib import Path
+import socket
 import ssl
 import subprocess
 import threading
@@ -16,14 +17,14 @@ def relay():
     unit = ConfigParser(interpolation=None)
     unit.read(['/tmp/units/appweval-todo-egress.socket', '/tmp/units/appweval-todo-egress.service'])
     destination = unit['Service']['ExecStart'].split()
-    assert destination[-1] == 'appw.appexpanse.space:443'
+    assert destination == ['/usr/bin/python3', '-I', '-B', '/usr/local/libexec/todo_relay.py']
     assert unit['Service']['IPAddressDeny'] == 'any' and 'IPAddressAllow' not in unit['Service']
     path = Path(unit['Socket']['ListenStream'])
     assert unit['Socket']['SocketMode'] == '0600'
     assert unit['Socket']['SocketUser'] == 'appweval-reader'
-    assert unit['Service']['BindReadOnlyPaths'] == '/etc/appweval-todo.hosts:/etc/hosts'
+    assert unit['Service']['BindReadOnlyPaths'] == '/etc/appweval-todo.hosts /etc/appweval/targets.yaml'
     assert 'LoadCredentialEncrypted' not in unit['Service']
-    command = ['/usr/bin/systemd-socket-activate', '--listen=' + str(path), *destination]
+    command = ['/usr/bin/systemd-socket-activate', '--listen=' + str(path), '--', *destination]
     with subprocess.Popen(command, env={}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as proc:
         try:
             for _ in range(100):
@@ -32,9 +33,10 @@ def relay():
                 time.sleep(0.01)
             assert path.is_socket()
             path.chmod(0o600)
-            yield
+            yield proc, path
         finally:
             proc.terminate()
+            path.unlink(missing_ok=True)
 
 
 def exercise(payload, canary, policy):
@@ -60,7 +62,7 @@ def exercise(payload, canary, policy):
         def do_GET(self):
             table = 'tasks' if not requests else 'completion_receipts'
             requests.append(self.path == f'/v1/tablesdb/todo/tables/{table}/rows/{task}' and
-                            self.headers.get('Host') == 'appw.appexpanse.space' and
+                            self.headers.get('Host') == 'todo-lab.invalid' and
                             self.headers.get('X-Appwrite-Project') == 'appweval-todo' and
                             self.headers.get('X-Appwrite-Key') == canary.decode() and
                             'Cookie' not in self.headers and 'Authorization' not in self.headers)
@@ -96,6 +98,15 @@ def exercise(payload, canary, policy):
     fault = None
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain('/tmp/test.crt', '/tmp/test.key')
+    pin = Path('/etc/appweval-todo.hosts')
+    original_pin = pin.read_bytes()
+    for invalid_pin in ('127.0.0.1 wrong.invalid', 'not-an-ip todo-lab.invalid',
+                        '127.0.0.1 todo-lab.invalid extra.invalid'):
+        pin.write_text(invalid_pin)
+        with relay() as (process, path), socket.socket(socket.AF_UNIX) as client:
+            client.connect(str(path))
+            assert process.wait(timeout=3) == 2
+    pin.write_bytes(original_pin)
     with TCPServer(('127.0.0.1', 443), Peer) as server, relay():
         server.socket = context.wrap_socket(server.socket, server_side=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -105,11 +116,12 @@ def exercise(payload, canary, policy):
             invalid = '''
 import sys
 sys.path.insert(0, '/usr/local/libexec')
-from todo_transport import read_row
+from todo_transport import read_row, destination
+binding = b'todo-v1:' + destination()[1]
 for table, row in [('other', 'a'*32), ('tasks', '../other'), ('tasks', ''),
                    ('tasks', 'a'*32+'?queries[]=other'), ('tasks/../other', 'a'*32)]:
     try:
-        read_row(table, row, b'x'*64)
+        read_row(table, row, b'x'*64, binding)
     except ValueError:
         continue
     raise SystemExit(1)
@@ -143,6 +155,10 @@ for table, row in [('other', 'a'*32), ('tasks', '../other'), ('tasks', ''),
             policy.write_text(json.dumps(changed))
             assert policy.read_bytes() != original
             probe('policy changed after sealing', 0)
+            changed = json.loads(original)
+            changed['targets']['appweval-todo']['endpoint'] = 'https://different.invalid/v1'
+            policy.write_text(json.dumps(changed))
+            probe('destination changed after sealing', 0)
             policy.write_bytes(original)
             credential.chmod(0o644)
             probe('public credential', 0)

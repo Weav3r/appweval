@@ -46,6 +46,8 @@ targets:
     expires: '<UTC timestamp with milliseconds ending in Z>'
 ```
 
+The Todo reader and relay take the endpoint only from this protected entry. Use `https://<lowercase-dns-name>/v1` on default port 443. IP literals, single labels, noncanonical names, other ports and URL credentials are refused. The project, database, tenant and function image remain pinned. Changing the endpoint does not move or verify a project. Update the [independent address pin and trust configuration](todo-credentials.md#fixed-destination-relay-not-installed) before any handoff. The separately pinned public-visibility smoke build is unchanged and must not be used to verify a different server.
+
 The function value is the linux/amd64 Docker image ID without the `sha256:` prefix. The [Docker smoke check](appwlocal.md) checks that ID and the published loopback port independently of the policy. It does not establish the identity of the application code, external database, user or worker. Do not invent values for missing participants or use the test fixture IDs as policy.
 
 ## Pilot fixture preflight

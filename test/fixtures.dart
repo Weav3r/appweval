@@ -156,11 +156,24 @@ Future<void> main(List<String> args) async {
     await preflight('sample-rfg', 0);
     await preflight('sample-school', 2);
     await preflight('', 0, todo: {});
+    await preflight('', 0, todo: {'endpoint': 'https://todo-lab.invalid/v1'});
+    for (final host in [
+      'localhost',
+      '127.0.0.1',
+      'a.localhost',
+      'a..invalid',
+      '-a.invalid',
+      'host.invalid.',
+      'host.invalid:8443',
+      'user@host.invalid',
+    ]) {
+      await preflight('', 2, todo: {'endpoint': 'https://$host/v1'});
+    }
     for (final invalid in <String, Object>{
       'project': 'other',
       'database': 'other',
       'tenant': 'other',
-      'endpoint': 'https://other.invalid/v1',
+      'endpoint': 'http://other.invalid/v1',
       'expires': '2001-01-01T00:00:00.000Z',
       'operations': ['read', 'fixture.create'],
       'runtimes': {

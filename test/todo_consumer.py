@@ -32,15 +32,15 @@ def load_key():
     digest = hashlib.sha256(snapshot).hexdigest().encode()
     if binding != b'todo-v1:' + digest or not re.fullmatch(rb'[!-~]{32,2048}', key):
         raise ValueError()
-    return key
+    return key, binding
 
 
 def check():
     if len(sys.argv) != 1 or not restricted():
         return False
-    key = load_key()
+    key, binding = load_key()
     for table in ('tasks', 'completion_receipts'):
-        row = read_row(table, TASK, key)
+        row = read_row(table, TASK, key, binding)
         expected = {'ownerId': OWNER, 'runId': RUN, '$permissions': [f'read("user:{OWNER}")']}
         if any(row.get(k) != v for k, v in expected.items()):
             return False

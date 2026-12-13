@@ -97,6 +97,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Bind the encrypted payload to the machine policy and test two fixed read requests over isolated TLS with a dummy credential.
 - [x] Verify a synthetic one-shot unit definition and execute its reader with a Unix-only socket filter. Require refusal without the filter.
 - [x] Run the fixed-destination systemd TLS relay against an isolated local peer. Verify hostname rejection, protected trust file and single-row read constraints. Host enforcement and live access remain unverified.
+- [x] Read the Todo relay and TLS destination from the protected machine policy. Reject mismatched address pins and invalidate credentials on policy changes in isolated tests.
 - [ ] Verify the isolated server consumer, actual row-only scopes, egress restrictions and explicit revocation before relying on privileged Todo writes.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 

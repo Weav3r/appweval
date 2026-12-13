@@ -7,9 +7,16 @@ import re
 import socket
 import ssl
 import stat
+import subprocess
 
-HOST = 'appw.appexpanse.space'
 PEER = '/run/appweval-todo-egress/https.sock'
+
+
+def destination():
+    result = subprocess.run(['/usr/local/libexec/todo-destination'], env={}, check=True,
+                            capture_output=True, timeout=3)
+    target = json.loads(result.stdout)
+    return target['host'], target['digest'].encode('ascii')
 
 
 def restricted():
@@ -31,13 +38,16 @@ class _LocalTLS(http.client.HTTPSConnection):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as local:
             local.settimeout(self.timeout)
             local.connect(PEER)
-            self.sock = self._context.wrap_socket(local, server_hostname=HOST)
+            self.sock = self._context.wrap_socket(local, server_hostname=self.host)
 
 
-def read_row(table, row_id, key):
+def read_row(table, row_id, key, binding):
     if (table not in ('tasks', 'completion_receipts') or
             not re.fullmatch('[0-9a-f]{32}', row_id) or
             not re.fullmatch(rb'[!-~]{32,2048}', key) or not restricted()):
+        raise ValueError()
+    host, digest = destination()
+    if binding != b'todo-v1:' + digest:
         raise ValueError()
     ca = Path('/etc/appweval/todo-ca.pem')
     for path in (ca.parent, ca):
@@ -48,7 +58,7 @@ def read_row(table, row_id, key):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.hostname_checks_common_name = False
     context.load_verify_locations(cafile=ca)
-    conn = _LocalTLS(HOST, context=context, timeout=2)
+    conn = _LocalTLS(host, context=context, timeout=2)
     try:
         conn.request('GET', f'/v1/tablesdb/todo/tables/{table}/rows/{row_id}', headers={
             'X-Appwrite-Project': 'appweval-todo', 'X-Appwrite-Key': key})

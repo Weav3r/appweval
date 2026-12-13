@@ -118,6 +118,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - All README offline checks passed. Ran the actual systemd socket proxy inside Bubblewrap with synthetic DNS mapping to loopback:443, an ephemeral trust file and a dummy key. Wrong hostname even with trusted certificate, untrusted certificate, writable trust file, invalid table and malformed row IDs all failed before HTTP. The live preflight still exits 2. No host service, real DNS, dashboard or Appwrite access.
 - Test activation does not exercise host systemd identity, mounts or IP filtering. A trusted operator must independently pin endpoint addresses, verify effective restrictions and establish runtime evidence before any live handoff.
 
+## Phase 4: configurable Todo destination
+
+- The operator-only destination helper reads one validated machine policy snapshot. The socket relay requires an independently pinned numeric address for that hostname. The TLS reader checks the same policy digest against the sealed credential for each read. Appwrite project, tenant, database and image constraints remain fixed.
+- All README offline checks passed. The actual socket proxy reached the alternate `todo-lab.invalid` test peer inside Bubblewrap. Three malformed or mismatched address pins failed at activation. Endpoint changes invalidated the old dummy credential. Neither preflight can proceed on this host (exit 2: missing protected policy). No host installation or external access.
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.
