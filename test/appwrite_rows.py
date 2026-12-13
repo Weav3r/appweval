@@ -1,6 +1,10 @@
 """Real fixture commands and Appwrite CLI, disposable TablesDB HTTP fake."""
 import json
 import os
+import pty
+import select
+import time
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import re
@@ -14,7 +18,14 @@ if (__file__ != '/rows.py' or Path.cwd() != Path('/work') or not __debug__ or
     sys.exit('Run through test/appwrite_cli.sh in its private namespace')
 
 project = 'fixture-test'
-key = 'dummy-offline-only'  # Public marker, never a real key in argv.
+endpoint = 'http://127.0.0.1:32721/v1'
+email = 'operator@example.invalid'
+password = 'dummy-offline-only'
+cookie = 'a_session_console=dummy-test-session'
+cli_env = {'HOME': '/tmp/rows-home', 'PATH': '/usr/bin', 'TERM': 'dumb',
+           'NO_COLOR': '1', 'APPWRITE_NO_UPDATE_CHECK': '1'}
+signed_in = False
+requests = []
 base = '/v1/tablesdb/todo/tables/tasks/rows'
 foreign = {'$id': 'other', 'runId': 'other-run', 'ownerId': 'owner'}
 rows = {'other': foreign.copy()}
@@ -29,6 +40,8 @@ class Tables(BaseHTTPRequestHandler):
     def reply(self, status, payload=None):
         body = b'' if payload is None else json.dumps(payload).encode()
         self.send_response(status)
+        if status == 201 and self.path == '/v1/account/sessions/email':
+            self.send_header('Set-Cookie', cookie + '; Path=/; HttpOnly')
         if payload is not None or fault == 'ambiguous-delete':
             self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))
@@ -36,12 +49,33 @@ class Tables(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def handle_request(self):
+        global signed_in
         url = urlsplit(self.path)
+        requests.append((self.command, url.path))
+        assert not self.headers.get('X-Appwrite-Key')
         if self.command == 'GET' and url.path == '/v1/health/version':
             return self.reply(200, {'version': '1.8.0'})
+        if self.command == 'POST' and url.path == '/v1/account/sessions/email':
+            assert not signed_in and self.headers['X-Appwrite-Project'] == 'console'
+            body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            assert body['email'] == email and body['password'] == password
+            signed_in = True
+            return self.reply(201, {'$id': 'test-session', 'userId': 'fixture-operator'})
+        session = SimpleCookie(self.headers.get('Cookie', '')).get('a_session_console')
+        assert signed_in and session and session.value == 'dummy-test-session'
+        if self.command == 'DELETE' and url.path == '/v1/account/sessions/current':
+            signed_in = False
+            return self.reply(204)
+        if self.command == 'GET' and url.path == '/v1/account':
+            assert self.headers['X-Appwrite-Project'] == 'console'
+            actor = 'wrong' if fault == 'actor' else 'fixture-operator'
+            return self.reply(200, {'$id': actor, 'email': email, 'name': 'Test operator'})
         assert self.headers.get('X-Appwrite-Project') == project
-        assert self.headers.get('X-Appwrite-Key') == key
-        assert not self.headers.get('Cookie')
+        assert self.headers.get('X-Appwrite-Mode') == 'admin'
+        assert not self.headers.get('X-Appwrite-Environment')
+        if self.command == 'GET' and url.path == '/v1/project':
+            return self.reply(200, {'$id': 'wrong' if fault == 'project' else project,
+                                    'teamId': 'wrong' if fault == 'team' else 'fixture-org'})
         if self.command == 'POST' and url.path == base:
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             row_id = body['rowId']
@@ -86,12 +120,46 @@ class Tables(BaseHTTPRequestHandler):
     do_POST = do_GET = do_DELETE = dispatch
 
 
-def invoke(args, expected=0):
+def login():
+    # Exercise the CLI's real terminal prompt. No key or password in argv.
+    master, slave = pty.openpty()
+    try:
+        with subprocess.Popen([*sys.argv[1:], 'login', '--endpoint', endpoint],
+                              stdin=slave, stdout=slave, stderr=slave, env=cli_env,
+                              cwd='/tmp/rows-work') as proc:
+            output = b''
+            try:
+                deadline = time.monotonic() + 10
+                for prompt, reply in [(b'Enter your email', email), (b'Enter your password', password)]:
+                    while prompt not in output:
+                        assert time.monotonic() < deadline and proc.poll() is None, 'Login prompt unavailable'
+                        if select.select([master], [], [], 0.1)[0]:
+                            output += os.read(master, 4096)
+                    os.write(master, reply.encode() + b'\r')
+                status = proc.wait(timeout=8)
+                while select.select([master], [], [], 0)[0]:
+                    output += os.read(master, 4096)
+                assert password.encode() not in output and cookie.encode() not in output
+                assert status == 0 and signed_in, (status, requests, errors)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+def invoke(args, expected=0, env=None):
     result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=20,
-                            env={'HOME': '/tmp/rows-home', 'PATH': os.environ['PATH']}, cwd='/work' if args[0] == '/fixtures' else '/tmp/rows-work')
+                            env=cli_env if env is None else env,
+                            cwd='/work' if args[0] == '/fixtures' else '/tmp/rows-work')
     assert not errors, errors
     assert result.returncode == expected, (args[:3], result.returncode, expected, len(created), len(deleted))
-    assert key.encode() not in result.stdout + result.stderr
+    # `logout` prints the account email. Keep all CLI output private and only
+    # expose the sanitized fixture command report to the surrounding tests.
+    assert all(value.encode() not in result.stdout + result.stderr for value in (password, 'dummy-test-session'))
+    if args[0] == '/fixtures':
+        assert email.encode() not in result.stdout + result.stderr
     return result.stdout
 
 
@@ -108,10 +176,26 @@ def fixture(command, handle=None, expected=0):
 
 Path('/tmp/rows-home').mkdir(mode=0o700)
 Path('/tmp/rows-work').mkdir(mode=0o700)
-with HTTPServer(('127.0.0.1', 0), Tables) as server:
+with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    invoke([*sys.argv[1:], 'client', '--endpoint', f'http://127.0.0.1:{server.server_port}/v1',
-            '--project-id', project, '--key', key])
+    probe = [*sys.argv[1:], 'project', 'get', '--raw']
+    target = dict(cli_env, APPWRITE_PROJECT_ID=project, APPWRITE_ENDPOINT=endpoint)
+    invoke(probe, 1, dict(target, APPWRITE_API_KEY='not-a-key'))
+    assert not requests
+    login()
+    assert json.loads(invoke(probe, env=target))['$id'] == project
+    before = len(requests)
+    invoke(probe, 1, dict(target, APPWRITE_ENDPOINT='http://127.0.0.1:32722/v1'))
+    assert len(requests) == before
+    # The test runner must discard conflicting ambient selectors and any
+    # checkout configuration; project headers are checked by the peer.
+    Path('/work/appwrite.config.json').write_text(json.dumps({'projectId': 'wrong-project'}))
+    cli_env.update(APPWRITE_PROJECT_ID='wrong-project', APPWRITE_ENVIRONMENT_ID='wrong-environment',
+                   APPWRITE_ENDPOINT='http://127.0.0.1:32722/v1', APPWRITE_CONFIG_FILE='/work/appwrite.config.json')
+    for fault in ('actor', 'project', 'team'):
+        fixture('fixture prepare', expected=2)
+        assert not created and not fixture('fixture pending')['pending']
+    fault = None
     assert fixture('fixture plan')['owned'] == ['task'] and not created
     for mode in (None, None, 'ambiguous-delete', 'failed-delete'):
         handle = fixture('fixture prepare')['fixture']
@@ -138,6 +222,12 @@ with HTTPServer(('127.0.0.1', 0), Tables) as server:
     row = rows[handle[3:]]
     other = fixture('fixture prepare')['fixture']
     assert fixture('fixture pending')['pending'] == sorted([handle, other])
+    for fault in ('actor', 'project', 'team'):
+        start = len(requests)
+        assert fixture('cleanup --apply', handle, 3)['cleanup'] == 'unresolved'
+        assert not any(path.startswith(base) for _, path in requests[start:])
+        assert handle[3:] not in deleted
+    fault = None
     rows['extra'] = {**row, '$id': 'extra'}
     fixture('cleanup --apply', handle, 3)
     assert handle[3:] not in deleted
@@ -158,5 +248,11 @@ with HTTPServer(('127.0.0.1', 0), Tables) as server:
     fixture('cleanup --apply', handle, 3)
     assert created.count(handle[3:]) == 1 and handle[3:] not in deleted
     assert fixture('fixture pending')['pending'] == [handle] and rows['other'] == foreign
+    invoke([*sys.argv[1:], 'logout', '--force'], env=target)
+    assert not signed_in
+    before = len(requests)
+    invoke(probe, 1, target)
+    fixture('fixture prepare', expected=2)
+    assert len(requests) == before
     server.shutdown()
-print('PASS: fixture commands via Appwrite CLI, two cycles, retries, ownership and uncertain allocation')
+print('PASS: isolated interactive CLI login, actor/project checks, fixture cycles, recovery and logout')

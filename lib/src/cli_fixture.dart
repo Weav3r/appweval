@@ -8,6 +8,31 @@ typedef FixtureCli = ({int exit, String output}) Function(List<String> args);
 // Reuse the fixture command parser, lock, journal commits and failure reporting.
 class _CliFixture implements FixtureAdapter {
   static const store = 'offline-cli-fixtures';
+
+  // Test peer only. These are not operator policy or proof of a live runtime.
+  // whoami alone reports the endpoint, not the actor ID or selected project.
+  void _checkContext() {
+    Map inspect(List<String> args) {
+      final result = cli([...args, '--raw']);
+      if (result.exit != 0 || result.output.length > 65536) {
+        block('CLI identity unavailable');
+      }
+      final value = jsonDecode(result.output);
+      if (value is! Map) block('Malformed CLI identity');
+      return value;
+    }
+
+    if (inspect(['whoami'])['Endpoint'] != 'http://127.0.0.1:32721/v1' ||
+        inspect(['account', 'get'])[r'$id'] != 'fixture-operator') {
+      block('Unexpected CLI endpoint or actor');
+    }
+    final project = inspect(['project', 'get']);
+    if (project[r'$id'] != 'fixture-test' ||
+        project['teamId'] != 'fixture-org') {
+      block('Unexpected CLI project or organization');
+    }
+  }
+
   static const blueprint = {
     'owned': ['task'],
     'borrowed': <String>[],
@@ -154,6 +179,7 @@ class _CliFixture implements FixtureAdapter {
   void prepare() {
     if (phase == 'ready') return verify();
     if (file.existsSync()) block('Retired or unconfirmed CLI allocation');
+    _checkContext();
     _save('allocating');
     final created = _request('create-row', [
       '--row-id',
@@ -170,6 +196,7 @@ class _CliFixture implements FixtureAdapter {
 
   @override
   void verify() {
+    _checkContext();
     if (phase != 'ready' || !_present()) block('CLI fixture not ready');
     _get();
   }
@@ -178,6 +205,7 @@ class _CliFixture implements FixtureAdapter {
   void cleanup({required bool dryRun}) {
     if (phase == 'allocating') block('Unconfirmed CLI allocation');
     if (phase == 'clean') return verifyClean();
+    _checkContext();
     final present = _present();
     if (!present && phase == 'ready') block('Missing CLI allocation');
     if (dryRun) return;
@@ -192,6 +220,7 @@ class _CliFixture implements FixtureAdapter {
 
   @override
   void verifyClean() {
+    _checkContext();
     if (phase != 'clean' || _present()) block('CLI cleanup unconfirmed');
   }
 

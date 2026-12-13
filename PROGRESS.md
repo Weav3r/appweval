@@ -164,6 +164,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - The isolated harness now runs `fixtureCommand` with the real CLI for one fake task, using separate processes and a private journal. The default executable still uses the synthetic store. The CLI required the same disposable working directory for configuration and execution and a decimal string for `$sequence`.
 - All README checks and `bash test/appwrite_cli.sh` passed. Verified two complete cycles, duplicate preparation, read-only preview, overlapping runs, protection of foreign and replaced rows, failed delete retry, a nonzero delete with verified absence, and quarantine after an unacknowledged creation. No saved sessions, live calls, deployments or changes to the original pilots. Todo policy preflight still blocks (exit 2).
 
+## Phase 4: Appwrite CLI session and project selection
+
+- CLI 28.19.0 did not authenticate a fresh profile with `APPWRITE_API_KEY` alone. The sandbox now drives the CLI's interactive login against a local fake without putting a password in arguments. Explicit endpoint and project settings select the expected target despite conflicting inherited settings and a decoy checkout configuration. The CLI sends console-authenticated row requests in admin mode, not guest mode.
+- `whoami`, `account get` and `project get` check endpoint, actor, project and organization before adapter operations. Tests refused changed identities during setup and cleanup, checked logout against the fake server and refused subsequent access. All README offline tests and `bash test/appwrite_cli.sh` passed. No developer login, saved host profile, live API, deployment or pilot data was accessed. Todo policy preflight remains blocked (exit 2).
+
 ## Next gate
 
-Phase 4 remains open. Verify the existing project's CLI authentication and target selection workflow before adding a live runner. Confirm isolated authentication without exposing secrets, verify the effective target and runtime identities, then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.
+Phase 4 remains open. Confirm which existing operator-approved CLI workflow and least-privilege identity to use. Independently establish the machine policy and runtime identities before live access. Then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.

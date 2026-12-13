@@ -26,7 +26,13 @@ void main(List<String> args) {
           ],
           workingDirectory: '/tmp/rows-work',
           includeParentEnvironment: false,
-          environment: {'HOME': '/tmp/rows-home', 'PATH': '/usr/bin'},
+          environment: {
+            'HOME': '/tmp/rows-home',
+            'PATH': '/usr/bin',
+            'APPWRITE_ENDPOINT': 'http://127.0.0.1:32721/v1',
+            'APPWRITE_PROJECT_ID': 'fixture-test',
+            'APPWRITE_NO_UPDATE_CHECK': '1',
+          },
         );
         return (exit: result.exitCode, output: result.stdout as String);
       },
