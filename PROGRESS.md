@@ -134,6 +134,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - All README offline checks passed. Inside Bubblewrap the unfilled policy failed and the templates with test values passed. Broad or extra allow rules, mismatched or writable pins, a malformed trust file, a privileged login account and an altered relay unit blocked the check. An insecure host blocked the key prompt even with a valid policy.
 - On this host the static check and pilot preflight both exit 2. No reviewed installation, policy, trust file, address rule or local reader is present. No host changes, keys, dashboard, pilot access or live calls. Static file checks cannot attest running services or enforce egress.
 
+## Phase 4: local machine network check
+
+- Selected this machine for Todo testing. Added `tools/check-todo-network` for temporary private-network systemd units. User manager: reader socket restrictions and unfiltered baseline passed. **Relay blocked**: the denied loopback destination remained reachable with `IPAddressDeny=any` and one allowed address. Do not rely on this user manager for relay isolation.
+- System manager test requires interactive authentication; this session has no authentication agent. Run `tools/check-todo-network --system` in a local terminal as the normal user after review. This checks kernel enforcement in temporary units, not installed services or live authorization.
+- README offline checks passed. Static host preflight remains blocked (exit 2). No persistent configuration, dashboard, credential, pilot or remote data changes.
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.
