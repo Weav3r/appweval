@@ -22,14 +22,21 @@ class _CliFixture implements FixtureAdapter {
       return value;
     }
 
-    if (inspect(['whoami'])['Endpoint'] != 'http://127.0.0.1:32721/v1' ||
-        inspect(['account', 'get'])[r'$id'] != 'fixture-operator') {
+    if (inspect(['whoami'])['Endpoint'] != 'http://127.0.0.1:32721/v1') {
+      block('Unexpected CLI endpoint');
+    }
+    final account = inspect(['account', 'get']);
+    if (account[r'$id'] != 'fixture-operator' || account['status'] != true) {
       block('Unexpected CLI endpoint or actor');
     }
     final project = inspect(['project', 'get']);
     if (project[r'$id'] != 'fixture-test' ||
         project['teamId'] != 'fixture-org') {
       block('Unexpected CLI project or organization');
+    }
+    final database = inspect(['tablesdb', 'get', '--database-id', 'todo']);
+    if (database[r'$id'] != 'todo' || database['enabled'] != true) {
+      block('Unexpected CLI database');
     }
     for (final table in ['tasks', 'completion_receipts']) {
       final meta = _request('get-table', [], table: table);
@@ -59,17 +66,24 @@ class _CliFixture implements FixtureAdapter {
   static final _sequence = RegExp(r'^[1-9][0-9]{0,19}$');
   String? sequence;
   String get rowId => id.substring(3);
-  static const permission = 'read("user:owner")';
+  late final String owner;
+  String? createdAt, updatedAt;
+  String get permission => 'read("user:$owner")';
   Map<String, Object> get data => {
     'runId': id,
-    'ownerId': 'owner',
+    'ownerId': owner,
     'title': 'Fixture',
     'done': false,
   };
 
   _CliFixture(this.id, this.file, this.cli, bool create) {
-    if (!create) {
+    if (create) {
+      owner = _newHandle();
+    } else {
       final saved = read(file, id);
+      owner = saved['owner'];
+      createdAt = saved['createdAt'];
+      updatedAt = saved['updatedAt'];
       phase = saved['phase'];
       sequence = saved['sequence'];
     }
@@ -81,9 +95,19 @@ class _CliFixture implements FixtureAdapter {
       'id',
       'phase',
       'sequence',
+      'owner',
+      'createdAt',
+      'updatedAt',
     });
     final seq = state['sequence'];
-    if (state['version'] != 1 ||
+    final owner = state['owner'];
+    if (state['version'] != 2 ||
+        owner is! String ||
+        !_handle.hasMatch(owner) ||
+        [
+          state['createdAt'],
+          state['updatedAt'],
+        ].any((stamp) => seq == null ? stamp != null : !_timestamp(stamp)) ||
         state['id'] != id ||
         ![
           'allocating',
@@ -101,8 +125,11 @@ class _CliFixture implements FixtureAdapter {
 
   void _save(String next) {
     _commit(file, id, {
-      'version': 1,
+      'version': 2,
       'id': id,
+      'owner': owner,
+      'createdAt': createdAt,
+      'updatedAt': updatedAt,
       'phase': next,
       'sequence': sequence,
     });
@@ -133,6 +160,11 @@ class _CliFixture implements FixtureAdapter {
     return value;
   }
 
+  static bool _timestamp(Object? value) =>
+      value is String &&
+      value.length <= 40 &&
+      DateTime.tryParse(value)?.isUtc == true;
+
   String _check(Map row) {
     final seq = row[r'$sequence'];
     final acl = row[r'$permissions'];
@@ -141,7 +173,12 @@ class _CliFixture implements FixtureAdapter {
         row[r'$tableId'] != 'tasks' ||
         seq is! String ||
         !_sequence.hasMatch(seq) ||
-        (sequence != null && seq != sequence) ||
+        !_timestamp(row[r'$createdAt']) ||
+        !_timestamp(row[r'$updatedAt']) ||
+        (sequence != null &&
+            (seq != sequence ||
+                row[r'$createdAt'] != createdAt ||
+                row[r'$updatedAt'] != updatedAt)) ||
         acl is! List ||
         acl.length != 1 ||
         acl.single != permission ||
@@ -178,7 +215,8 @@ class _CliFixture implements FixtureAdapter {
   }
 
   bool _present() {
-    final scope = {'runId': id, 'ownerId': 'owner'};
+    final scope = {'runId': id, 'ownerId': owner};
+    _exists({r'$id': rowId}, table: 'completion_receipts');
     _exists(scope, table: 'completion_receipts');
     _exists({'taskId': rowId}, table: 'completion_receipts');
     final scoped = _exists(scope);
@@ -208,6 +246,8 @@ class _CliFixture implements FixtureAdapter {
       permission,
     ]);
     sequence = _check(created);
+    createdAt = created[r'$createdAt'];
+    updatedAt = created[r'$updatedAt'];
     _save('ready');
     verify();
   }
@@ -233,6 +273,9 @@ class _CliFixture implements FixtureAdapter {
       _request('delete-row', ['--row-id', rowId, '--force']);
     }
     if (_present()) block('CLI fixture remains');
+    // Keep the journal pending through the second independent inventory.
+    _checkContext();
+    if (_present()) block('Late CLI fixture residue');
     _save('clean');
   }
 

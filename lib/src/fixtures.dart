@@ -11,6 +11,7 @@ part 'cli_fixture.dart';
 // synthetic store and its allocation journal commit together on each step.
 const _actions = {
   'preflight',
+  'cycle',
   'plan',
   'prepare',
   'describe',
@@ -27,6 +28,7 @@ abstract interface class FixtureAdapter {
   void prepare();
   void verify();
   Map<String, Object> describe();
+  // Applying cleanup must verify absence before reporting success.
   void cleanup({required bool dryRun});
   void verifyClean();
 }
@@ -270,7 +272,7 @@ void fixtureCommand(
   final action = cleanup ? 'cleanup' : args.elementAtOrNull(1);
   if (!cleanup && !_actions.contains(action))
     block(
-      'Expected fixture preflight, plan, prepare, describe, verify, pending or verify-clean',
+      'Expected fixture preflight, plan, cycle, prepare, describe, verify, pending or verify-clean',
     );
   String? handle;
   final flags = <String>{};
@@ -320,12 +322,14 @@ void fixtureCommand(
     }
     return;
   }
-  final create = action == 'prepare' && handle == null;
+  final cycle = action == 'cycle';
+  if (cycle && handle != null) block('A cycle requires a fresh handle');
+  final create = cycle || action == 'prepare' && handle == null;
   if (create) handle = _newHandle();
   if (handle == null || !_handle.hasMatch(handle))
     block('Expected --run fx-<32 hex digits>');
   report['fixture'] = handle;
-  final requiredCleanup = action == 'verify-clean' || flags.contains('--apply');
+  var requiredCleanup = action == 'verify-clean' || flags.contains('--apply');
   if (cleanup) report['dryRun'] = !requiredCleanup;
   try {
     _withRun(
@@ -333,6 +337,27 @@ void fixtureCommand(
       (fixture) {
         try {
           switch (action) {
+            case 'cycle':
+              // Both adapters verify before prepare returns. A failed read
+              // after confirmed creation still requires scoped retirement.
+              report['verification'] = 'failed';
+              try {
+                fixture.prepare();
+                report['verification'] = 'passed';
+              } finally {
+                final phase = fixture.describe()['phase'];
+                if (phase == 'ready') {
+                  requiredCleanup = true;
+                  fixture.cleanup(dryRun: true);
+                  fixture.cleanup(dryRun: false);
+                  report['cleanup'] = 'verified';
+                  requiredCleanup = false;
+                } else {
+                  // A context refusal before intent has nothing to retire.
+                  requiredCleanup =
+                      fixture is! _CliFixture || fixture.file.existsSync();
+                }
+              }
             case 'prepare':
               fixture.prepare();
             case 'verify':

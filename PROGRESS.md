@@ -185,6 +185,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Started with no matches. Created one incomplete synthetic task with a random ID, run and owner. Verified the create response against independent exact and scoped reads, including row sequence, timestamps, permissions and task data. Deleted only that ID (exit 0). Two subsequent checks returned zero matching tasks and receipts, including lookup by task ID. Private journal ended `clean`. No schema change, deployment, guest creation or pilot access.
 - All README offline self-tests passed. This was an operator action, not a live `appweval` profile. It does not verify guest ACLs, function/worker delivery, automated least privilege or either pilot exit gate.
 
+## Phase 4: automated offline fixture cycle
+
+- `fixture cycle --json` allocates a fresh handle, prepares and verifies the fixture, previews retirement and applies verified cleanup under one lock. The default executable remains synthetic. Only the isolated harness injects the installed CLI. No developer login or live data was used for this checkpoint.
+- The CLI adapter now checks account status and the database, generates a distinct synthetic owner, records both server timestamps and checks receipts by exact ID as well as scope and task link. It repeats the inventory before committing a clean journal. Version 2 journals are confined to the disposable CLI sandbox.
+- README offline checks and `bash test/appwrite_cli.sh` passed. Two consecutive CLI cycles passed. A failed verification still returned exit 2 after successful cleanup. A refused delete and a lost create acknowledgement returned exit 3 with pending recovery. A receipt injected between the two post-delete inventories prevented a clean result, and recovery did not repeat the delete.
+
 ## Next gate
 
 Phase 4 remains open. Confirm a least-privilege identity for automated fixture operations. Independently establish the machine policy and runtime identities before live access. Then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.

@@ -195,6 +195,18 @@ Future<void> main(List<String> args) async {
       'Plan mutated state',
     );
     await run('fixture prepare --profile live', 2);
+    await run('fixture cycle --todo', 2);
+    await run('fixture cycle --apply', 2);
+    final cycle = await run('fixture cycle');
+    check(
+      cycle['verification'] == 'passed' &&
+          cycle['cleanup'] == 'verified' &&
+          cycle['remaining'] == 0 &&
+          cycle['phase'] == 'clean',
+      'Synthetic cycle',
+    );
+    await run('fixture cycle --run ${cycle['fixture']}', 2);
+    await run('fixture verify-clean --run ${cycle['fixture']}');
     await run('cleanup --run ../other --apply', 2);
     await run(
       'cleanup --run fx-00000000000000000000000000000000 --apply --dry-run',

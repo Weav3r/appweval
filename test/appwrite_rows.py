@@ -52,7 +52,7 @@ class Tables(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def handle_request(self):
-        global signed_in
+        global signed_in, fault
         url = urlsplit(self.path)
         requests.append((self.command, url.path))
         assert not self.headers.get('X-Appwrite-Key')
@@ -72,13 +72,19 @@ class Tables(BaseHTTPRequestHandler):
         if self.command == 'GET' and url.path == '/v1/account':
             assert self.headers['X-Appwrite-Project'] == 'console'
             actor = 'wrong' if fault == 'actor' else 'fixture-operator'
-            return self.reply(200, {'$id': actor, 'email': email, 'name': 'Test operator'})
+            return self.reply(200, {'$id': actor, 'status': fault != 'inactive', 'email': email, 'name': 'Test operator'})
         assert self.headers.get('X-Appwrite-Project') == project
         assert self.headers.get('X-Appwrite-Mode') == 'admin'
         assert not self.headers.get('X-Appwrite-Environment')
         if self.command == 'GET' and url.path == '/v1/project':
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else project,
                                     'teamId': 'wrong' if fault == 'team' else 'fixture-org'})
+        if self.command == 'GET' and url.path == '/v1/tablesdb/todo':
+            if fault == 'after-first-inventory':
+                row_id = deleted[-1]
+                receipt_rows.append({'$id': 'late', 'runId': 'other', 'ownerId': 'other', 'taskId': row_id})
+                fault = None
+            return self.reply(200, {'$id': 'todo', 'enabled': fault != 'disabled-db'})
         if self.command == 'GET' and url.path in (tables + 'tasks', tables + 'completion_receipts'):
             table = url.path.split('/')[-1]
             return self.reply(200, {'$id': table, 'databaseId': 'wrong' if fault == 'database' else 'todo',
@@ -89,10 +95,13 @@ class Tables(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             row_id = body['rowId']
             assert re.fullmatch('[0-9a-f]{32}', row_id) and row_id not in rows
-            assert body['data'] == {'runId': 'fx-' + row_id, 'ownerId': 'owner', 'title': 'Fixture', 'done': False}
-            assert body['permissions'] == ['read("user:owner")']
+            owner = body['data']['ownerId']
+            assert re.fullmatch('fx-[0-9a-f]{32}', owner) and owner != 'fx-' + row_id
+            assert body['data'] == {'runId': 'fx-' + row_id, 'ownerId': owner, 'title': 'Fixture', 'done': False}
+            assert body['permissions'] == [f'read("user:{owner}")']
             created.append(row_id)
             rows[row_id] = {'$id': row_id, '$tableId': 'tasks', '$databaseId': 'todo',
+                            '$createdAt': '2026-01-01T12:00:00.000+00:00', '$updatedAt': '2026-01-01T12:00:00.000+00:00',
                             '$sequence': str(len(created)), '$permissions': body['permissions'], **body['data']}
             if fault == 'lost-create':
                 return self.reply(503, {'message': 'unknown outcome'})
@@ -105,13 +114,16 @@ class Tables(BaseHTTPRequestHandler):
                 q = json.loads(raw)
                 assert q['method'] == 'equal' and len(q['values']) == 1
                 filters[q['attribute']] = q['values'][0]
-            assert list(filters) in (['runId', 'ownerId'], ['$id' if url.path == base else 'taskId'])
+            assert list(filters) in (['runId', 'ownerId'], ['$id']) or (url.path == receipts and list(filters) == ['taskId'])
             source = rows.values() if url.path == base else receipt_rows
             matches = [r for r in source if all(r[k] == v for k, v in filters.items())]
             return self.reply(200, {'total': len(matches), 'rows': matches})
         row_id = url.path.split('/')[-1]
         assert url.path == f'{base}/{row_id}' and row_id in created
         if self.command == 'GET':
+            if fault == 'verification-read':
+                fault = None
+                return self.reply(403, {'message': 'unavailable'})
             return self.reply(200, rows[row_id])
         assert self.command == 'DELETE' and rows[row_id]['runId'] == 'fx-' + row_id
         deleted.append(row_id)
@@ -119,7 +131,7 @@ class Tables(BaseHTTPRequestHandler):
             return self.reply(403, {'message': 'refused'})
         del rows[row_id]
         if fault == 'late-receipt':
-            receipt_rows.append({'$id': row_id, 'runId': 'fx-' + row_id, 'ownerId': 'owner', 'taskId': row_id})
+            fault = 'after-first-inventory'
         return self.reply(204)
 
     def dispatch(self):
@@ -204,11 +216,23 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     Path('/work/appwrite.config.json').write_text(json.dumps({'projectId': 'wrong-project'}))
     cli_env.update(APPWRITE_PROJECT_ID='wrong-project', APPWRITE_ENVIRONMENT_ID='wrong-environment',
                    APPWRITE_ENDPOINT='http://127.0.0.1:32722/v1', APPWRITE_CONFIG_FILE='/work/appwrite.config.json')
-    for fault in ('actor', 'project', 'team', 'database', 'disabled', 'insecure', 'grants'):
+    for fault in ('actor', 'inactive', 'project', 'team', 'database', 'disabled-db', 'disabled', 'insecure', 'grants'):
         fixture('fixture prepare', expected=2)
         assert not created and not fixture('fixture pending')['pending']
     fault = None
     assert fixture('fixture plan')['owned'] == ['task'] and not created
+    fault = 'inactive'
+    assert 'cleanup' not in fixture('fixture cycle', expected=2)
+    assert not created
+    for fault in (None, None, 'verification-read', 'failed-delete'):
+        mode = fault
+        result = fixture('fixture cycle', expected={None: 0, 'verification-read': 2, 'failed-delete': 3}[mode])
+        assert result['verification'] == ('failed' if mode == 'verification-read' else 'passed')
+        assert result['cleanup'] == ('unresolved' if mode == 'failed-delete' else 'verified')
+        if mode == 'failed-delete':
+            fault = None
+            fixture('cleanup --apply', result['fixture'])
+        assert rows == {'other': foreign}
     for mode in (None, None, 'ambiguous-delete', 'failed-delete'):
         handle = fixture('fixture prepare')['fixture']
         row_id = handle[3:]
@@ -234,6 +258,8 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     row = rows[handle[3:]]
     other = fixture('fixture prepare')['fixture']
     assert fixture('fixture pending')['pending'] == sorted([handle, other])
+    assert row['ownerId'] != rows[other[3:]]['ownerId']
+    fixture('fixture cycle', handle, 2)
     for fault in ('actor', 'project', 'team'):
         start = len(requests)
         assert fixture('cleanup --apply', handle, 3)['cleanup'] == 'unresolved'
@@ -241,7 +267,7 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
         assert handle[3:] not in deleted
     fault = None
     for run_id, task_id in [(handle, 'different-task'), ('different-run', handle[3:])]:
-        receipt_rows.append({'$id': 'foreign', 'ownerId': 'owner', 'runId': run_id, 'taskId': task_id})
+        receipt_rows.append({'$id': 'foreign', 'ownerId': row['ownerId'], 'runId': run_id, 'taskId': task_id})
         fixture('cleanup --apply', handle, 3)
         assert handle[3:] not in deleted and len(receipt_rows) == 1
         receipt_rows.clear()
@@ -249,7 +275,8 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     fixture('cleanup --apply', handle, 3)
     assert handle[3:] not in deleted
     del rows['extra']
-    for field, changed in [('ownerId', 'other'), ('$sequence', '999'), ('$permissions', [])]:
+    for field, changed in [('ownerId', 'other'), ('$sequence', '999'), ('$permissions', []),
+                           ('$createdAt', '2026-01-02T12:00:00Z'), ('$updatedAt', '2026-01-02T12:00:00Z')]:
         original = row[field]
         row[field] = changed
         fixture('cleanup --apply', handle, 3)
@@ -265,7 +292,9 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     fixture('cleanup --apply', other)
     assert deleted.count(other[3:]) == 1
     fault = 'lost-create'
-    handle = fixture('fixture prepare', expected=2)['fixture']
+    lost = fixture('fixture cycle', expected=3)
+    assert lost['cleanup'] == 'unresolved'
+    handle = lost['fixture']
     fault = None
     fixture('fixture prepare', handle, 2)
     fixture('cleanup --apply', handle, 3)

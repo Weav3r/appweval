@@ -104,6 +104,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Add a standalone Todo policy preflight and check the image ID and loopback port of the running smoke container. Neither check authorizes live writes.
 - [x] Confirm the real Todo project and Test Org using the operator-authorized Appwrite CLI, pull settings into `examples/task_board/appwrite.config.json` and verify both tables’ metadata without reading rows or deploying.
 - [x] Run one explicitly authorized, operator-scoped Appwrite CLI fixture cycle on the real Todo project. Create one incomplete task, verify ownership and persistence, delete only that row and check both tables for residue.
+- [x] Automate `fixture cycle` under one run lock, with separate verification and cleanup results. Test twice using the installed Appwrite CLI against the isolated fake, including verification failure and late residue.
 - [ ] Integrate approved Todo fixture setup, independent assertions and cleanup into the automated Appwrite CLI runner. Verify the CLI identity, least privilege, scoped access and teardown independently of guest sessions.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 
