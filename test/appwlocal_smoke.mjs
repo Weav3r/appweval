@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 
+const follow = process.argv.includes('--follow');
 const docker = process.argv.includes('--docker');
 const board = process.argv.includes('--board');
 const visibility = process.argv.includes('--todo-read');
@@ -32,6 +33,42 @@ const containers = () => {
   assert.equal(result.status, 0, 'Local Docker unavailable');
   return result.stdout.trim();
 };
+// Pause only in explicit follow mode. Never leave a dashboard behind if the
+// terminal disconnects or the operator doesn't return.
+async function pause(message, {review = false} = {}) {
+  if (!follow) return;
+  console.log(`${message} Press Enter within 120 seconds.`);
+  const input = createInterface({input: process.stdin, terminal: false});
+  const timer = setTimeout(() => input.close(), 120000);
+  try {
+    const entered = await new Promise(resolve => {
+      input.once('line', () => resolve(true));
+      input.once('close', () => resolve(false));
+    });
+    if (!entered && !review) throw new Error('Cancelled before starting the function');
+    if (!entered) console.log('Review ended; verifying shutdown.');
+  } finally {
+    clearTimeout(timer);
+    input.close();
+    process.stdin.pause();
+  }
+}
+
+// Inspect only non-secret fields of the per-run container, never its environment.
+function todoContainer(port) {
+  const format = '{{.Id}} {{.Image}} {{.State.Running}} {{json .NetworkSettings.Ports}}';
+  const result = spawnSync('docker', ['container', 'inspect', '--format', format, id],
+      {env, encoding: 'utf8', timeout: 10000});
+  assert.equal(result.status, 0, 'Could not confirm Todo container');
+  const [container, image, running, ...ports] = result.stdout.trim().split(' ');
+  assert.match(container, /^[a-f0-9]{64}$/);
+  assert.equal(image, 'sha256:4702df37a82c41cc17307037c3957f0bc406bd3820c1a5eb0ca812978b6848e3');
+  assert.equal(running, 'true');
+  const bindings = Object.values(JSON.parse(ports.join(' '))).filter(Boolean).flat();
+  assert.deepEqual(bindings, [{HostIp: '127.0.0.1', HostPort: String(port)}]);
+  return container;
+}
+
 // Simulate the CLI handshake only. Exercise the actual dashboard, archive,
 // readiness polling, invocation transport, and shutdown across CLI processes.
 async function installFixture() {
@@ -105,6 +142,8 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
   const [first] = await once(lines, 'line', {signal: AbortSignal.timeout(10000)});
   const origin = first.match(/^Appwrite Functions Runner: (http:\/\/127\.0\.0\.1:\d+)$/)?.[1];
   assert.ok(origin, 'Missing private runner origin');
+  console.log(`Temporary appwlocal dashboard: ${origin}`);
+  await pause('Ready to start.');
   async function check(command, expected, ...extra) {
     const child = spawn(
         cli, [command, '--workspace', project, '--origin', origin, '--json', ...extra],
@@ -124,6 +163,7 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
   assert.equal((await check('status', 0)).ownership, 'none');
   const up = await check('up', 0);
   assert.equal(up.ownership, 'owned');
+  const owned = board && docker ? todoContainer(up.port) : null;
   assert.equal((await check('status', 0)).runId, up.runId);
   assert.equal((await check('invoke', 0)).applicationPassed, true);
   if (visibility) {
@@ -154,6 +194,10 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
         (await check('invoke', 3, '--path', '/large?kb=128')).reason,
         'Incomplete function response');
   }
+  if (owned) {
+    assert.equal(todoContainer(up.port), owned, 'Todo container changed');
+    console.log('Todo image and loopback binding verified');
+  }
   // A second private registry cannot adopt or stop this run.
   env.HOME = join(dir, 'observer');
   await mkdir(env.HOME);
@@ -161,7 +205,9 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
   await check('down', 2);
   await check('invoke', 2);
   env.HOME = dir;
+  await pause('Inspect executions before shutdown.', {review: true});
   assert.equal((await check('status', 0)).runId, up.runId);
+  if (owned) assert.equal(todoContainer(up.port), owned, 'Todo container changed');
   assert.equal((await check('down', 0)).status, 'stopped');
   assert.equal((await check('status', 0)).ownership, 'none');
 } finally {

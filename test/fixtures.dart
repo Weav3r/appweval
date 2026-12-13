@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:appweval/src/fixtures.dart';
+import 'package:appweval/src/target_policy.dart';
 
 void check(bool ok, String message) {
   if (!ok) throw StateError(message);
@@ -57,13 +58,18 @@ Future<void> main(List<String> args) async {
 
   // Exercise the fixed machine path inside a disposable user namespace. Never
   // bind the host /etc, share the network or read an actual operator policy.
-  Future<void> preflight(String secondProject, int expected) async {
+  Future<void> preflight(
+    String secondProject,
+    int expected, {
+    Map<String, Object>? todo,
+  }) async {
     final policy = File('${home.path}/synthetic.yaml');
     policy.writeAsStringSync(
       jsonEncode({
         'version': 1,
         'targets': {
-          for (final alias in ['school-report', 'rfg'])
+          for (final alias
+              in todo != null ? ['appweval-todo'] : ['school-report', 'rfg'])
             alias: {
               'environment': 'dedicated-test',
               'endpoint': 'https://$alias.invalid/v1',
@@ -79,6 +85,19 @@ Future<void> main(List<String> args) async {
               },
               'operations': ['read', 'fixture.create', 'fixture.delete'],
               'expires': '2099-01-01T00:00:00.000Z',
+              if (todo != null) ...{
+                'endpoint': 'https://appw.appexpanse.space/v1',
+                'project': 'appweval-todo',
+                'database': 'todo',
+                'tenant': '6b1d10420007fd2720f0',
+                'runtimes': {
+                  'function': todoFunctionImage,
+                  'database': 'db',
+                  'client': 'app',
+                  'worker': 'job',
+                },
+                ...todo,
+              },
             },
         },
       }),
@@ -114,6 +133,7 @@ Future<void> main(List<String> args) async {
       '/appweval',
       'fixture',
       'preflight',
+      if (todo != null) '--todo',
       '--json',
     ], includeParentEnvironment: false);
     check(
@@ -122,7 +142,8 @@ Future<void> main(List<String> args) async {
     );
     final report = jsonDecode(result.stdout) as Map;
     check(
-      report['scope'] == 'pilot-policy-only' &&
+      report['scope'] ==
+              (todo == null ? 'pilot-policy-only' : 'todo-policy-only') &&
           report['liveAllowed'] == false &&
           report['runtimeProof'] == 'not verified' &&
           !result.stdout.contains('sample-'),
@@ -134,6 +155,24 @@ Future<void> main(List<String> args) async {
   try {
     await preflight('sample-rfg', 0);
     await preflight('sample-school', 2);
+    await preflight('', 0, todo: {});
+    for (final invalid in <String, Object>{
+      'project': 'other',
+      'database': 'other',
+      'tenant': 'other',
+      'endpoint': 'https://other.invalid/v1',
+      'expires': '2001-01-01T00:00:00.000Z',
+      'operations': ['read', 'fixture.create'],
+      'runtimes': {
+        'function': '0' * 64,
+        'client': 'app',
+        'database': 'db',
+        'worker': 'job',
+      },
+    }.entries) {
+      await preflight('', 2, todo: {invalid.key: invalid.value});
+    }
+    await run('fixture prepare --todo', 2);
     await run('fixture preflight --project untrusted', 2);
     await run('fixture preflight --run fx-00000000000000000000000000000000', 2);
     final plan = await run('fixture plan');

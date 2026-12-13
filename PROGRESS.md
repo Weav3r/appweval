@@ -85,6 +85,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - A second, [explicit read-only check](docs/appwlocal.md#optional-public-visibility-check) passed: probe #2, synthetic board #3 and public visibility #4 on the owned run. Both real tables returned zero publicly visible rows from the host and container. This does not prove ACLs work on populated tables. Borrowed access was blocked, shutdown succeeded and the container was absent afterward.
 - Toolkit README checks, appwlocal contract, fixture smoke and static analysis passed. Sandbox `1797118496755422-08947ab6430f` passed 12 backend and 2 Flutter widget tests, including malformed and nonempty pages. No credentials, accounts, deployments or row writes. Neither pilot was used.
 
+## Phase 4: Todo-only preflight and observable runtime
+
+- `fixture preflight --todo` checks the [dedicated policy](docs/target-policy.md#task-board-only) without requiring RFG or School Report entries. Tests in isolated Bubblewrap `/etc` accepted matching configuration and rejected mismatched origin, project, database, organization, expiry, permissions and image ID. The real host correctly blocked (exit 2) because `/etc/appweval/targets.yaml` is absent. The README offline checks passed.
+- Added `--follow` and printed the temporary dashboard URL before starting checks. The first review timeout interrupted normal shutdown verification; fixed the review pause to continue through verification on timeout or input closure. Repeated the real Dart 3.11 Docker smoke with `--todo-read --follow`. Verified the running image ID, single loopback binding, stable container ID, readiness #1, synthetic task #2 and unauthenticated visibility #3. The rerun passed with review input closed; owned shutdown and container absence were confirmed. No dashboard remains. No credentials, accounts or rows were created.
+
 ## Next gate
 
-Phase 4 remains open. No trusted machine policy or verified server credential handoff exists for Todo. Establish both before real guest, write, cross-owner and teardown tests. Never supply a server key to Flutter or the dashboard. Keep the original pilots isolated.
+Phase 4 remains open. A trusted operator must establish the Todo runtime identities and protected policy. A server-only handoff and restricted network are still needed before guest, write, cross-owner and teardown tests. Never supply a server key to Flutter or the dashboard. Keep the original pilots isolated.

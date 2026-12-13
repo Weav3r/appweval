@@ -14,6 +14,9 @@ const identityKeys = {
 };
 const fixtureOperations = {'read', 'fixture.create', 'fixture.delete'};
 const pilotAliases = {'school-report', 'rfg'};
+// Local Docker image ID (linux/amd64), not a mutable runtime tag.
+const todoFunctionImage =
+    '4702df37a82c41cc17307037c3957f0bc406bd3820c1a5eb0ca812978b6848e3';
 
 // The operator controls /etc. No alternate path from a worktree, flag or HOME.
 String _machinePolicyText() {
@@ -46,6 +49,31 @@ TargetPolicy machinePolicy(String alias) =>
 // between two independent reads must not mask a shared project.
 void checkMachineFixtures() =>
     checkPilotPolicies(_machinePolicyText(), DateTime.now().toUtc());
+
+// The Todo project is deliberately independent of both active pilots. Its
+// tenant is the console organization; the actor is the evaluator, not a guest.
+void checkMachineTodo() =>
+    checkTodoPolicy(_machinePolicyText(), DateTime.now().toUtc());
+
+void checkTodoPolicy(String text, DateTime now) {
+  final policy = TargetPolicy.parse(text, 'appweval-todo');
+  policy.checkExpiry(now);
+  const expected = {
+    'endpoint': 'https://appw.appexpanse.space/v1',
+    'project': 'appweval-todo',
+    'database': 'todo',
+    'tenant': '6b1d10420007fd2720f0',
+  };
+  if (expected.entries.any((e) => policy._identity[e.key] != e.value)) {
+    block('Todo target does not match the dedicated project');
+  }
+  if (!policy._operations.containsAll(fixtureOperations)) {
+    block('Todo requires read, fixture.create and fixture.delete');
+  }
+  if (policy._runtimes['function'] != todoFunctionImage) {
+    block('Todo function image does not match the reviewed runtime');
+  }
+}
 
 void checkPilotPolicies(String text, DateTime now) {
   final policies = TargetPolicy._parseAll(text);

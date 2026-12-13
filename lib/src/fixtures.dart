@@ -257,6 +257,7 @@ void fixtureCommand(
     if (arg == '--run' && handle == null && ++i < args.length) {
       handle = args[i];
     } else if (!(arg == '--json' ||
+            action == 'preflight' && arg == '--todo' ||
             cleanup && ['--apply', '--dry-run'].contains(arg)) ||
         !flags.add(arg)) {
       block('Invalid fixture options');
@@ -266,13 +267,18 @@ void fixtureCommand(
     block('Specify either --dry-run or --apply');
   if (action == 'preflight') {
     if (handle != null) block('Unexpected fixture handle');
+    final todo = flags.contains('--todo');
     report.addAll({
-      'scope': 'pilot-policy-only',
-      'pilots': pilotAliases.toList(),
+      'scope': todo ? 'todo-policy-only' : 'pilot-policy-only',
+      if (!todo) 'pilots': pilotAliases.toList(),
       'runtimeProof': 'not verified',
       'policy': 'blocked',
     });
-    checkMachineFixtures();
+    if (todo) {
+      checkMachineTodo();
+    } else {
+      checkMachineFixtures();
+    }
     report['policy'] = 'valid configuration only';
     return;
   }

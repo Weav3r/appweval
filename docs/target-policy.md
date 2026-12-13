@@ -21,6 +21,33 @@ targets:
 
 Use one exact HTTPS endpoint and dedicated project per entry. Do not reuse the same endpoint/project pair under multiple names. Supported operation names are `read`, `fixture.create` and `fixture.delete`. They describe constraints for comparison, not executable commands. Expiry must be canonical UTC. The policy contains no project creation, deployment, schema, reset or key management capability.
 
+## Task board only
+
+Run `.dart_tool/appweval fixture preflight --todo --json`. This reads only the protected machine policy, not the console or Docker. It requires no School Report or RFG entries. It does not create an account, write a row, install a policy or unlock live commands. Even a pass reports `runtimeProof: not verified` and `liveAllowed: false`.
+
+An operator can use the following **non-installable template** for the `appweval-todo` entry. Replace the angle-bracket fields with independently verified identifiers and a short UTC expiry. Never put keys or session data in this file. The `tenant` here is the owning Test Org, not a guest ID. The `actor` identifies the trusted fixture operator; guests need their own identity checks.
+
+```yaml
+version: 1
+targets:
+  appweval-todo:
+    environment: dedicated-test
+    endpoint: https://appw.appexpanse.space/v1
+    project: appweval-todo
+    database: todo
+    tenant: '6b1d10420007fd2720f0'
+    actor: '<fixture-operator-id>'
+    runtimes:
+      client: '<verified-client-id>'
+      database: '<verified-database-runtime-id>'
+      function: '4702df37a82c41cc17307037c3957f0bc406bd3820c1a5eb0ca812978b6848e3'
+      worker: '<verified-worker-id>'
+    operations: [read, fixture.create, fixture.delete]
+    expires: '<UTC timestamp with milliseconds ending in Z>'
+```
+
+The function value is the linux/amd64 Docker image ID without the `sha256:` prefix. The [Docker smoke check](appwlocal.md) checks that ID and the published loopback port independently of the policy. It does not establish the identity of the application code, external database, user or worker. Do not invent values for missing participants or use the test fixture IDs as policy.
+
 ## Pilot fixture preflight
 
 Run `.dart_tool/appweval fixture preflight --json` to check both pilot entries in one read of the same protected file. The fixed aliases are `school-report` and `rfg`. Each must have an unexpired `dedicated-test` policy, a distinct project ID (even across different endpoint names), all four runtime IDs and `operations: [read, fixture.create, fixture.delete]`. The single read-only example above intentionally cannot pass this check. There is no repository or CLI override. The report omits target IDs and endpoints.

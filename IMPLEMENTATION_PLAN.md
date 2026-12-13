@@ -92,6 +92,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Prepare the separate [Task board test project](examples/task_board/APPWRITE.md) in Test Org. Verify anonymous auth configuration, row security and schema metadata without touching the pilots.
 - [x] Exercise the Task board TablesDB SDK contract with two synthetic guests, a second run, scoped cleanup and the Flutter widget. Use an offline transport; this is not live verification.
 - [x] Verify the actual Dart function via appwlocal in Docker and check unauthenticated visibility on both dedicated Todo tables.
+- [x] Add a standalone Todo policy preflight and check the image ID and loopback port of the running smoke container. Neither check authorizes live writes.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 
 ## Phase 2. Offline execution and evidence
