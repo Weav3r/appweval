@@ -218,6 +218,10 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Supersedes the machine-policy setup in earlier entries. No `/etc` file or root access required. `fixture preflight --todo` and `doctor --check-policy appweval-todo` compare the existing Task board link with the exact project and endpoint in the trusted toolkit. No profile or production access is enabled. Both pilots remain blocked.
 - The compiled Todo preflight passed against the real link, with `liveAllowed: false`. Pilot preflight exited 2 as expected. Doctor accepted the link but overall prerequisites remain blocked in this environment. Used a disposable locked dependency cache because the normal Pub cache was unavailable. Formatting, analysis, source and compiled self-tests, cancellation and fixture tests passed, including missing, malformed, oversized, symlinked and mismatched links. The execution regression was blocked: Bubblewrap could not create a namespace (ENOSPC). No sandbox fallback or host changes.
 
+## Phase 4: development configuration decision
+
+Accepted native Appwrite multi-file configuration with an explicitly selected development base, shared resource definitions and a fixed `--config-file` on project-scoped calls. No in-place project switching. Documentation only; the current offline Todo preflight still checks its fixed settings link.
+
 ## Next gate
 
-Phase 4 remains open. Integrate the supervised CLI workflow with isolated authentication and runtime checks for unattended use. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.
+Phase 4 remains open. Implement read-only development config selection and authenticated target checks in the isolated CLI harness. Prove a production decoy receives no requests and configuration stays unchanged. Then integrate scoped fixture operations. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.

@@ -15,6 +15,16 @@ Both check `examples/task_board/appwrite.config.json` against project `appweval-
 
 `policy: valid configuration only` means the link matches. `runtimeProof: not verified` and `liveAllowed: false` are expected on preflight. The settings file does not prove which account, organization, database or function is active. `fixture cycle` remains synthetic.
 
+## Development configuration selection (accepted design, not yet implemented)
+
+Use [Appwrite multi-file configuration](https://appwrite.io/docs/tooling/command-line/installation#multi-file-configuration). A project can keep separate base files such as `appwrite/dev.config.json` and `appwrite/prod.config.json` and reference shared database, function and storage definitions from both. Only the development base is eligible for evaluation. Todo can keep its existing single file. No project migration is required.
+
+The operator will select a development base explicitly. Resolve it within the selected worktree, reject symlinks and escaping references, and preserve relative includes. Do not search parent directories, merge the two bases, rewrite a tracked file or switch the active CLI project. If a legacy workflow needs `jq`, generate a private temporary config from reviewed inputs and apply the same checks. Do not fall back to it automatically.
+
+Pass the same absolute `--config-file` path to every project-scoped Appwrite CLI command, including verification and cleanup. Clear conflicting environment selectors. Match the selected endpoint and project ID against the trusted allowlist before network access, then verify the authenticated endpoint, actor, effective project and organization with the CLI. Block on ambiguity, changes or mismatches. A filename containing `dev` is not authorization. If authentication expires, ask the operator to run `appwrite login` again.
+
+**Next implementation:** test explicit selection with two synthetic bases and shared resources using the installed CLI against the isolated fake. Confirm the development project receives the requests, the production decoy receives none, and both files and CLI defaults stay unchanged. Cover missing, unsafe or conflicting inputs and expired login before enabling live writes.
+
 ## Supervised live work
 
 1. Obtain approval for the operation. Use the existing Appwrite CLI and `appwrite login`. Keep the login outside the checkout and credentials out of arguments, application code, logs and evidence. Never pass a developer session to candidate code.
