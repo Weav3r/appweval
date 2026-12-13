@@ -126,7 +126,7 @@ Future<void> dispatch(
   report['optional'] = optionalChecks(options['--appwlocal']);
   final alias = options['--check-policy'];
   if (alias != null) {
-    machinePolicy(alias).checkExpiry(DateTime.now().toUtc());
+    checkProjectLink(root, alias);
     report['policy'] = 'valid configuration only';
   }
 }

@@ -42,7 +42,7 @@ Use the existing **Appwrite CLI** for resource deployment, fixtures, independent
 
 Optional: `bash test/appwrite_cli.sh` compiles the [offline fixture command harness](docs/fixtures.md#appwrite-cli-contract-offline) with Dart and exercises the installed npm Appwrite CLI 28.19.0 on Linux x64 with Node, Python 3 and Bubblewrap. It exercises interactive login, target checks, TablesDB operations and logout in a private network with an empty home and a fake backend. No real credentials, deployment or project are used. The live fixture adapter is not yet enabled.
 
-Use `.dart_tool/appweval fixture preflight --todo` to check the [Task board policy](docs/target-policy.md#task-board-only) offline. Without `--todo`, the command checks the two original pilot entries. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle or `.dart_tool/appweval fixture cycle --json` to run it once with a fresh synthetic fixture. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
+From this repository root, run `.dart_tool/appweval fixture preflight --todo --json` to compare `examples/task_board/appwrite.config.json` with the [built-in test allowlist](docs/target-policy.md#task-board-only). No root access, system configuration or login is needed. A match does not enable live writes. Without `--todo`, preflight stays blocked until both pilots have approved targets. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle or `.dart_tool/appweval fixture cycle --json` to run it once with a fresh synthetic fixture. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
 
 ## Self-tests
 
@@ -53,7 +53,7 @@ dart test/cancel_probe.dart
 dart compile exe bin/appweval.dart -o .dart_tool/appweval
 dart test/self_test.dart .dart_tool/appweval
 dart test/execution.dart .dart_tool/appweval  # requires /usr/bin/bwrap
-dart test/fixtures.dart .dart_tool/appweval   # synthetic /etc in Bubblewrap
+dart test/fixtures.dart .dart_tool/appweval   # disposable project links and fixture recovery
 dart compile exe test/cancel_probe.dart -o .dart_tool/cancel
 .dart_tool/cancel
 ```

@@ -213,6 +213,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 
 - Offline results: 27 backend and two widget tests, native integration, Dart 3.5.3 completion contract and analysis, README regression checks and CLI sandbox passed. Flutter package analysis exited 0 with five informational lint notices in the separate completion package.
 
+## Simplified target selection
+
+- Supersedes the machine-policy setup in earlier entries. No `/etc` file or root access required. `fixture preflight --todo` and `doctor --check-policy appweval-todo` compare the existing Task board link with the exact project and endpoint in the trusted toolkit. No profile or production access is enabled. Both pilots remain blocked.
+- The compiled Todo preflight passed against the real link, with `liveAllowed: false`. Pilot preflight exited 2 as expected. Doctor accepted the link but overall prerequisites remain blocked in this environment. Used a disposable locked dependency cache because the normal Pub cache was unavailable. Formatting, analysis, source and compiled self-tests, cancellation and fixture tests passed, including missing, malformed, oversized, symlinked and mismatched links. The execution regression was blocked: Bubblewrap could not create a namespace (ENOSPC). No sandbox fallback or host changes.
+
 ## Next gate
 
-Phase 4 remains open. Confirm a least-privilege identity for automated fixture operations. Independently establish the machine policy and runtime identities before live access. Then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.
+Phase 4 remains open. Integrate the supervised CLI workflow with isolated authentication and runtime checks for unattended use. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.

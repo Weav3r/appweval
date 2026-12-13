@@ -298,11 +298,11 @@ void fixtureCommand(
       'runtimeProof': 'not verified',
       'policy': 'blocked',
     });
-    if (todo) {
-      checkMachineTodo();
-    } else {
-      checkMachineFixtures();
-    }
+    if (!todo) block('School Report and RFG test projects are not allowlisted');
+    checkProjectLink(
+      Directory.current.resolveSymbolicLinksSync(),
+      'appweval-todo',
+    );
     report['policy'] = 'valid configuration only';
     return;
   }

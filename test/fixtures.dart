@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:appweval/src/fixtures.dart';
-import 'package:appweval/src/target_policy.dart';
 
 void check(bool ok, String message) {
   if (!ok) throw StateError(message);
@@ -56,94 +55,21 @@ Future<void> main(List<String> args) async {
     check(result.exitCode == 77, 'Interruption failed: ${result.stderr}');
   }
 
-  // Exercise the fixed machine path inside a disposable user namespace. Never
-  // bind the host /etc, share the network or read an actual operator policy.
-  Future<void> preflight(
-    String secondProject,
-    int expected, {
-    Map<String, Object>? todo,
-  }) async {
-    final policy = File('${home.path}/synthetic.yaml');
-    policy.writeAsStringSync(
-      jsonEncode({
-        'version': 1,
-        'targets': {
-          for (final alias
-              in todo != null ? ['appweval-todo'] : ['school-report', 'rfg'])
-            alias: {
-              'environment': 'dedicated-test',
-              'endpoint': 'https://$alias.invalid/v1',
-              'project': alias == 'rfg' ? secondProject : 'sample-school',
-              'database': 'sample-db',
-              'tenant': 'sample-tenant',
-              'actor': 'sample-actor',
-              'runtimes': {
-                'client': 'app',
-                'database': 'db',
-                'function': 'fn',
-                'worker': 'job',
-              },
-              'operations': ['read', 'fixture.create', 'fixture.delete'],
-              'expires': '2099-01-01T00:00:00.000Z',
-              if (todo != null) ...{
-                'endpoint': 'https://appw.appexpanse.space/v1',
-                'project': 'appweval-todo',
-                'database': 'todo',
-                'tenant': '6b1d10420007fd2720f0',
-                'runtimes': {
-                  'function': todoFunctionImage,
-                  'database': 'db',
-                  'client': 'app',
-                  'worker': 'job',
-                },
-                ...todo,
-              },
-            },
-        },
-      }),
-    );
-    final result = await Process.run('/usr/bin/bwrap', [
-      '--unshare-all',
-      '--uid',
-      '0',
-      '--gid',
-      '0',
-      '--ro-bind',
-      '/usr',
-      '/usr',
-      '--symlink',
-      'usr/lib',
-      '/lib',
-      '--symlink',
-      'usr/lib',
-      '/lib64',
-      '--dev',
-      '/dev',
-      '--proc',
-      '/proc',
-      '--dir',
-      '/etc/appweval',
-      '--ro-bind',
-      policy.path,
-      '/etc/appweval/targets.yaml',
-      '--ro-bind',
+  Future<void> preflight(int expected) async {
+    final result = await Process.run(
       cli,
-      '/appweval',
-      '--',
-      '/appweval',
-      'fixture',
-      'preflight',
-      if (todo != null) '--todo',
-      '--json',
-    ], includeParentEnvironment: false);
+      ['fixture', 'preflight', '--todo', '--json'],
+      workingDirectory: home.path,
+      environment: {...env, 'APPWRITE_PROJECT_ID': 'sample-other'},
+      includeParentEnvironment: false,
+    );
     check(
       result.exitCode == expected,
       'Policy preflight: ${result.stderr} ${result.stdout}',
     );
     final report = jsonDecode(result.stdout) as Map;
     check(
-      report['scope'] ==
-              (todo == null ? 'pilot-policy-only' : 'todo-policy-only') &&
+      report['scope'] == 'todo-policy-only' &&
           report['liveAllowed'] == false &&
           report['runtimeProof'] == 'not verified' &&
           !result.stdout.contains('sample-'),
@@ -153,38 +79,29 @@ Future<void> main(List<String> args) async {
 
   File journal(String id) => File('$base/$id.json');
   try {
-    await preflight('sample-rfg', 0);
-    await preflight('sample-school', 2);
-    await preflight('', 0, todo: {});
-    await preflight('', 0, todo: {'endpoint': 'https://todo-lab.invalid/v1'});
-    for (final host in [
-      'localhost',
-      '127.0.0.1',
-      'a.localhost',
-      'a..invalid',
-      '-a.invalid',
-      'host.invalid.',
-      'host.invalid:8443',
-      'user@host.invalid',
+    await run('fixture preflight', 2);
+    final link = File('${home.path}/examples/task_board/appwrite.config.json');
+    await preflight(2);
+    link.parent.createSync(recursive: true);
+    const valid = {
+      'projectId': 'appweval-todo',
+      'endpoint': 'https://appw.appexpanse.space/v1',
+    };
+    for (final invalid in [
+      '{sample-secret',
+      '{}',
+      'x' * 65537,
+      jsonEncode({...valid, 'projectId': 'sample-production'}),
+      jsonEncode({...valid, 'endpoint': 'https://sample-other.invalid/v1'}),
     ]) {
-      await preflight('', 2, todo: {'endpoint': 'https://$host/v1'});
+      link.writeAsStringSync(invalid);
+      await preflight(2);
     }
-    for (final invalid in <String, Object>{
-      'project': 'other',
-      'database': 'other',
-      'tenant': 'other',
-      'endpoint': 'http://other.invalid/v1',
-      'expires': '2001-01-01T00:00:00.000Z',
-      'operations': ['read', 'fixture.create'],
-      'runtimes': {
-        'function': '0' * 64,
-        'client': 'app',
-        'database': 'db',
-        'worker': 'job',
-      },
-    }.entries) {
-      await preflight('', 2, todo: {invalid.key: invalid.value});
-    }
+    link.writeAsStringSync(jsonEncode(valid));
+    await preflight(0);
+    final other = link.renameSync('${link.path}.other');
+    Link(link.path).createSync(other.path);
+    await preflight(2);
     await run('fixture prepare --todo', 2);
     await run('fixture preflight --todo --host', 2); // retired package flag
     await run('fixture preflight --project untrusted', 2);

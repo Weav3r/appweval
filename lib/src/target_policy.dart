@@ -1,8 +1,7 @@
-import 'dart:io';
+import 'dart:convert';
 import 'package:yaml/yaml.dart';
 import 'config.dart';
 
-const policyPath = '/etc/appweval/targets.yaml';
 const participants = {'client', 'database', 'function', 'worker'};
 const identityKeys = {
   'environment',
@@ -14,77 +13,33 @@ const identityKeys = {
 };
 const fixtureOperations = {'read', 'fixture.create', 'fixture.delete'};
 const pilotAliases = {'school-report', 'rfg'};
-// Local Docker image ID (linux/amd64), not a mutable runtime tag.
-const todoFunctionImage =
-    '4702df37a82c41cc17307037c3957f0bc406bd3820c1a5eb0ca812978b6848e3';
 
-// The operator controls /etc. No alternate path from a worktree, flag or HOME.
-String _machinePolicyText() {
-  for (final path in ['/etc', '/etc/appweval', policyPath]) {
-    final info = FileStat.statSync(path);
-    final expected = path == policyPath
-        ? FileSystemEntityType.file
-        : FileSystemEntityType.directory;
-    if (FileSystemEntity.isLinkSync(path) ||
-        info.type != expected ||
-        (info.mode & 0x12) != 0) {
-      block('Machine policy missing or unsafe');
-    }
-    final owner = Process.runSync('/usr/bin/stat', [
-      '-c',
-      '%u',
-      path,
-    ], includeParentEnvironment: false);
-    if (owner.exitCode != 0 || owner.stdout != '0\n') {
-      block('Machine policy must be root-owned');
-    }
+// The trusted toolkit selects both the file and the allowed destination.
+// Candidate settings cannot add projects or authorize a live operation.
+const _links = {
+  'appweval-todo': (
+    path: 'examples/task_board/appwrite.config.json',
+    endpoint: 'https://appw.appexpanse.space/v1',
+  ),
+};
+
+void checkProjectLink(String root, String project) {
+  final link = _links[project] ?? block('Test project not allowlisted');
+  final text = readSmall(local(root, link.path));
+  final Object? config;
+  try {
+    config = jsonDecode(text);
+  } on FormatException {
+    block('Invalid Appwrite project link');
   }
-  return readSmall(policyPath);
-}
-
-TargetPolicy machinePolicy(String alias) =>
-    TargetPolicy.parse(_machinePolicyText(), alias);
-
-// Configuration only. Read one protected snapshot for both pilots; a change
-// between two independent reads must not mask a shared project.
-void checkMachineFixtures() =>
-    checkPilotPolicies(_machinePolicyText(), DateTime.now().toUtc());
-
-// The Todo project is deliberately independent of both active pilots. Its
-// tenant is the console organization; the actor is the evaluator, not a guest.
-void checkMachineTodo() =>
-    checkTodoPolicy(_machinePolicyText(), DateTime.now().toUtc());
-
-void checkTodoPolicy(String text, DateTime now) {
-  final policy = TargetPolicy.parse(text, 'appweval-todo');
-  policy.checkExpiry(now);
-  final endpoint = policy._identity['endpoint']!;
-  final host = Uri.parse(endpoint).host;
-  final labels = host.split('.');
-  final label = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
-  if (endpoint != 'https://$host/v1' ||
-      host.length > 253 ||
-      labels.length < 2 ||
-      labels.any((part) => !label.hasMatch(part)) ||
-      !RegExp(r'^[a-z]{2,63}$').hasMatch(labels.last) ||
-      labels.last == 'localhost') {
-    block('Todo requires a canonical DNS name on HTTPS port 443');
-  }
-  const expected = {
-    'project': 'appweval-todo',
-    'database': 'todo',
-    'tenant': '6b1d10420007fd2720f0',
-  };
-  if (expected.entries.any((e) => policy._identity[e.key] != e.value)) {
-    block('Todo target does not match the dedicated project');
-  }
-  if (!policy._operations.containsAll(fixtureOperations)) {
-    block('Todo requires read, fixture.create and fixture.delete');
-  }
-  if (policy._runtimes['function'] != todoFunctionImage) {
-    block('Todo function image does not match the reviewed runtime');
+  if (config is! Map ||
+      config['projectId'] != project ||
+      config['endpoint'] != link.endpoint) {
+    block('Appwrite project or endpoint does not match the allowlist');
   }
 }
+
+// Pure synthetic policy comparisons below are not operator configuration.
 
 void checkPilotPolicies(String text, DateTime now) {
   final policies = TargetPolicy._parseAll(text);

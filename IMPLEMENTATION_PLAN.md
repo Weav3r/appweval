@@ -80,7 +80,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 - [x] Implement `init --dry-run`, `doctor`, `--project`, `--worktree`, `--profile` and `--json`. Discover the Git root from the selected path, resolve symlinks and record linked repository revisions. Require a choice on ambiguity. Never choose a worktree by age or commit count.
 - [x] Define versioned `.appweval/config.yaml` with package roots, toolchains, function entrypoints, capabilities, profiles and test mappings. Reject unsupported versions, unsafe paths and ambiguous targets. Do not overwrite existing files.
-- [x] Separate tracked configuration from trusted machine policy and private credentials. Default to offline mode. A repository can narrow permissions but cannot grant itself more. Never execute project hooks during discovery.
+- [x] Compare the tracked Appwrite project link with the trusted toolkit's built-in test project and endpoint allowlist. Keep credentials separate. Default to offline mode. A repository can narrow permissions but cannot grant itself more. Never execute project hooks during discovery.
 - [x] Check SDKs, lockfiles, generated sources, runner availability, ports, devices and fixture prerequisites. Distinguish optional capabilities from blockers. Never install dependencies, rewrite lockfiles, run code generation or switch branches during diagnosis.
 - [x] Deny all live access and mutations in the offline preview, including repository-provided target aliases.
 - [x] Implement and test the offline policy gate for an explicit trusted endpoint, dedicated project, database, tenant, actor, per-role runtime identities and permitted operations. Reject unknown, mixed, production or stale observations.
@@ -158,7 +158,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Journal offline Todo allocation intents and confirmed sequences before teardown. Test lost task and receipt responses, quarantine, recovery before close and refusal of concurrent recovery.
 - [x] Verify the [offline Todo SDK cleanup](examples/task_board/APPWRITE.md#offline-sdk-cleanup-and-recovery): synthetic guest expiry, cursor pagination, dry-run, ordered deletion, recovery after lost delete acknowledgements and protection of other runs.
 
-**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. Neither the bounded fixture store nor the simulated SDK proves pilot ownership, real guest expiry, worker fencing or live cursor behavior. [Pilot preflight](docs/target-policy.md#pilot-fixture-preflight) checks configuration only. The host policy is missing and pilot exit remains open.
+**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. Neither the bounded fixture store nor the simulated SDK proves pilot ownership, real guest expiry, worker fencing or live cursor behavior. [Pilot preflight](docs/target-policy.md#pilot-fixture-preflight) checks configuration only. Only Todo is allowlisted. Both pilot targets still need approval; no machine policy installation is required.
 
 ## Phase 5. Flutter UI and scenario execution
 
@@ -267,6 +267,6 @@ appweval cleanup --run <id> --dry-run
 
 ## Open decisions and first milestone
 
-Confirm the CLI distribution model, dedicated targets for both pilots, approved provisioning process, isolated devices, trusted policy location and evidence retention. Resolve each before enabling the corresponding capability. Keep live and remote actions disabled by default.
+Confirm the CLI distribution model, dedicated targets for both pilots, approved provisioning process, isolated devices, trusted toolkit distribution and evidence retention. Resolve each before enabling the corresponding capability. Keep live and remote actions disabled by default.
 
 Start with `doctor --json` and offline `verify` in a synthetic worktree. Then run both against the actual pilot checkouts. Demonstrate rejection of an unapproved target and correct selection of RFG's distinct client and backend SDKs. Produce one reproducible failure report before building live mutation, dashboard or scoring features.
