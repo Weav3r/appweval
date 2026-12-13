@@ -99,7 +99,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Run the fixed-destination systemd TLS relay against an isolated local peer. Verify hostname rejection, protected trust file and single-row read constraints. Host enforcement and live access remain unverified.
 - [x] Read the Todo relay and TLS destination from the protected machine policy. Reject mismatched address pins and invalidate credentials on policy changes in isolated tests.
 - [x] Prepare review-only [host configuration templates](docs/todo-host/README.md), exercise them in isolation and require a static host preflight before the key prompt. No installation or runtime proof.
-- [x] Add a temporary systemd [network diagnostic](docs/todo-host/README.md#test-this-machine-before-installation) with an unrestricted baseline and allowed and denied destinations. Host enforcement remains a separate gate.
+- [x] Add a temporary systemd [network diagnostic](docs/todo-host/README.md#test-this-machine-before-installation) with an unrestricted baseline and allowed and denied destinations. The operator confirmed the temporary system units passed on this machine. Installed service enforcement remains a separate gate.
 - [ ] Verify the isolated server consumer, actual row-only scopes, egress restrictions and explicit revocation before relying on privileged Todo writes.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 

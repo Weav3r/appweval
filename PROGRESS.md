@@ -137,7 +137,8 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 ## Phase 4: local machine network check
 
 - Selected this machine for Todo testing. Added `tools/check-todo-network` for temporary private-network systemd units. User manager: reader socket restrictions and unfiltered baseline passed. **Relay blocked**: the denied loopback destination remained reachable with `IPAddressDeny=any` and one allowed address. Do not rely on this user manager for relay isolation.
-- Operator system test passed reader and baseline, then `sendto` returned EPERM without identifying the target. The probe now accepts EPERM/EACCES only on the forbidden relay destination and requires both allowed sends. Nine isolated fault/control cases and README offline checks passed; the user manager still reaches the disallowed address. Rerun `tools/check-todo-network --system` locally to confirm the system result. This checks temporary units, not installed services or live authorization.
+- Operator system test passed reader and baseline, then `sendto` returned EPERM without identifying the target. The probe now accepts EPERM/EACCES only on the forbidden relay destination and requires both allowed sends. Nine isolated fault/control cases and README offline checks passed; the user manager still reaches the disallowed address.
+- Operator rerun of `tools/check-todo-network --system` after `a89ff8f` passed. The reader allowed Unix sockets and refused IPv4/IPv6. The baseline reached both loopback addresses. The filtered relay reached the allowed address before and after `127.0.0.2` was denied at send with EPERM. This confirms temporary system units only, not installed services or live authorization.
 - README offline checks passed. Static host preflight remains blocked (exit 2). No persistent configuration, dashboard, credential, pilot or remote data changes.
 
 ## Next gate
