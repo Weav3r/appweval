@@ -90,6 +90,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - `fixture preflight --todo` checks the [dedicated policy](docs/target-policy.md#task-board-only) without requiring RFG or School Report entries. Tests in isolated Bubblewrap `/etc` accepted matching configuration and rejected mismatched origin, project, database, organization, expiry, permissions and image ID. The real host correctly blocked (exit 2) because `/etc/appweval/targets.yaml` is absent. The README offline checks passed.
 - Added `--follow` and printed the temporary dashboard URL before starting checks. The first review timeout interrupted normal shutdown verification; fixed the review pause to continue through verification on timeout or input closure. Repeated the real Dart 3.11 Docker smoke with `--todo-read --follow`. Verified the running image ID, single loopback binding, stable container ID, readiness #1, synthetic task #2 and unauthenticated visibility #3. The rerun passed with review input closed; owned shutdown and container absence were confirmed. No dashboard remains. No credentials, accounts or rows were created.
 
+## Phase 4: operator-only Todo key storage
+
+- Added `tools/seal-todo-key` and the [operator handoff notes](docs/todo-credentials.md). A reviewed installation checks the Todo machine policy before and after a hidden prompt. It seals a host- and name-bound systemd credential with a 15-minute decryption window in private volatile storage. This is not Appwrite key revocation.
+- All README self-tests passed. `test/todo_key.sh` used a disposable host encryption key and dummy input inside Bubblewrap, including a real pseudo-terminal, wrong target, changed policy, missing host key, overwrite refusal, encrypted round trip, name mismatch and expiry. No host key, service, policy or dashboard was created. No live credentials, user accounts, pilot code or external data were accessed.
+- Host `fixture preflight --todo` remains blocked (exit 2): `/etc/appweval/targets.yaml` is absent. No real API key was created or requested.
+
 ## Next gate
 
-Phase 4 remains open. A trusted operator must establish the Todo runtime identities and protected policy. A server-only handoff and restricted network are still needed before guest, write, cross-owner and teardown tests. Never supply a server key to Flutter or the dashboard. Keep the original pilots isolated.
+Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.

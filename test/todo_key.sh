@@ -1,0 +1,90 @@
+#!/usr/bin/bash
+# This test never mounts the host's /etc, /run, /var, HOME or Docker socket.
+set -euo pipefail
+exec /usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv \
+  --uid 0 --gid 0 --setenv PATH /usr/bin:/bin --setenv LC_ALL C \
+  --ro-bind /usr/bin /usr/bin --ro-bind /usr/lib /usr/lib \
+  --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
+  --dev /dev --proc /proc --tmpfs /tmp --tmpfs /var --tmpfs /run \
+  --dir /etc/appweval --dir /usr/local/libexec \
+  --ro-bind "$PWD/.dart_tool/appweval" /usr/local/libexec/appweval \
+  --ro-bind "$PWD/tools/seal-todo-key" /usr/local/libexec/seal-todo-key \
+  --chdir / -- /usr/bin/bash -eu <<'SANDBOX'
+mkdir -p /var/lib/systemd
+printf '%s\n' 11111111111111111111111111111111 >/etc/machine-id
+/usr/bin/python3 - <<'PY'
+import errno, json, os, pathlib, pty, secrets, signal, subprocess
+signal.alarm(25)
+program = '/usr/local/libexec/seal-todo-key'
+policy = pathlib.Path('/etc/appweval/targets.yaml')
+envelope = pathlib.Path('/run/appweval-todo-rows.cred')
+canary = secrets.token_hex(32).encode()
+
+def invoke(success=False, args=(), change_policy=False):
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execv(program, [program, *args])
+    output = b''
+    sent = False
+    try:
+        while True:
+            try:
+                chunk = os.read(fd,4096)
+            except OSError as error:
+                if error.errno != errno.EIO: raise
+                break
+            if not chunk: break
+            output += chunk
+            if not sent and b'rows key:' in output:
+                assert success or change_policy, 'Unexpected credential prompt'
+                if change_policy:
+                    entry['actor'] = 'changed'
+                    save()
+                os.write(fd, canary + b'\n')
+                sent = True
+    finally:
+        os.close(fd)
+    code = os.waitstatus_to_exitcode(os.waitpid(pid,0)[1])
+    assert canary not in output, 'Prompt leaked input'
+    assert code == (0 if success else 2) and sent == (success or change_policy), code
+    assert not list(pathlib.Path('/run').glob('appweval-todo.*'))
+
+invoke()  # missing policy
+entry = dict(environment='dedicated-test',endpoint='https://appw.appexpanse.space/v1',
+             project='appweval-todo',database='todo',tenant='6b1d10420007fd2720f0',actor='test',
+             runtimes=dict(client='app',database='db',worker='job',
+             function='4702df37a82c41cc17307037c3957f0bc406bd3820c1a5eb0ca812978b6848e3'),
+             operations=['read','fixture.create','fixture.delete'],expires='2099-01-01T00:00:00.000Z')
+def save():
+    policy.write_text(json.dumps(dict(version=1,targets={'appweval-todo':entry})))
+save()
+invoke()  # no host key
+assert not envelope.exists()
+# Only the ephemeral /var inside this namespace is used for this test key.
+subprocess.run(['systemd-creds','setup'],check=True,stderr=subprocess.DEVNULL)
+invoke(args=('forbidden',))
+assert subprocess.run([program],stdin=subprocess.DEVNULL,capture_output=True).returncode == 2
+entry['project']='other'
+save()
+invoke()  # wrong project even with encryption available
+entry['project']='appweval-todo'
+save()
+invoke(change_policy=True)
+assert not envelope.exists()
+invoke(True)
+assert envelope.stat().st_mode & 0o777 == 0o600
+original = envelope.read_bytes()
+assert canary not in original
+invoke()  # existing envelope
+assert envelope.read_bytes() == original
+
+def decrypt(name, timestamp='now'):
+    return subprocess.run(['systemd-creds','decrypt','--name='+name,'--timestamp='+timestamp,
+                           str(envelope),'-'],capture_output=True)
+result = decrypt('todo-rows')
+assert result.returncode == 0 and result.stdout == canary
+assert decrypt('another-service').returncode != 0
+assert decrypt('todo-rows','+16min').returncode != 0
+print('PASS: isolated Todo key prompt, policy refusal, encrypted handoff, no overwrite, name and expiry')
+PY
+SANDBOX

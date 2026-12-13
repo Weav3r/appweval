@@ -93,6 +93,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Exercise the Task board TablesDB SDK contract with two synthetic guests, a second run, scoped cleanup and the Flutter widget. Use an offline transport; this is not live verification.
 - [x] Verify the actual Dart function via appwlocal in Docker and check unauthenticated visibility on both dedicated Todo tables.
 - [x] Add a standalone Todo policy preflight and check the image ID and loopback port of the running smoke container. Neither check authorizes live writes.
+- [x] Test the operator-only encrypted Todo key storage step with synthetic data in an isolated namespace. No real key or consumer.
+- [ ] Verify the isolated server consumer, actual row-only scopes, egress restrictions and explicit revocation before relying on privileged Todo writes.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 
 ## Phase 2. Offline execution and evidence
