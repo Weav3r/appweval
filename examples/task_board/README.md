@@ -19,7 +19,7 @@ flutter run --no-pub -d linux
 
 ```sh
 dart analyze
-(cd backend && dart test test/tasks_test.dart test/tables_board_test.dart test/visibility_test.dart)
+(cd backend && dart test test/tasks_test.dart test/tables_board_test.dart test/retirement_test.dart test/visibility_test.dart)
 flutter test --no-pub test/board_test.dart
 flutter test --no-pub -d linux integration_test/board_test.dart
 ```
@@ -43,6 +43,6 @@ dart bin/appweval.dart doctor --worktree . --config examples/task-board.yaml --j
 
 Riverpod supplies the run-local backend. `backend/lib/tasks.dart` exercises the Appwrite Dart SDK's anonymous-session call with a fake transport that accepts no other request. Tasks and completion receipts are in-memory maps, not Appwrite tables. `backend/lib/worker.dart` simulates delayed delivery on the event loop. The test probe reads storage independently of the UI, not through an independent service.
 
-A second widget test injects `TablesBoard` from `backend/lib/tables_board.dart` using the same Riverpod provider. It exercises the Appwrite TablesDB SDK with `backend/lib/testing/fake_tables.dart` instead of HTTP. The default UI still uses `TaskBackend`. The SDK test checks request shapes and returned rows, not real access enforcement or durable persistence.
+A second widget test injects `TablesBoard` from `backend/lib/tables_board.dart` using the same Riverpod provider. It exercises the Appwrite TablesDB SDK with `backend/lib/testing/fake_tables.dart` instead of HTTP. The default UI still uses `TaskBackend`. The SDK tests check request shapes, guest expiry and [paginated cleanup recovery](APPWRITE.md#offline-sdk-cleanup-and-recovery), not real access enforcement or durable remote persistence.
 
 `backend/lib/main.dart` is a separate function smoke entrypoint. `POST /check` with `{"title":"Review"}` exercises a fresh guest and returns synthetic receipt and cleanup counts. Unit tests supply a fake context. The UI calls the same task logic directly, not over HTTP. The [appwlocal Docker check](../../docs/appwlocal.md) runs this handler in Dart 3.11. A separate opt-in build tests unauthenticated visibility on the real tables. Neither check proves authentication, writes or event delivery.

@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:dart_appwrite/models.dart' as models;
 import 'tasks.dart';
+
+part 'retirement.dart';
 
 // Deliberately not a Client factory. Only the offline test transport implements
 // this interface. A real privileged client must never be shipped to Flutter.
@@ -17,29 +21,81 @@ String _id() {
 
 // Server-side contract exercised through the real SDK with no HTTP transport.
 class TablesBoard implements BoardBackend {
-  TablesBoard(OfflineRows transport) : _tables = TablesDB(transport);
+  TablesBoard(
+    OfflineRows transport, {
+    this.journalDirectory,
+    DateTime Function()? clock,
+  }) : _tables = TablesDB(transport),
+       _now = clock ?? DateTime.now;
+  static const guestLifetime = Duration(minutes: 10);
+  final DateTime Function() _now;
+  final Directory? journalDirectory;
   final TablesDB _tables;
   final _account = Account(SyntheticGuests());
   final String runId = _id();
 
   @override
-  Future<BoardSession> signIn() async {
+  Future<TablesSession> signIn() async {
     final session = await _account.createAnonymousSession();
-    return _Session(_tables, runId, session.userId);
+    return TablesSession._(
+      _tables,
+      runId,
+      session.userId,
+      journalDirectory,
+      _now,
+    );
   }
+
+  // Recovery can only retire a previously fenced offline session, never
+  // sign in as its actor, allocate more rows or supply a different target.
+  static Future<void> recover(
+    OfflineRows transport,
+    Directory directory,
+    String handle,
+  ) async =>
+      _Retirement.restore(TablesDB(transport), directory, handle).apply();
 }
 
-class _Session implements BoardSession {
-  _Session(this._tables, this._run, this.actor);
+class TablesSession implements BoardSession {
+  TablesSession._(
+    this._tables,
+    this._run,
+    this.actor,
+    this._directory,
+    this._now,
+  ) : _expires = _now().add(TablesBoard.guestLifetime);
+  final DateTime Function() _now;
+  final DateTime _expires;
+  bool _expired = false;
+
+  // Once expired, clock rollback cannot revive the synthetic guest. The
+  // evaluator can still verify and retire its recorded allocations.
+  bool get _validTime {
+    if (!_now().isBefore(_expires)) _expired = true;
+    return !_expired;
+  }
+
+  bool get _active => !_closing && _validTime;
+
+  void _checkJob() {
+    if (!_validTime) throw StateError('Session expired');
+    if (_uncertain) throw StateError('Unresolved allocation');
+  }
+
+  final Directory? _directory;
+  final String cleanupHandle = _id();
+  late final _retirement = _Retirement(
+    _tables,
+    _run,
+    actor,
+    _directory,
+    cleanupHandle,
+  );
   final TablesDB _tables;
   final String _run;
   @override
   final String actor;
-  static const _tasks = 'tasks',
-      _receipts = 'completion_receipts',
-      _db = 'todo';
   final _owned = <String, Task>{};
-  final _confirmed = <String>{};
   bool _closing = false;
   bool _uncertain = false;
   Future<void> _tail = Future.value();
@@ -55,38 +111,18 @@ class _Session implements BoardSession {
   List<String> get _acl => [Permission.read(Role.user(actor))];
   Map<String, String> get _scope => {'ownerId': actor, 'runId': _run};
 
-  void _check(models.Row row, String table, String id) {
-    if (row.$databaseId != _db ||
-        row.$tableId != table ||
-        row.$id != id ||
-        row.data['runId'] != _run ||
-        row.data['ownerId'] != actor ||
-        row.$permissions.length != 1 ||
-        row.$permissions.single != _acl.single ||
-        (table == _receipts && row.data['taskId'] != id)) {
-      throw StateError('Unverified task row');
-    }
-  }
-
-  Future<models.Row> _read(String table, String id) async {
-    final row = await _tables.getRow(
-      databaseId: _db,
-      tableId: table,
-      rowId: id,
-    );
-    _check(row, table, id);
-    return row;
-  }
+  Future<models.Row> _read(String table, String id) =>
+      _retirement.read(table, id);
 
   @override
-  List<Task> list() => List.unmodifiable(_owned.values);
+  List<Task> list() => _active ? List.unmodifiable(_owned.values) : const [];
 
   @override
   Future<Task> create(String input) async {
-    if (_closing) throw StateError('Session ended');
+    if (!_active) throw StateError('Session ended');
     final title = taskTitle(input);
     return _enqueue(() async {
-      if (_uncertain) throw StateError('Unresolved allocation');
+      _checkJob();
       final id = _id();
       // A missing or inconsistent response cannot establish ownership. Do
       // not report an empty session as clean after an ambiguous write.
@@ -98,7 +134,7 @@ class _Session implements BoardSession {
         data: {..._scope, 'title': title, 'done': false},
         permissions: _acl,
       );
-      _check(row, _tasks, id);
+      _retirement.record(row, _tasks, id);
       final task = (id: id, title: title, owner: actor, done: false);
       _owned[id] = task;
       _uncertain = false;
@@ -110,9 +146,9 @@ class _Session implements BoardSession {
 
   @override
   Future<void> complete(String id) async {
-    if (_closing || !_owned.containsKey(id)) throw StateError('Task not found');
+    if (!_active || !_owned.containsKey(id)) throw StateError('Task not found');
     return _enqueue(() async {
-      if (_uncertain) throw StateError('Unresolved allocation');
+      _checkJob();
       final row = await _read(_tasks, id);
       if (row.data['done'] == false) {
         final updated = await _tables.updateRow(
@@ -121,7 +157,7 @@ class _Session implements BoardSession {
           rowId: id,
           data: {'done': true},
         );
-        _check(updated, _tasks, id);
+        _retirement.check(updated, _tasks, id);
       }
       final stored = await _read(_tasks, id);
       if (stored.data['done'] != true ||
@@ -138,10 +174,9 @@ class _Session implements BoardSession {
           data: {..._scope, 'taskId': id},
           permissions: _acl,
         );
-        _check(receipt, _receipts, id);
-        _confirmed.add(id);
+        _retirement.record(receipt, _receipts, id);
       } on AppwriteException catch (e) {
-        if (e.code != 409 || !_confirmed.contains(id)) rethrow;
+        if (e.code != 409 || !_retirement.receipts.containsKey(id)) rethrow;
       }
       _uncertain = false;
       await _read(_receipts, id);
@@ -149,38 +184,18 @@ class _Session implements BoardSession {
     });
   }
 
-  Future<void> _remove(String table, String id) async {
-    await _read(table, id);
-    await _tables.deleteRow(databaseId: _db, tableId: table, rowId: id);
-    try {
-      await _read(table, id);
-    } on AppwriteException catch (e) {
-      if (e.code == 404 && e.type == 'row_not_found') return;
-      rethrow;
-    }
-    throw StateError('Row remains after cleanup');
-  }
+  Future<({int tasks, int receipts})> previewCleanup() => _enqueue(() async {
+    if (_uncertain) throw StateError('Unresolved allocation');
+    return _retirement.preview();
+  });
 
   @override
   Future<void> close() {
     _closing = true;
     return _enqueue(() async {
       if (_uncertain) throw StateError('Unresolved allocation');
-      // Preflight the whole set before deleting even the first receipt.
-      for (final id in _owned.keys) {
-        await _read(_tasks, id);
-      }
-      for (final id in _confirmed) {
-        await _read(_receipts, id);
-      }
-      for (final id in _confirmed.toList()) {
-        await _remove(_receipts, id);
-        _confirmed.remove(id);
-      }
-      for (final id in _owned.keys.toList()) {
-        await _remove(_tasks, id);
-        _owned.remove(id);
-      }
+      await _retirement.apply();
+      _owned.clear();
     });
   }
 }

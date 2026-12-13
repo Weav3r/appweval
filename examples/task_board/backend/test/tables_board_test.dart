@@ -5,6 +5,32 @@ import 'package:test/test.dart';
 
 void main() {
   test(
+    'guest expiry blocks queued work without preventing scoped cleanup',
+    () async {
+      final transport = FakeTables();
+      var now = DateTime.utc(2026);
+      final board = TablesBoard(transport, clock: () => now);
+      final guest = await board.signIn();
+      final task = await guest.create('Expires');
+      final queued = guest.complete(task.id);
+      now = now.add(TablesBoard.guestLifetime);
+      await expectLater(queued, throwsStateError);
+      expect(guest.list(), isEmpty);
+      expect(transport.rows.values.single['done'], false);
+      now = now.subtract(TablesBoard.guestLifetime);
+      await expectLater(guest.create('Late'), throwsStateError);
+      await expectLater(guest.complete(task.id), throwsStateError);
+      final fresh = await board.signIn();
+      final other = await fresh.create('Untouched');
+      expect(await guest.previewCleanup(), (tasks: 1, receipts: 0));
+      await guest.close();
+      expect(transport.rows.keys, ['tasks/${other.id}']);
+      await fresh.close();
+      expect(transport.rows, isEmpty);
+    },
+  );
+
+  test(
     'SDK scopes tasks and receipts by guest and run, including duplicate completions',
     () async {
       final transport = FakeTables();

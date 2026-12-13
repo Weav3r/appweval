@@ -135,7 +135,9 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 **Exit:** both pilots can establish, verify and retire a minimal fixture twice without manual ID lookup. Report unresolved residue as a required failure.
 
-**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. The bounded local store does not prove pilot ownership, short-lived sessions, real job fencing or cursor pagination. [Pilot preflight](docs/target-policy.md#pilot-fixture-preflight) checks configuration only. The host policy is missing and pilot exit remains open.
+- [x] Verify the [offline Todo SDK cleanup](examples/task_board/APPWRITE.md#offline-sdk-cleanup-and-recovery): synthetic guest expiry, cursor pagination, dry-run, ordered deletion, recovery after lost delete acknowledgements and protection of other runs.
+
+**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. Neither the bounded fixture store nor the simulated SDK proves pilot ownership, real guest expiry, worker fencing or live cursor behavior. [Pilot preflight](docs/target-policy.md#pilot-fixture-preflight) checks configuration only. The host policy is missing and pilot exit remains open.
 
 ## Phase 5. Flutter UI and scenario execution
 

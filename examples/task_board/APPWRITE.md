@@ -22,7 +22,7 @@ Use Appwrite's system row IDs and system creation/update timestamps; do not add 
 
 ## Intended access model (not verified)
 
-A trusted server should create task rows with per-owner read access and no client write access. Only trusted code should write receipts. `backend/lib/tables_board.dart` exercises these requests using synthetic guests and an offline SDK transport. It tracks confirmed rows in memory, queues operations per session and refuses cleanup after an uncertain allocation. Its list is a session cache, not a database query. There is no network client, durable ownership journal or live authorization check in this example. Do not substitute a privileged client in Flutter.
+A trusted server should create task rows with per-owner read access and no client write access. Only trusted code should write receipts. `backend/lib/tables_board.dart` exercises these requests using synthetic guests and an offline SDK transport. It tracks confirmed allocations, queues operations per session and refuses cleanup after an uncertain allocation. The UI list is a session cache. The SDK test adapter expires synthetic guest access after ten minutes, but permits the evaluator to finish cleanup. This is not live session enforcement. Do not substitute a privileged client in Flutter.
 
 ## Two-guest scenarios to exercise later
 
@@ -33,6 +33,14 @@ After verifying the target and runtime, use two separately signed-in anonymous g
 3. Have trusted server behavior create a receipt for a task, then verify the unique `by_task` constraint prevents a second receipt for that task. Verify receipt reads are limited to the intended owner policy before relying on them.
 
 These are planned checks, not reported results. The schema alone cannot guarantee tenant isolation, ownership validation, or server trust.
+
+## Offline SDK cleanup and recovery
+
+`TablesSession.previewCleanup()` scans both tables without writing. It filters by run and owner, sorts by row ID, and follows `cursorAfter` in pages of 25. An untracked row is a blocker even when its labels match. `close()` fences new jobs and checks the full inventory before deleting any row. It compares row IDs, sequences, owner-only permissions and receipt links, then reads back each deletion and checks for residue.
+
+`TablesBoard(transport, journalDirectory: directory)` optionally saves an immutable cleanup inventory before deletion. Use a trusted, private, canonical directory (mode 0700). Keep the session's `cleanupHandle` for `TablesBoard.recover(transport, directory, handle)` after interruption. Recovery uses the retained offline store, checks missing IDs individually and refuses unexpected or replaced rows. The journal contains synthetic IDs and sequences, not task titles or sessions. The caller owns journal retention. No journal is written by the default widget test.
+
+This snapshot covers the teardown window only, not a crash during allocation. It is not signed, does not establish trust and must never authorize remote deletion. The local queue does not fence real Appwrite workers.
 
 ## Cleanup order
 

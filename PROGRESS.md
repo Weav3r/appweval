@@ -96,6 +96,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - All README self-tests passed. `test/todo_key.sh` used a disposable host encryption key and dummy input inside Bubblewrap, including a real pseudo-terminal, wrong target, changed policy, missing host key, overwrite refusal, encrypted round trip, name mismatch and expiry. No host key, service, policy or dashboard was created. No live credentials, user accounts, pilot code or external data were accessed.
 - Host `fixture preflight --todo` remains blocked (exit 2): `/etc/appweval/targets.yaml` is absent. No real API key was created or requested.
 
+## Phase 4: paginated Todo retirement and session expiry
+
+- Added [SDK cleanup preview and recovery](examples/task_board/APPWRITE.md#offline-sdk-cleanup-and-recovery) for the offline Task board. Scanned 53 tasks and 53 receipts across six pages. Checked all rows before deletion, retired receipts first, verified each deletion and rejected untracked rows, changed sequences, stalled cursors and late receipts. Short-lived synthetic guests cannot resume work after expiry; evaluator cleanup still works.
+- Injected lost acknowledgements after deletions 2 and 29. A new adapter resumed from the private snapshot against retained fake row state. Repeated recovery left other guests and runs unchanged. This tests interruption during deletion only, not durable remote allocation or real worker delivery.
+- Initial `1797121721515870-31573a0dcdbb` blocked six backend tests on the journal directory guard. Made the test directory canonical and explicitly mode 0700. Linked retry `1797121786498056-cd9ec9933799` passed. With the additional expiry case, `1797121940167549-fa34d871c420` passed all 21 backend and 2 widget tests. Task board analysis and all README offline checks passed. No live calls, credentials or dashboard. The host Todo policy check remains blocked (exit 2).
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.

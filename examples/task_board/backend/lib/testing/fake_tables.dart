@@ -1,14 +1,17 @@
+import 'dart:convert';
+
 import 'package:dart_appwrite/dart_appwrite.dart';
 import '../tables_board.dart';
 
 /// Small, deterministic TablesDB transport for the Task Board backend tests.
 ///
-/// It implements only the four single-row routes used by this example. Row
-/// payloads are keyed by `tableId/rowId` and keep Appwrite's flattened response
+/// It implements the single-row routes and scoped list route used by this
+/// example. Row payloads are keyed by `tableId/rowId` and keep Appwrite's flattened response
 /// shape (metadata plus the row's data columns).
 class FakeTables implements OfflineRows {
   final rows = <String, Map<String, dynamic>>{};
   int _sequence = 0;
+  int listCalls = 0;
 
   @override
   Future<Response> call(
@@ -30,6 +33,11 @@ class FakeTables implements OfflineRows {
 
     final tableId = parts[4];
     final data = params['data'];
+
+    if (method.name == 'get' && parts.length == 6) {
+      listCalls++;
+      return _listRows(tableId, params);
+    }
 
     if (method.name == 'post' && parts.length == 6) {
       final id = params['rowId'];
@@ -107,6 +115,65 @@ class FakeTables implements OfflineRows {
     }
     throw UnsupportedError('Unsupported TablesDB method: ${method.name}');
   }
+
+  Response _listRows(String tableId, Map<String, dynamic> params) {
+    if (params['total'] != true || params['queries'] is! List<String>) {
+      throw UnsupportedError('Unsupported row list parameters');
+    }
+    final queries = (params['queries'] as List<String>)
+        .map(jsonDecode)
+        .toList();
+    final (runId, ownerId, limit, cursor) = switch (queries) {
+      [
+        {'method': 'equal', 'attribute': 'runId', 'values': [String run]},
+        {'method': 'equal', 'attribute': 'ownerId', 'values': [String owner]},
+        {'method': 'orderAsc', 'attribute': r'$id'},
+        {'method': 'limit', 'values': [int size]},
+      ]
+          when size > 0 && _validQueryShapes(queries) =>
+        (run, owner, size, null),
+      [
+        {'method': 'equal', 'attribute': 'runId', 'values': [String run]},
+        {'method': 'equal', 'attribute': 'ownerId', 'values': [String owner]},
+        {'method': 'orderAsc', 'attribute': r'$id'},
+        {'method': 'limit', 'values': [int size]},
+        {'method': 'cursorAfter', 'values': [String after]},
+      ]
+          when size > 0 && _validQueryShapes(queries) =>
+        (run, owner, size, after),
+      _ => throw UnsupportedError('Unsupported row list queries'),
+    };
+
+    final matching =
+        rows.entries
+            .where(
+              (entry) =>
+                  entry.key.startsWith('$tableId/') &&
+                  entry.value['runId'] == runId &&
+                  entry.value['ownerId'] == ownerId,
+            )
+            .map((entry) => entry.value)
+            .toList()
+          ..sort(
+            (a, b) => (a[r'$id'] as String).compareTo(b[r'$id'] as String),
+          );
+    final afterCursor = cursor == null
+        ? matching
+        : matching.where(
+            (row) => (row[r'$id'] as String).compareTo(cursor) > 0,
+          );
+    return Response(
+      data: {
+        'total': matching.length,
+        'rows': afterCursor.take(limit).map(Map<String, dynamic>.from).toList(),
+      },
+    );
+  }
+
+  static bool _validQueryShapes(List<dynamic> queries) => queries.every(
+    (query) =>
+        query is Map && query.length == (query['method'] == 'equal' ? 3 : 2),
+  );
 
   Never _notFound() =>
       throw AppwriteException('Row not found', 404, 'row_not_found');
