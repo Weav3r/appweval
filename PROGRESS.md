@@ -141,6 +141,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Operator rerun of `tools/check-todo-network --system` after `a89ff8f` passed. The reader allowed Unix sockets and refused IPv4/IPv6. The baseline reached both loopback addresses. The filtered relay reached the allowed address before and after `127.0.0.2` was denied at send with EPERM. This confirms temporary system units only, not installed services or live authorization.
 - README offline checks passed. Static host preflight remains blocked (exit 2). No persistent configuration, dashboard, credential, pilot or remote data changes.
 
+## Phase 4: inactive Arch package
+
+- Built a local `appweval-todo-host` package with the compiled helpers, pinned scripts, inactive relay units and sysusers definitions for the reader and non-secret policy group. No policy, certificate, credential, allow rule or live consumer is packaged. The builder verifies the file list and contents without installing anything.
+- `bash test/todo_package.sh` rehearsed the payload in a disposable Bubblewrap root. The nine account and component checks passed, the four operator inputs stayed blocked, and systemd verified the units. All README offline checks passed. Actual host preflight still exits 2 with all prerequisites absent. Local operator review and installation are pending.
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.

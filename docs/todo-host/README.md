@@ -22,4 +22,12 @@ Review `tools/check-todo-network` first. Run `tools/check-todo-network --system`
 
 The reader must be able to create Unix sockets but not IPv4 or IPv6 sockets. The baseline must reach both loopback destinations. With the address filter, the sender must still reach the allowed destination before and after the refused packet. A blocked or incomplete check is not permission to proceed. `--user` compares the user manager without sudo; it cannot validate a system service. Neither mode verifies the installed relay or the actual server.
 
+### Stage the inactive Arch package
+
+Review `tools/arch/PKGBUILD`, the sysusers file and all helper sources. Run `tools/build-todo-host` as your normal user, with the restored Dart SDK and Arch build tools. It builds locally with `makepkg` and checks each packaged file against its input. It prints a private local path and SHA-256. There is no install script, signing step, service activation or policy in the package. Do not share the archive: Arch build metadata describes the build machine.
+
+Before installation, inspect `pacman -Qlp "$pkg"` and rehearse `bash test/todo_package.sh "$pkg"` with `pkg` set to that path. Check for existing users, groups, units and files first. Do not adopt a pre-existing identity, bypass signature policy or use overwrite flags. After independent review, verify the exact archive hash and use the system package manager (`sudo pacman -U "$pkg"`) from a private local terminal. Never run the builder or checkout as root.
+
+The host sysusers hook creates `appweval-reader` and the `appweval-policy` group. Account removal is not automatic on uninstall. The reader and dynamic relay identity can share read access to the non-secret policy via this group. Keep the policy directory root-owned and group-searchable, and the policy file root-owned and group-readable, not group-writable. No developer or dashboard identity should join the group. Recheck `/usr/local/libexec/appweval fixture preflight --todo --host --json` after installation. Until the operator supplies the four independent inputs (policy, address pin, exact allow rule and trust file), expect exit 2. Do not start the relay or issue credentials.
+
 Operator-reviewed helper and relay files are described in [`todo-credentials.md`](../todo-credentials.md), including the destination helper, `seal-todo-key`, socket/service definitions and transport/relay code. Review those independently; this example set neither installs nor enables them. No live consumer or automatic installation is provided.

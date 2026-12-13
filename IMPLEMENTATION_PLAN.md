@@ -100,6 +100,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Read the Todo relay and TLS destination from the protected machine policy. Reject mismatched address pins and invalidate credentials on policy changes in isolated tests.
 - [x] Prepare review-only [host configuration templates](docs/todo-host/README.md), exercise them in isolation and require a static host preflight before the key prompt. No installation or runtime proof.
 - [x] Add a temporary systemd [network diagnostic](docs/todo-host/README.md#test-this-machine-before-installation) with an unrestricted baseline and allowed and denied destinations. The operator confirmed the temporary system units passed on this machine. Installed service enforcement remains a separate gate.
+- [x] Build and rehearse an [inactive local Arch package](docs/todo-host/README.md#stage-the-inactive-arch-package) in a disposable root, without shipping target policy or credentials.
 - [ ] Verify the isolated server consumer, actual row-only scopes, egress restrictions and explicit revocation before relying on privileged Todo writes.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 

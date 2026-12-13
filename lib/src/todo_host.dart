@@ -8,7 +8,7 @@ const _unit = '/etc/systemd/system/appweval-todo-egress';
 // Reviewed source pins, never computed from the invoking checkout at runtime.
 const _sources = {
   '$_unit.service':
-      '945198c4e1a4b9297e6544d923743fa687e3a4bd9bf47e9ec4ae3dc2a4b5eac3',
+      '4fd803e86479c868e63835106bbaedc88c8215747a72ae9df836bbad8e80fc7f',
   '$_unit.socket':
       '86db42883d6baecbcc37325b683f4dbe98195d5aa45b447277a2a35f83cfa333',
   '$_bin/todo_relay.py':

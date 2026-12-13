@@ -1,0 +1,41 @@
+#!/usr/bin/bash -p
+# Build locally, never install. Only audited system package tools run as root
+# later, after separate operator review. Never invoke this script with sudo.
+set -euo pipefail
+if (( EUID == 0 || $# )); then
+  echo 'Run without arguments as a normal user.' >&2
+  exit 2
+fi
+export PATH=/usr/bin:/bin DART_SUPPRESS_ANALYTICS=true
+cd -- "$(dirname -- "$0")/.."
+root=$PWD
+dart="$root/.dart_tool/prototype/dart-sdk/bin/dart"
+"$dart" pub get --offline --enforce-lockfile
+build=$(mktemp -d "$root/.dart_tool/todo-host.XXXXXXXX")
+mkdir "$build"/{inputs,home}
+cp tools/arch/PKGBUILD "$build/"
+cp tools/{appweval-todo-egress.service,appweval-todo-egress.socket,seal-todo-key,todo_relay.py,todo_transport.py,arch/appweval-todo.conf} "$build/inputs/"
+"$dart" compile exe bin/appweval.dart -o "$build/inputs/appweval"
+"$dart" compile exe tools/todo_destination.dart -o "$build/inputs/todo-destination"
+cd "$build"
+env -i PATH="$PATH" HOME="$build/home" LC_ALL=C PKGDEST="$build" \
+  /usr/bin/makepkg --clean --noconfirm --nocolor --nosign
+packages=(appweval-todo-host-*.pkg.tar.zst)
+[[ ${#packages[@]} == 1 && -f ${packages[0]} ]]
+package=${packages[0]}
+# Check the exact file list and byte-for-byte contents, including Dart AOT tails.
+for file in inputs/*; do
+  case ${file##*/} in
+    appweval-todo-egress.*) dest=etc/systemd/system ;;
+    appweval-todo.conf) dest=usr/lib/sysusers.d ;;
+    *) dest=usr/local/libexec ;;
+  esac
+  member="$dest/${file##*/}"
+  bsdtar -xOf "$package" "$member" | cmp - "$file"
+  printf '%s\n' "$member" >> expected
+done
+bsdtar -tf "$package" | grep -Ev '/$|^\.(BUILDINFO|MTREE|PKGINFO)$' | sort > actual
+sort -o expected expected
+diff -u expected actual
+printf 'Built only. Review before installation:\n'
+sha256sum "$build/$package"
