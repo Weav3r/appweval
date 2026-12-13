@@ -2,6 +2,12 @@
 
 The operator-approved console setup is separate from the offline app. The console showed anonymous sign-in enabled and all columns and indexes available. These checks do not prove guest access or authorize live operations. Keep credentials out of the example.
 
+## Appwrite CLI project link
+
+[`appwrite.config.json`](appwrite.config.json) is a settings-only snapshot from `appwrite pull settings` against the existing project. The CLI selected the expected project and organization with `project get --raw --config-file <path>` without a project environment override. The two `tablesdb get-table` calls checked metadata only. In CLI 28.19.0 a table reports `databaseId`, while a row reports `$databaseId`.
+
+This file contains no credentials or row data. It is not an allowlist or a deployment manifest. Review changes before committing any refresh, especially authentication settings and mock numbers. Do not push this snapshot as part of verification.
+
 ## Project and authentication
 
 - Organization: Test Org.

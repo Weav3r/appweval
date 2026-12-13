@@ -169,6 +169,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - CLI 28.19.0 did not authenticate a fresh profile with `APPWRITE_API_KEY` alone. The sandbox now drives the CLI's interactive login against a local fake without putting a password in arguments. Explicit endpoint and project settings select the expected target despite conflicting inherited settings and a decoy checkout configuration. The CLI sends console-authenticated row requests in admin mode, not guest mode.
 - `whoami`, `account get` and `project get` check endpoint, actor, project and organization before adapter operations. Tests refused changed identities during setup and cleanup, checked logout against the fake server and refused subsequent access. All README offline tests and `bash test/appwrite_cli.sh` passed. No developer login, saved host profile, live API, deployment or pilot data was accessed. Todo policy preflight remains blocked (exit 2).
 
+## Phase 4: real Todo project link
+
+- At the operator’s explicit request, used the existing authenticated Appwrite CLI for a one-off, read-only project lookup and `pull settings` in an isolated working directory. Verified the generated config selects `appweval-todo` and the expected Test Org without a project environment override. Saved the non-secret [settings snapshot](examples/task_board/appwrite.config.json). The automated runner still cannot use a developer login.
+- Anonymous authentication is enabled. `tablesdb get-table` exposes `databaseId` (not the row field `$databaseId`). Both tables in `todo` are enabled with row security and no table-wide grants: tasks has four columns and one index, receipts three columns and two indexes. No rows, session files or credentials inspected. No deployment, provisioning or remote data change. All README offline checks and the isolated Appwrite CLI suite passed.
+
 ## Next gate
 
-Phase 4 remains open. Confirm which existing operator-approved CLI workflow and least-privilege identity to use. Independently establish the machine policy and runtime identities before live access. Then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.
+Phase 4 remains open. Confirm a least-privilege identity for automated fixture operations. Independently establish the machine policy and runtime identities before live access. Then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.
