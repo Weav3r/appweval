@@ -179,6 +179,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Confirmed the real Todo project and organization with the existing Appwrite CLI. Read-only queries for fresh random IDs returned no matching rows: run/owner and exact ID on both tables, plus receipt task ID. No live record was created, updated or deleted. Empty queries do not prove a live teardown.
 - The sandbox adapter checks table identity, enabled state, row security and grants. It now checks for collisions before creating a task and refuses unexpected receipts by scope or task ID. The isolated CLI suite passed, including late receipt residue and reconciliation without a second delete. README offline checks passed. Live preflight remains blocked (exit 2, missing machine policy).
 
+## Phase 4: one-off live Todo fixture verified
+
+- The operator explicitly authorized one create/read/delete cycle using the existing Appwrite CLI login. Ran CLI 28.19.0 from an empty private working directory with the endpoint and project selected explicitly. Verified the active actor, project, Test Org, database and both table security settings before creation and again before deletion. No session files were inspected.
+- Started with no matches. Created one incomplete synthetic task with a random ID, run and owner. Verified the create response against independent exact and scoped reads, including row sequence, timestamps, permissions and task data. Deleted only that ID (exit 0). Two subsequent checks returned zero matching tasks and receipts, including lookup by task ID. Private journal ended `clean`. No schema change, deployment, guest creation or pilot access.
+- All README offline self-tests passed. This was an operator action, not a live `appweval` profile. It does not verify guest ACLs, function/worker delivery, automated least privilege or either pilot exit gate.
+
 ## Next gate
 
 Phase 4 remains open. Confirm a least-privilege identity for automated fixture operations. Independently establish the machine policy and runtime identities before live access. Then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.
