@@ -1,12 +1,40 @@
 """Fake Appwrite peer for todo_key.sh's private network namespace."""
 from configparser import ConfigParser
 from http.server import BaseHTTPRequestHandler
-from socketserver import UnixStreamServer
+from socketserver import TCPServer
+from contextlib import contextmanager
+import time
 import json
 from pathlib import Path
 import ssl
 import subprocess
 import threading
+
+
+@contextmanager
+def relay():
+    unit = ConfigParser(interpolation=None)
+    unit.read(['/tmp/units/appweval-todo-egress.socket', '/tmp/units/appweval-todo-egress.service'])
+    destination = unit['Service']['ExecStart'].split()
+    assert destination[-1] == 'appw.appexpanse.space:443'
+    assert unit['Service']['IPAddressDeny'] == 'any' and 'IPAddressAllow' not in unit['Service']
+    path = Path(unit['Socket']['ListenStream'])
+    assert unit['Socket']['SocketMode'] == '0600'
+    assert unit['Socket']['SocketUser'] == 'appweval-reader'
+    assert unit['Service']['BindReadOnlyPaths'] == '/etc/appweval-todo.hosts:/etc/hosts'
+    assert 'LoadCredentialEncrypted' not in unit['Service']
+    command = ['/usr/bin/systemd-socket-activate', '--listen=' + str(path), *destination]
+    with subprocess.Popen(command, env={}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as proc:
+        try:
+            for _ in range(100):
+                if path.is_socket():
+                    break
+                time.sleep(0.01)
+            assert path.is_socket()
+            path.chmod(0o600)
+            yield
+        finally:
+            proc.terminate()
 
 
 def exercise(payload, canary, policy):
@@ -32,7 +60,7 @@ def exercise(payload, canary, policy):
         def do_GET(self):
             table = 'tasks' if not requests else 'completion_receipts'
             requests.append(self.path == f'/v1/tablesdb/todo/tables/{table}/rows/{task}' and
-                            self.headers.get('Host') == 'todo-test.invalid' and
+                            self.headers.get('Host') == 'appw.appexpanse.space' and
                             self.headers.get('X-Appwrite-Project') == 'appweval-todo' and
                             self.headers.get('X-Appwrite-Key') == canary.decode() and
                             'Cookie' not in self.headers and 'Authorization' not in self.headers)
@@ -68,10 +96,27 @@ def exercise(payload, canary, policy):
     fault = None
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain('/tmp/test.crt', '/tmp/test.key')
-    with UnixStreamServer('/run/todo-test/peer.sock', Peer) as server:
+    with TCPServer(('127.0.0.1', 443), Peer) as server, relay():
         server.socket = context.wrap_socket(server.socket, server_side=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            # Exercise the library directly under the same filter. Invalid paths
+            # must fail locally, not merely return a bad response from the peer.
+            invalid = '''
+import sys
+sys.path.insert(0, '/usr/local/libexec')
+from todo_transport import read_row
+for table, row in [('other', 'a'*32), ('tasks', '../other'), ('tasks', ''),
+                   ('tasks', 'a'*32+'?queries[]=other'), ('tasks/../other', 'a'*32)]:
+    try:
+        read_row(table, row, b'x'*64)
+    except ValueError:
+        continue
+    raise SystemExit(1)
+'''
+            subprocess.run(['/tmp/socket-filter', '/usr/bin/python3', '-I', '-B', '-c', invalid],
+                           env={}, check=True, timeout=4, capture_output=True)
+            assert not requests
             probe('unrestricted', 0)
             probe('ok', 2)
             for case in ('redirect', 'denied', 'oversize', 'truncated', 'echo', 'ownerId', 'runId',
@@ -79,11 +124,18 @@ def exercise(payload, canary, policy):
                 probe(case, 1)
             probe('taskId', 2)
             probe('arguments', 0, 'other')
-            trust = Path('/run/todo-test/peer.crt')
+            trust = Path('/etc/appweval/todo-ca.pem')
             original_cert = trust.read_bytes()
             trust.write_bytes(Path('/tmp/unrelated.crt').read_bytes())
             probe('untrusted certificate', 0)
+            trust.write_bytes(Path('/tmp/wrong.crt').read_bytes())
+            context.load_cert_chain('/tmp/wrong.crt', '/tmp/wrong.key')
+            probe('trusted certificate for wrong hostname', 0)
+            context.load_cert_chain('/tmp/test.crt', '/tmp/test.key')
             trust.write_bytes(original_cert)
+            trust.chmod(0o666)
+            probe('writable trust file', 0)
+            trust.chmod(0o644)
             probe('ok', 2)
             original = policy.read_bytes()
             changed = json.loads(original)

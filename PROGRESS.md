@@ -112,6 +112,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Verified the synthetic systemd unit definition and ran its command inside Bubblewrap with a separate libseccomp filter. The reader checked IPv4 and IPv6 socket denial before opening the dummy credential, then verified two rows through TLS on a fixed Unix socket. Without the filter, it refused before any request. Truncated responses also failed.
 - README offline checks passed. Todo preflight still blocks (exit 2). This did not run a host service, verify systemd enforcement, provide live egress or use real credentials. The live service needs an approved network path and an independent source of runtime evidence.
 
+## Phase 4: fixed-destination Todo relay
+
+- Added [uninstalled socket and relay definitions](docs/todo-credentials.md#fixed-destination-relay-not-installed) and a constrained single-row read transport. The proxy receives no credential and has a fixed host and port. No IP allow rule ships with it.
+- All README offline checks passed. Ran the actual systemd socket proxy inside Bubblewrap with synthetic DNS mapping to loopback:443, an ephemeral trust file and a dummy key. Wrong hostname even with trusted certificate, untrusted certificate, writable trust file, invalid table and malformed row IDs all failed before HTTP. The live preflight still exits 2. No host service, real DNS, dashboard or Appwrite access.
+- Test activation does not exercise host systemd identity, mounts or IP filtering. A trusted operator must independently pin endpoint addresses, verify effective restrictions and establish runtime evidence before any live handoff.
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.

@@ -2,7 +2,7 @@
 # This test never mounts the host's /etc, /run, /var, HOME or Docker socket.
 set -euo pipefail
 exec /usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv \
-  --uid 0 --gid 0 --setenv PATH /usr/bin:/bin --setenv LC_ALL C \
+  --uid 0 --gid 0 --cap-add CAP_NET_BIND_SERVICE --setenv PATH /usr/bin:/bin --setenv LC_ALL C \
   --ro-bind /usr/bin /usr/bin --ro-bind /usr/lib /usr/lib \
   --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
   --dev /dev --proc /proc --tmpfs /tmp --tmpfs /var --tmpfs /run \
@@ -13,20 +13,27 @@ exec /usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv \
   --ro-bind "$PWD/test/appweval-todo-test.service" /appweval-todo-test.service \
   --ro-bind "$PWD/test/todo_socket_filter.c" /filter.c \
   --ro-bind "$PWD/test/todo_consumer.py" /usr/local/libexec/todo-test-reader.py \
+  --ro-bind "$PWD/tools/todo_transport.py" /usr/local/libexec/todo_transport.py \
+  --ro-bind "$PWD/tools/appweval-todo-egress.socket" /tmp/units/appweval-todo-egress.socket \
+  --ro-bind "$PWD/tools/appweval-todo-egress.service" /tmp/units/appweval-todo-egress.service \
   --ro-bind "$PWD/test/todo_peer.py" /peer.py \
   --chdir / -- /usr/bin/bash -eu <<'SANDBOX'
 ulimit -c 0
-mkdir -p /var/lib/systemd /run/todo-test
+mkdir -p /var/lib/systemd /run/todo-test /run/appweval-todo-egress
+printf '127.0.0.1 appw.appexpanse.space\n' >/etc/hosts
+printf 'hosts: files\n' >/etc/nsswitch.conf
 # The synthetic root remaps ownership of unrelated distribution unit aliases.
-mkdir /tmp/units
-cp /usr/lib/systemd/system/{basic,sysinit,shutdown}.target /tmp/units/
-SYSTEMD_UNIT_PATH=/tmp/units systemd-analyze verify --man=no --recursive-errors=no /appweval-todo-test.service
+cp /usr/lib/systemd/system/{basic,sysinit,shutdown,sockets}.target /tmp/units/
+SYSTEMD_UNIT_PATH=/tmp/units systemd-analyze verify --man=no --recursive-errors=no \
+  /appweval-todo-test.service /tmp/units/appweval-todo-egress.*
 gcc -Wall -Wextra -Werror /filter.c -lseccomp -o /tmp/socket-filter
-for name in test unrelated; do
+for name in test unrelated wrong; do
+  host=appw.appexpanse.space
+  if [[ $name == wrong ]]; then host=wrong.invalid; fi
   openssl req -x509 -newkey rsa:2048 -nodes -days 1 -config /dev/null -subj /CN=localhost \
-    -addext subjectAltName=DNS:todo-test.invalid -keyout /tmp/$name.key -out /tmp/$name.crt 2>/dev/null
+    -addext subjectAltName=DNS:$host -keyout /tmp/$name.key -out /tmp/$name.crt 2>/dev/null
 done
-cp /tmp/test.crt /run/todo-test/peer.crt
+cp /tmp/test.crt /etc/appweval/todo-ca.pem
 printf '%s\n' 11111111111111111111111111111111 >/etc/machine-id
 /usr/bin/python3 - <<'PY'
 import errno, hashlib, json, os, pathlib, pty, secrets, signal, subprocess

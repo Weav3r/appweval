@@ -1,0 +1,10 @@
+[Unit]
+Description=Private Todo TLS relay socket
+
+[Socket]
+ListenStream=/run/appweval-todo-egress/https.sock
+SocketMode=0600
+SocketUser=appweval-reader
+DirectoryMode=0755
+RemoveOnStop=yes
+Backlog=4

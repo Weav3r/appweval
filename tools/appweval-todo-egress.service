@@ -1,0 +1,30 @@
+[Unit]
+Description=Fixed Todo TLS relay (denied until operator pins destination addresses)
+Requires=appweval-todo-egress.socket
+After=appweval-todo-egress.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=4 --exit-idle-time=30s appw.appexpanse.space:443
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+# No network allow rule ships here. Require an operator-managed static mapping.
+BindReadOnlyPaths=/etc/appweval-todo.hosts:/etc/hosts
+IPAddressDeny=any
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @reboot @swap @raw-io @privileged io_uring_setup
+TemporaryFileSystem=/run:ro
+InaccessiblePaths=/etc/appweval
+LimitCORE=0
+StandardOutput=null
+StandardError=null
