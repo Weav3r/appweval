@@ -15,11 +15,19 @@ flutter pub get --offline --enforce-lockfile
 flutter run --no-pub -d linux
 ```
 
+## Live guest entrypoint (operator only)
+
+`flutter run --no-pub -d linux -t lib/live.dart` uses the dedicated [Todo project](APPWRITE.md), not the synthetic backend. Starting a session creates a **real anonymous account**. The guest SDK uses memory-only cookies. Tasks persist in TablesDB during the session, not across app restarts. End the session before closing the window to remove tracked tasks and sign out. This does not delete the account. An operator must verify cleanup and retire the test account using the Appwrite CLI. Do not use this entrypoint unattended. Interrupted sessions can leave records behind.
+
+`integration_test/live_board_test.dart` is separate from offline checks. It requires an operator-verified target, a fresh `--dart-define=TODO_RUN=fx-<32 lowercase hex digits>` and `--dart-define=TODO_JOURNAL=<absolute private directory>` (empty, mode 0700). The two-session test records non-secret actor and task IDs for scoped CLI verification and account retirement. Never reuse a directory or treat the journal alone as deletion authority.
+
+Optional `--dart-define=TODO_RECEIPT_CHECK=true` requires a cooperating operator and creates a third guest first to check receipt isolation. Retire all three accounts after verifying row cleanup. On `ready-N`, independently verify the completed task and owner grants. Create one owner-read-only receipt with the task ID as row ID via the CLI. Check that another ID for the same task conflicts. After `seen-N`, verify the original allocation, remove that exact receipt and confirm absence. Flutter observes both transitions before removing the task. This tests receipt persistence and visibility, not automatic event delivery. No function is deployed by these tests.
+
 ## Verify
 
 ```sh
 dart analyze
-(cd backend && dart test test/tasks_test.dart test/tables_board_test.dart test/retirement_test.dart test/visibility_test.dart)
+(cd backend && dart test)
 flutter test --no-pub test/board_test.dart
 flutter test --no-pub -d linux integration_test/board_test.dart
 ```

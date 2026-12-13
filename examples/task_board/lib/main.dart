@@ -7,7 +7,8 @@ final backendProvider = Provider<BoardBackend>((ref) => TaskBackend());
 void main() => runApp(const ProviderScope(child: TaskBoard()));
 
 class TaskBoard extends StatelessWidget {
-  const TaskBoard({super.key});
+  const TaskBoard({super.key, this.live = false});
+  final bool live;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -17,12 +18,13 @@ class TaskBoard extends StatelessWidget {
       colorSchemeSeed: const Color(0xff146957),
       scaffoldBackgroundColor: const Color(0xfff5f6f0),
     ),
-    home: const BoardPage(),
+    home: BoardPage(live: live),
   );
 }
 
 class BoardPage extends ConsumerStatefulWidget {
-  const BoardPage({super.key});
+  const BoardPage({super.key, this.live = false});
+  final bool live;
   @override
   ConsumerState<BoardPage> createState() => _BoardPageState();
 }
@@ -104,7 +106,7 @@ class _BoardPageState extends ConsumerState<BoardPage> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'OFFLINE DEMO',
+                      widget.live ? 'APPWRITE GUEST' : 'OFFLINE DEMO',
                       style: theme.textTheme.labelMedium?.copyWith(
                         letterSpacing: 2,
                       ),
@@ -128,8 +130,10 @@ class _BoardPageState extends ConsumerState<BoardPage> {
                 const SizedBox(height: 12),
                 if (guest == null && error != null) Text(error!),
                 if (guest == null) ...[
-                  const Text(
-                    'Try a private board with a synthetic guest. Ending the session clears your tasks and completion receipts.',
+                  Text(
+                    widget.live
+                        ? 'Use the dedicated Todo test project. Ending the session removes tasks and signs out. Server completion receipts are not connected.'
+                        : 'Try a private board with a synthetic guest. Ending the session clears your tasks and completion receipts.',
                   ),
                   const SizedBox(height: 24),
                   FilledButton.icon(
