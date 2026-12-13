@@ -19,6 +19,9 @@ void main() {
   testWidgets('real guest UI persists, reloads, completes and retires tasks', (
     tester,
   ) async {
+    if (!const bool.fromEnvironment('TODO_RECEIPT_CHECK')) {
+      throw StateError('Active worker requires supervised receipt cleanup');
+    }
     const run = String.fromEnvironment('TODO_RUN');
     const directory = String.fromEnvironment('TODO_JOURNAL');
     if (!RegExp(r'^fx-[0-9a-f]{32}$').hasMatch(run) || directory.isEmpty) {
@@ -68,8 +71,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    const checkReceipts = bool.fromEnvironment('TODO_RECEIPT_CHECK');
-    final witness = checkReceipts ? await board.signIn() : null;
+    final witness = await board.signIn();
     for (var cycle = 0; cycle < 2; cycle++) {
       await tester.pumpWidget(
         ProviderScope(
@@ -104,14 +106,15 @@ void main() {
       await Future.wait([guest.complete(id), guest.complete(id)]);
       await guest.refresh();
       expect(guest.list().single.done, isTrue);
-      expect(await guest.hasReceipt(id), isFalse);
-      if (witness != null) {
+      {
         File('$directory/ready-$cycle').createSync(exclusive: true);
         for (final expected in [true, false]) {
-          final deadline = DateTime.now().add(const Duration(seconds: 90));
+          final deadline = DateTime.now().add(
+            Duration(seconds: expected ? 40 : 90),
+          );
           while (await guest.hasReceipt(id) != expected) {
             if (DateTime.now().isAfter(deadline)) {
-              fail('Timed out waiting for operator receipt check');
+              fail('Timed out waiting for worker receipt or scoped retirement');
             }
             await tester.pump(const Duration(milliseconds: 700));
           }
@@ -134,8 +137,8 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     }
-    await witness?.close();
-    expect(actors.toSet(), hasLength(checkReceipts ? 3 : 2));
+    await witness.close();
+    expect(actors.toSet(), hasLength(3));
     expect(allocations, hasLength(2));
   });
 }

@@ -205,6 +205,14 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Added a third guest to check receipt isolation. The first operator check assumed the wrong actor order and stopped before receipt creation. Verified and removed the outstanding task and two accounts, corrected the operator check and repeated with a fresh run. Both receipts were hidden from the third guest while still visible to their owners. Both duplicate attempts conflicted. Removed all three accounts and verified zero residue.
 - Blocked: no trusted live receipt worker is connected. Automatic event delivery, authorization and worker fencing require a reviewed deployment or trusted runtime. Operator creation is not evidence of delivery.
 
+## Task board: deployed completion event worker
+
+- With operator approval, used the installed Appwrite CLI to create and deploy `todo-completion` to `appweval-todo` only. Dart 3.5, `rows.read` and `rows.write`, no execute roles, no static key, no execution logging. Verified active deployment `6b1eab29d591c2a43238`. Only the entrypoint and pubspec were uploaded. No pilot or dashboard changes.
+- The server rejected the TablesDB-style subscription. The legacy tasks update event was accepted. The first three live attempts returned 403, 403 and 406; the event header did not match the original spelling. Reconciled the supported event prefixes while still checking the exact task ID, operation, actor, row sequence, completed state and ACL. Verified and removed all failed-run tasks and six temporary accounts.
+- GPT-6 Luna ran the tests. Two successive native Linux journeys passed on the active deployment. Four event executions returned 200 and four receipts appeared automatically. Each owner saw exactly one receipt, a third guest saw none, and the CLI independently checked the link, permissions and identity before removing the receipt. Flutter observed removal and retired each task. The CLI verified zero scoped residue and removed the six successful-run accounts. No manual receipt creation. Operator cleanup remains supervised, not an atomic worker fence or an unattended live profile.
+
+- Offline results: 27 backend and two widget tests, native integration, Dart 3.5.3 completion contract and analysis, README regression checks and CLI sandbox passed. Flutter package analysis exited 0 with five informational lint notices in the separate completion package.
+
 ## Next gate
 
 Phase 4 remains open. Confirm a least-privilege identity for automated fixture operations. Independently establish the machine policy and runtime identities before live access. Then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.

@@ -107,7 +107,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Automate `fixture cycle` under one run lock, with separate verification and cleanup results. Test twice using the installed Appwrite CLI against the isolated fake, including verification failure and late residue.
 - [x] Verify direct owner CRUD and cross-guest denial for two real anonymous sessions on Todo in one operator-approved run. Remove the rows and accounts and verify both sessions are invalid.
 - [x] Connect an opt-in Linux Flutter journey to anonymous Todo sessions, verify persistent task reads, repeated completion, owner receipt visibility, duplicate rejection and scoped operator teardown across runs.
-- [ ] Verify automatic trusted completion delivery and receipt authorization without an operator creating the receipt.
+- [x] Verify automatic trusted completion delivery and receipt authorization without an operator creating the receipt. Two native Flutter runs, four successful worker executions, separate guest visibility and scoped cleanup.
 - [ ] Integrate approved Todo fixture setup, independent assertions and cleanup into the automated Appwrite CLI runner. Verify the CLI identity, least privilege, scoped access and teardown independently of guest sessions.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 

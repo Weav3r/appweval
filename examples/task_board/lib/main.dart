@@ -132,7 +132,7 @@ class _BoardPageState extends ConsumerState<BoardPage> {
                 if (guest == null) ...[
                   Text(
                     widget.live
-                        ? 'Use the dedicated Todo test project. Ending the session removes tasks and signs out. Server completion receipts are not connected.'
+                        ? 'Dedicated Todo test project. A worker records completions. Ask the operator to retire receipts before ending the session.'
                         : 'Try a private board with a synthetic guest. Ending the session clears your tasks and completion receipts.',
                   ),
                   const SizedBox(height: 24),
