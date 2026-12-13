@@ -107,6 +107,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Bound the encrypted Todo payload to the exact machine policy. A test-only reader checked a synthetic task and receipt over loopback TLS inside Bubblewrap. It rejected a changed operator, unsafe credential files and an unrelated TLS certificate before sending HTTP. Redirects, incorrect ownership or permissions, mismatched receipts and oversized or echoed responses failed without consumer output.
 - All README offline checks passed, including `bash test/todo_key.sh`. The test simulates credential delivery, not a running systemd service. No host installation, external connection, real key, guest or dashboard. Todo preflight still exits 2: protected policy missing, runtime unverified.
 
+## Phase 4: isolated one-shot reader
+
+- Verified the synthetic systemd unit definition and ran its command inside Bubblewrap with a separate libseccomp filter. The reader checked IPv4 and IPv6 socket denial before opening the dummy credential, then verified two rows through TLS on a fixed Unix socket. Without the filter, it refused before any request. Truncated responses also failed.
+- README offline checks passed. Todo preflight still blocks (exit 2). This did not run a host service, verify systemd enforcement, provide live egress or use real credentials. The live service needs an approved network path and an independent source of runtime evidence.
+
 ## Next gate
 
 Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.

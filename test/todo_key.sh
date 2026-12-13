@@ -9,15 +9,24 @@ exec /usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv \
   --dir /etc/appweval --dir /usr/local/libexec \
   --ro-bind "$PWD/.dart_tool/appweval" /usr/local/libexec/appweval \
   --ro-bind "$PWD/tools/seal-todo-key" /usr/local/libexec/seal-todo-key \
-  --ro-bind "$PWD/test/todo_consumer.py" /consumer.py \
+  --ro-bind /usr/include /usr/include \
+  --ro-bind "$PWD/test/appweval-todo-test.service" /appweval-todo-test.service \
+  --ro-bind "$PWD/test/todo_socket_filter.c" /filter.c \
+  --ro-bind "$PWD/test/todo_consumer.py" /usr/local/libexec/todo-test-reader.py \
   --ro-bind "$PWD/test/todo_peer.py" /peer.py \
   --chdir / -- /usr/bin/bash -eu <<'SANDBOX'
 ulimit -c 0
-mkdir -p /var/lib/systemd
+mkdir -p /var/lib/systemd /run/todo-test
+# The synthetic root remaps ownership of unrelated distribution unit aliases.
+mkdir /tmp/units
+cp /usr/lib/systemd/system/{basic,sysinit,shutdown}.target /tmp/units/
+SYSTEMD_UNIT_PATH=/tmp/units systemd-analyze verify --man=no --recursive-errors=no /appweval-todo-test.service
+gcc -Wall -Wextra -Werror /filter.c -lseccomp -o /tmp/socket-filter
 for name in test unrelated; do
   openssl req -x509 -newkey rsa:2048 -nodes -days 1 -config /dev/null -subj /CN=localhost \
-    -addext subjectAltName=IP:127.0.0.1 -keyout /tmp/$name.key -out /tmp/$name.crt 2>/dev/null
+    -addext subjectAltName=DNS:todo-test.invalid -keyout /tmp/$name.key -out /tmp/$name.crt 2>/dev/null
 done
+cp /tmp/test.crt /run/todo-test/peer.crt
 printf '%s\n' 11111111111111111111111111111111 >/etc/machine-id
 /usr/bin/python3 - <<'PY'
 import errno, hashlib, json, os, pathlib, pty, secrets, signal, subprocess
@@ -95,6 +104,6 @@ assert result.returncode == 0 and result.stdout == header + canary
 assert decrypt('another-service').returncode != 0
 assert decrypt('todo-rows','+16min').returncode != 0
 exercise(result.stdout, canary, policy)
-print('PASS: isolated Todo key prompt, policy binding, no overwrite, name, expiry and loopback TLS consumer')
+print('PASS: isolated Todo key prompt, policy binding, no overwrite, name, expiry, unit verification and Unix-only TLS consumer')
 PY
 SANDBOX

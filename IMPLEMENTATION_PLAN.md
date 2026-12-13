@@ -94,7 +94,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Verify the actual Dart function via appwlocal in Docker and check unauthenticated visibility on both dedicated Todo tables.
 - [x] Add a standalone Todo policy preflight and check the image ID and loopback port of the running smoke container. Neither check authorizes live writes.
 - [x] Test the operator-only encrypted Todo key storage step with synthetic data in an isolated namespace. No real key or installed consumer.
-- [x] Bind the encrypted payload to the machine policy and test two fixed read requests over isolated loopback TLS with a dummy credential.
+- [x] Bind the encrypted payload to the machine policy and test two fixed read requests over isolated TLS with a dummy credential.
+- [x] Verify a synthetic one-shot unit definition and execute its reader with a Unix-only socket filter. Require refusal without the filter.
 - [ ] Verify the isolated server consumer, actual row-only scopes, egress restrictions and explicit revocation before relying on privileged Todo writes.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 

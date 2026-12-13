@@ -11,9 +11,11 @@
 
 ## Offline handoff test
 
-`test/todo_key.sh` simulates systemd delivery by decrypting the dummy envelope into a private credential file on temporary memory-backed storage. `test/todo_consumer.py` checks the policy and its digest, then makes two fixed single-row GETs to `test/todo_peer.py` over TLS on numeric loopback. It checks a completed task and its matching receipt against fixed synthetic ownership and permissions. The private network has no external interface. The simulated peer tests wrong identities, redirects, untrusted TLS, malformed and oversized responses. The consumer reports only an exit code.
+`test/todo_key.sh` simulates systemd delivery by decrypting the dummy envelope into a private credential file on temporary memory-backed storage. `test/todo_consumer.py` checks the policy and its digest, then makes two fixed single-row GETs to `test/todo_peer.py` over TLS on a Unix socket. It trusts only the ephemeral certificate for `todo-test.invalid`. It checks a completed task and its matching receipt against fixed synthetic ownership and permissions. The private network has no external interface. The simulated peer tests wrong identities, redirects, untrusted TLS, malformed and oversized responses. The consumer reports only an exit code.
 
-Never install these test programs. They do not attest a live server, verify a guest, test systemd unit isolation or authorize a write.
+`systemd-analyze verify` checks `test/appweval-todo-test.service` in the sandbox. The harness runs its exact `ExecStart` under a separate libseccomp filter that blocks non-Unix socket creation and `io_uring_setup`. Before opening the credential file, the reader checks for a loopback-only network and attempts to create IPv4 and IPv6 stream sockets. Either success blocks the run. The unfiltered negative control must exit without contacting the peer.
+
+Never install these test programs. This checks the command under Bubblewrap and seccomp, not a systemd manager's enforcement of the unit, dynamic user or credential mounts. No live peer, authenticated guest or write is supported.
 
 ## Operator-only storage
 
