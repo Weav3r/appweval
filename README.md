@@ -36,9 +36,13 @@ See [execution and evidence](docs/execution.md) for pilot commands, sandbox requ
 
 `up`, `status`, `invoke` and `down` support two pinned examples on a dedicated appwlocal dashboard. See [setup, safety and smoke tests](docs/appwlocal.md). These commands are separate from sandboxed `verify`.
 
-## Synthetic fixtures
+## Appwrite CLI and fixtures
 
-Use `.dart_tool/appweval fixture preflight --todo` to check the [Task board policy](docs/target-policy.md#task-board-only) offline. Add `--host --json` to check the [operator installation prerequisites](docs/todo-host/README.md) without connecting or reading credentials. Without `--todo`, the command checks the two original pilot entries. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
+Use the existing **Appwrite CLI** for resource deployment, fixtures, independent backend verification and cleanup. `appweval` orchestrates checks and evidence; appwlocal runs local functions. No Todo host package or custom service is needed. Deployment is a separate operator action, never part of `verify`. See the [CLI integration plan](IMPLEMENTATION_PLAN.md#appwrite-cli-is-the-backend-operations-tool).
+
+Optional: `bash test/appwrite_cli.sh` exercises the installed npm Appwrite CLI 28.19.0 on Linux x64 with Node, Python 3 and Bubblewrap. It uses a private network, empty home and fake TablesDB. No real login, deployment or project is used. The live fixture adapter is not yet enabled.
+
+Use `.dart_tool/appweval fixture preflight --todo` to check the [Task board policy](docs/target-policy.md#task-board-only) offline. Without `--todo`, the command checks the two original pilot entries. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
 
 ## Self-tests
 
@@ -50,7 +54,6 @@ dart compile exe bin/appweval.dart -o .dart_tool/appweval
 dart test/self_test.dart .dart_tool/appweval
 dart test/execution.dart .dart_tool/appweval  # requires /usr/bin/bwrap
 dart test/fixtures.dart .dart_tool/appweval   # synthetic /etc in Bubblewrap
-bash test/todo_key.sh                       # Bubblewrap, systemd tools, Python 3, OpenSSL, GCC + libseccomp headers
 dart compile exe test/cancel_probe.dart -o .dart_tool/cancel
 .dart_tool/cancel
 ```

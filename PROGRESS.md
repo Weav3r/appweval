@@ -1,5 +1,7 @@
 # appweval progress
 
+**Current direction:** [Reuse the installed Appwrite CLI](IMPLEMENTATION_PLAN.md#appwrite-cli-is-the-backend-operations-tool). The earlier Todo host, credential and relay experiments below are historical and have been removed. Do not follow their installation steps.
+
 ## Phase 0: offline baseline verified, approval pending
 
 - Initialized local Git on `main` with no remote. Preserved both original plan files. Added README, agent instructions, security policy and sensitive-file exclusions.
@@ -92,7 +94,7 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 
 ## Phase 4: operator-only Todo key storage
 
-- Added `tools/seal-todo-key` and the [operator handoff notes](docs/todo-credentials.md). A reviewed installation checks the Todo machine policy before and after a hidden prompt. It seals a host- and name-bound systemd credential with a 15-minute decryption window in private volatile storage. This is not Appwrite key revocation.
+- Added `tools/seal-todo-key` and the operator handoff notes (retired). A reviewed installation checks the Todo machine policy before and after a hidden prompt. It seals a host- and name-bound systemd credential with a 15-minute decryption window in private volatile storage. This is not Appwrite key revocation.
 - All README self-tests passed. `test/todo_key.sh` used a disposable host encryption key and dummy input inside Bubblewrap, including a real pseudo-terminal, wrong target, changed policy, missing host key, overwrite refusal, encrypted round trip, name mismatch and expiry. No host key, service, policy or dashboard was created. No live credentials, user accounts, pilot code or external data were accessed.
 - Host `fixture preflight --todo` remains blocked (exit 2): `/etc/appweval/targets.yaml` is absent. No real API key was created or requested.
 
@@ -114,7 +116,7 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 
 ## Phase 4: fixed-destination Todo relay
 
-- Added [uninstalled socket and relay definitions](docs/todo-credentials.md#fixed-destination-relay-not-installed) and a constrained single-row read transport. The proxy receives no credential and has a fixed host and port. No IP allow rule ships with it.
+- Added socket and relay definitions (retired) and a constrained single-row read transport. The proxy receives no credential and has a fixed host and port. No IP allow rule ships with it.
 - All README offline checks passed. Ran the actual systemd socket proxy inside Bubblewrap with synthetic DNS mapping to loopback:443, an ephemeral trust file and a dummy key. Wrong hostname even with trusted certificate, untrusted certificate, writable trust file, invalid table and malformed row IDs all failed before HTTP. The live preflight still exits 2. No host service, real DNS, dashboard or Appwrite access.
 - Test activation does not exercise host systemd identity, mounts or IP filtering. A trusted operator must independently pin endpoint addresses, verify effective restrictions and establish runtime evidence before any live handoff.
 
@@ -130,7 +132,7 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 
 ## Phase 4: operator configuration review
 
-- Added [review-only templates](docs/todo-host/README.md) and `fixture preflight --todo --host --json`. The static check reports missing or unsafe prerequisites without returning local identifiers or reading credentials. The installed key helper must pass it before prompting and again before publishing an envelope.
+- Added review-only templates (retired) and `fixture preflight --todo --host --json`. The static check reports missing or unsafe prerequisites without returning local identifiers or reading credentials. The installed key helper must pass it before prompting and again before publishing an envelope.
 - All README offline checks passed. Inside Bubblewrap the unfilled policy failed and the templates with test values passed. Broad or extra allow rules, mismatched or writable pins, a malformed trust file, a privileged login account and an altered relay unit blocked the check. An insecure host blocked the key prompt even with a valid policy.
 - On this host the static check and pilot preflight both exit 2. No reviewed installation, policy, trust file, address rule or local reader is present. No host changes, keys, dashboard, pilot access or live calls. Static file checks cannot attest running services or enforce egress.
 
@@ -151,6 +153,12 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 - Operator installed `appweval-todo-host` 0.1.0-1. `pacman -Qkk` reported no altered files, both installed binaries matched the staged inputs, the reader belongs to the policy group and both relay units were inactive. Installed preflight passed nine checks. Policy, address pin, allow rule and trust file remain blocked.
 - Both advertised IPv4 destinations passed TLS hostname verification. Staged one address and a matching single-address allow rule locally, plus the OS trust store's ISRG Root X2. A TLS-only handshake succeeded with just that root. No HTTP request, session, credential or activation. Shared CDN addresses and a valid certificate do not establish Appwrite project or runtime identity. Operator review is required before installing the route.
 
+## Phase 4: return to the existing Appwrite CLI
+
+- Confirmed the operator removed the Todo package, reader, groups and units. Removed the tracked host package, relay, credential helper, templates, static `--host` check and associated tests. Kept the offline target policy, synthetic fixture recovery and Task board SDK checks. The implementation plan now explicitly assigns deployment and fixture operations to the existing Appwrite CLI and reviewed project workflows.
+- All README offline checks passed. `bash test/appwrite_cli.sh` exercised npm Appwrite CLI 28.19.0 in Bubblewrap without saved sessions, external networking or project files. Two TablesDB create/get/list/delete cycles preserved a foreign row. A third delete committed but the CLI returned 1 on a bodyless JSON response; a scoped reread confirmed no residue. Deployment commands were checked via help only.
+- `fixture preflight --todo` still blocks without the operator policy. `--host` is rejected. No real credential, deployment, host change or live row operation occurred in this checkpoint.
+
 ## Next gate
 
-Phase 4 remains open. A trusted operator must establish the runtime identities and protected policy. Review the server-only consumer and network boundaries before issuing any key. The guest, write, cross-owner, revocation and teardown checks still require live verification. Keep the original pilots isolated.
+Phase 4 remains open. Connect the reviewed Appwrite CLI fixture workflow to run journals and cleanup. Confirm isolated authentication without exposing secrets, verify the effective target and runtime identities, then test real guest isolation, event delivery and cleanup twice. Keep resource deployment separate and the original pilots isolated.

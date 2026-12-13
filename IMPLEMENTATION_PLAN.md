@@ -13,11 +13,20 @@ The first end-to-end release must work in both School Report and RFG. A second a
 | Owner | Responsibility |
 | --- | --- |
 | `~/Projects/appweval` | Independent CLI, versioned configuration, safety checks, execution, evidence, adapters, self-tests, docs and reusable agent skill. |
+| Existing Appwrite CLI (`appwrite`) | Resource provisioning and deployment through existing operator workflows. Fixture creation, independent backend reads, verification and targeted cleanup through reviewed project commands. |
 | `~/Projects/appwlocal` | Function lifecycle, runtime logs and execution archive. Later, a phone view of evaluation results. Integrate through its HTTP API. |
 | Consumer repository | `.appweval/` configuration, scenario definitions, fixtures, assertions, UI selectors and package-specific tests. Tests remain usable without appweval. |
 | Operator or CI administrator | Approved targets, provisioning, private credentials, devices, retention policy and trusted acceptance tests. A candidate branch cannot grant itself access. |
 
 Do not build another function runner, schema migration engine, Flutter test framework or mandatory hosted service. Keep domain concepts such as orgs and assemblies in consumer adapters. Offline checks must not require Pi, a dashboard, Appwrite credentials or a specific Git layout.
+
+### Appwrite CLI is the backend operations tool
+
+Reuse the installed `appwrite` CLI and the projects’ existing scripts that invoke it. Do not build a parallel admin client, credential store, relay, host package or per-project daemon. `appweval` selects reviewed operations, checks the target and ownership, coordinates retries and records sanitized evidence. Flutter and function SDKs still perform normal application actions. A privileged CLI read cannot prove what a guest can see.
+
+- **Provisioning and deployment:** keep the existing Appwrite CLI workflow separate and explicitly approved. Never run `appwrite push`, create a project or key, reset data or change schema as a side effect of verification. Never use RFG’s prohibited configuration.
+- **Fixtures:** use an isolated CLI context for the approved test endpoint and project. Never inherit a developer login, change their CLI defaults or discover configuration from the candidate checkout. Keep secrets out of arguments, reports and logs. Block live work if the approved authentication or target cannot be verified.
+- **Verification and cleanup:** use version-checked CLI commands and structured output. Check exact tenant, actor, run and record ownership. Journal IDs, delete only confirmed fixture records in dependency order and independently verify absence. Reconcile uncertain results before retry. Do not replace missing CLI capabilities with a new service.
 
 ## Pilot baselines
 
@@ -93,15 +102,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Exercise the Task board TablesDB SDK contract with two synthetic guests, a second run, scoped cleanup and the Flutter widget. Use an offline transport; this is not live verification.
 - [x] Verify the actual Dart function via appwlocal in Docker and check unauthenticated visibility on both dedicated Todo tables.
 - [x] Add a standalone Todo policy preflight and check the image ID and loopback port of the running smoke container. Neither check authorizes live writes.
-- [x] Test the operator-only encrypted Todo key storage step with synthetic data in an isolated namespace. No real key or installed consumer.
-- [x] Bind the encrypted payload to the machine policy and test two fixed read requests over isolated TLS with a dummy credential.
-- [x] Verify a synthetic one-shot unit definition and execute its reader with a Unix-only socket filter. Require refusal without the filter.
-- [x] Run the fixed-destination systemd TLS relay against an isolated local peer. Verify hostname rejection, protected trust file and single-row read constraints. Host enforcement and live access remain unverified.
-- [x] Read the Todo relay and TLS destination from the protected machine policy. Reject mismatched address pins and invalidate credentials on policy changes in isolated tests.
-- [x] Prepare review-only [host configuration templates](docs/todo-host/README.md), exercise them in isolation and require a static host preflight before the key prompt. No installation or runtime proof.
-- [x] Add a temporary systemd [network diagnostic](docs/todo-host/README.md#test-this-machine-before-installation) with an unrestricted baseline and allowed and denied destinations. The operator confirmed the temporary system units passed on this machine. Installed service enforcement remains a separate gate.
-- [x] Build and rehearse an [inactive local Arch package](docs/todo-host/README.md#stage-the-inactive-arch-package) in a disposable root, without shipping target policy or credentials.
-- [ ] Verify the isolated server consumer, actual row-only scopes, egress restrictions and explicit revocation before relying on privileged Todo writes.
+- [ ] Use the existing Appwrite CLI workflow for approved Todo fixture setup, independent assertions and cleanup. Verify the CLI identity, least privilege, scoped access and teardown independently of guest sessions.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 
 ## Phase 2. Offline execution and evidence
@@ -131,6 +132,9 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 **Exit verified:** [Dashboard checks](docs/appwlocal.md) passed against the real Go Docker function and both fixture flows. Direct Flutter tracing remains separate. The source pins cover only the two examples; prebuilt bundles are refused, not rebuilt. General bundle freshness and rebuild support remain open.
 
 ## Phase 4. Fixtures and scoped cleanup
+
+- [x] Exercise the installed Appwrite CLI against a disposable loopback fake with a fresh home: two create/read/list/delete cycles, a failed delete acknowledgement and an untouched foreign run. Check deployment help only.
+- [ ] Integrate the [Appwrite CLI workflow](#appwrite-cli-is-the-backend-operations-tool) with `fixture` and `cleanup` for approved live profiles. Verify exact version, isolated authentication, effective target and permissions before using reviewed commands. Keep offline checks independent of the CLI installation.
 
 - [x] Define an adapter lifecycle: plan, prepare, verify prerequisites, describe, cleanup and verify cleanup. Return opaque handles, not credentials. Give each run a unique namespace. Journal resources as they are allocated.
 - [ ] Distinguish borrowed read-only fixtures from disposable owned fixtures. Never clean up borrowed data. Validate roles, memberships, policy and derived state before driving the UI. Invalid prerequisites are blocked checks, not product failures.

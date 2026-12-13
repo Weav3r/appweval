@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'dart:io';
-import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 import 'config.dart';
 
@@ -21,19 +19,10 @@ const todoFunctionImage =
     '4702df37a82c41cc17307037c3957f0bc406bd3820c1a5eb0ca812978b6848e3';
 
 // The operator controls /etc. No alternate path from a worktree, flag or HOME.
-void requireProtectedFile(String file) {
-  if (!file.startsWith('/')) block('Expected absolute operator path');
-  final paths = <String>[file];
-  for (
-    var parent = File(file).parent;
-    parent.path != '/';
-    parent = parent.parent
-  ) {
-    paths.add(parent.path);
-  }
-  for (final path in paths.reversed) {
+String _machinePolicyText() {
+  for (final path in ['/etc', '/etc/appweval', policyPath]) {
     final info = FileStat.statSync(path);
-    final expected = path == file
+    final expected = path == policyPath
         ? FileSystemEntityType.file
         : FileSystemEntityType.directory;
     if (FileSystemEntity.isLinkSync(path) ||
@@ -50,10 +39,6 @@ void requireProtectedFile(String file) {
       block('Machine policy must be root-owned');
     }
   }
-}
-
-String _machinePolicyText() {
-  requireProtectedFile(policyPath);
   return readSmall(policyPath);
 }
 
@@ -67,13 +52,10 @@ void checkMachineFixtures() =>
 
 // The Todo project is deliberately independent of both active pilots. Its
 // tenant is the console organization; the actor is the evaluator, not a guest.
-({String host, String digest}) checkMachineTodo() {
-  final text = _machinePolicyText();
-  final host = checkTodoPolicy(text, DateTime.now().toUtc());
-  return (host: host, digest: sha256.convert(utf8.encode(text)).toString());
-}
+void checkMachineTodo() =>
+    checkTodoPolicy(_machinePolicyText(), DateTime.now().toUtc());
 
-String checkTodoPolicy(String text, DateTime now) {
+void checkTodoPolicy(String text, DateTime now) {
   final policy = TargetPolicy.parse(text, 'appweval-todo');
   policy.checkExpiry(now);
   final endpoint = policy._identity['endpoint']!;
@@ -102,7 +84,6 @@ String checkTodoPolicy(String text, DateTime now) {
   if (policy._runtimes['function'] != todoFunctionImage) {
     block('Todo function image does not match the reviewed runtime');
   }
-  return host;
 }
 
 void checkPilotPolicies(String text, DateTime now) {
