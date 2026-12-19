@@ -111,7 +111,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Verify automatic trusted completion delivery and receipt authorization without an operator creating the receipt. Two native Flutter runs, four successful worker executions, separate guest visibility and scoped cleanup.
 - [x] Add a separate operator-only Todo CLI path for private login, authenticated preflight, approved one-task cycles, pending inventory and scoped recovery. Verify unauthenticated refusal and the isolated fake lifecycle.
 - [x] Run the supervised command against Todo twice with an approved operator and independently confirm live cleanup after each cycle.
-- [ ] Confirm isolated Todo logout and refusal of subsequent authenticated preflight.
+- [x] Confirm isolated Todo logout and refusal of subsequent authenticated preflight.
 - [ ] Integrate approved Todo fixture setup, independent assertions and cleanup into the automated Appwrite CLI runner. Verify the CLI identity, least privilege, scoped access and teardown independently of guest sessions.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 

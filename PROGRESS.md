@@ -242,6 +242,10 @@ Bubblewrap namespace creation works again. All README offline checks passed, inc
 - `todo cycle --approve create-and-delete` passed twice with distinct handles. Each cycle verified one incomplete task, received a delete acknowledgement and reported zero remaining records. A separate `todo verify-clean` process confirmed scoped absence for each handle. `todo pending` was empty after each run. No deployment, schema change or pilot access.
 - All README offline checks passed. The supervised login was left intact. Unattended access remains disabled.
 
+## Phase 4: isolated logout verified
+
+After the operator ran `todo logout`, the same `todo preflight` returned exit 2 with `CLI identity unavailable`. The local `todo pending` inventory was still empty. No live write was attempted. All README offline checks passed again.
+
 ## Next gate
 
-Phase 4 remains open. Confirm `todo logout` in the operator's private terminal and verify that subsequent preflight is refused. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.
+Phase 4 remains open. Approve dedicated test targets and isolated checkouts for School Report and RFG before attempting two complete fixture lifecycles per pilot. Keep deployment separate from verification.
