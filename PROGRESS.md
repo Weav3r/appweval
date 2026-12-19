@@ -259,6 +259,10 @@ After the operator ran `todo logout`, the same `todo preflight` returned exit 2 
 - Installed Appwrite CLI 28.19.0 in Bubblewrap: one interactive dummy login accessed two synthetic projects in different organizations. Wrong actor, wrong team, expired login and post-logout access were refused. Fixture cycles and recovery passed. Separately, both compiled `operator preflight` commands refused an empty isolated profile (exit 2). Task board offline discovery and configuration-only preflight passed. No live requests or provisioning.
 - GPT-6 Luna ran the final README checks on Dart 3.10.8: locked offline restore, formatting, analysis, source and compiled self-tests, compilation, execution and fixture suites passed. Both cancellation probes reported child exit `-15`.
 
+## Shared login: live read-only checks
+
+After one operator login, Task board `operator preflight` passed (exit 0). RFG preflight returned exit 2. With the same isolated CLI home and explicit RFG config, `whoami` matched the endpoint and `account get` matched the active expected account. `project get` refused authorization twice. The generic login hint does not distinguish a project denial from an expired session. RFG organization and database availability remain unverified. No resources changed.
+
 ## Next gate
 
-Run `.dart_tool/appweval login` once in a private terminal. With the independently confirmed account ID, check both `operator preflight` selections without mutations. This checks project access, not least privilege. RFG database provisioning is paused; separately verify database-ID absence before any authorized create. Schema, deployment and fixture writes remain separate gates. Phase 4 still requires two verified clean lifecycles per pilot.
+Confirm the signed-in account has access to `rfg-dev` in the intended organization, then retry read-only preflight. RFG provisioning remains paused. Verify database-ID absence before any authorized create. Schema, deployment and fixture writes remain separate gates. Phase 4 still requires two verified clean lifecycles per pilot.
