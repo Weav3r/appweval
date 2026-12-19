@@ -1,7 +1,6 @@
 part of 'fixtures.dart';
 
-// Only the isolated test entrypoint supplies this runner. No CLI option, YAML
-// field or environment variable can select a command or a live profile.
+// Only the isolated harness and the explicit operator command supply a runner.
 typedef FixtureCli = ({int exit, String output}) Function(List<String> args);
 
 // A bounded CLI contract: one incomplete task, no event workers or receipts.
@@ -9,32 +8,59 @@ typedef FixtureCli = ({int exit, String output}) Function(List<String> args);
 class _CliFixture implements FixtureAdapter {
   static const store = 'offline-cli-fixtures';
 
-  // Test peer only. These are not operator policy or proof of a live runtime.
-  // whoami alone reports the endpoint, not the actor ID or selected project.
-  void _checkContext() => checkContext(cli);
+  final String? operatorId;
+  void _checkContext() => checkContext(cli, operatorId);
 
-  static void checkContext(FixtureCli cli) {
+  static void checkContext(FixtureCli cli, [String? operatorId]) {
+    final live = operatorId != null;
     Map inspect(List<String> args) {
       final result = cli([...args, '--raw']);
       if (result.exit != 0 || result.output.length > 65536) {
-        block('CLI identity unavailable');
+        block('CLI identity unavailable; check the isolated appwrite login');
       }
       final value = jsonDecode(result.output);
       if (value is! Map) block('Malformed CLI identity');
       return value;
     }
 
-    if (inspect(['whoami'])['Endpoint'] != 'http://127.0.0.1:32721/v1') {
+    if (inspect(['whoami'])['Endpoint'] !=
+        (live ? todoEndpoint : 'http://127.0.0.1:32721/v1')) {
       block('Unexpected CLI endpoint');
     }
     final account = inspect(['account', 'get']);
-    if (account[r'$id'] != 'fixture-operator' || account['status'] != true) {
+    if (account[r'$id'] != (operatorId ?? 'fixture-operator') ||
+        account['status'] != true) {
       block('Unexpected CLI endpoint or actor');
     }
     final project = inspect(['project', 'get']);
-    if (project[r'$id'] != 'fixture-test' ||
-        project['teamId'] != 'fixture-org') {
+    if (project[r'$id'] != (live ? 'appweval-todo' : 'fixture-test') ||
+        project['teamId'] != (live ? '6b1d10420007fd2720f0' : 'fixture-org')) {
       block('Unexpected CLI project or organization');
+    }
+    final worker = inspect([
+      'functions',
+      'get',
+      '--function-id',
+      'todo-completion',
+    ]);
+    final events = worker['events'],
+        scopes = worker['scopes'],
+        execute = worker['execute'];
+    if (worker[r'$id'] != 'todo-completion' ||
+        worker['enabled'] != true ||
+        worker['runtime'] != 'dart-3.5' ||
+        worker['deploymentId'] != '6b1eab29d591c2a43238' ||
+        execute is! List ||
+        execute.isNotEmpty ||
+        events is! List ||
+        events.length != 1 ||
+        events.single !=
+            'databases.todo.collections.tasks.documents.*.update' ||
+        scopes is! List ||
+        scopes.length != 2 ||
+        !scopes.contains('rows.read') ||
+        !scopes.contains('rows.write')) {
+      block('Unexpected Todo completion worker');
     }
     final database = inspect(['tablesdb', 'get', '--database-id', 'todo']);
     if (database[r'$id'] != 'todo' || database['enabled'] != true) {
@@ -89,7 +115,7 @@ class _CliFixture implements FixtureAdapter {
     'done': false,
   };
 
-  _CliFixture(this.id, this.file, this.cli, bool create) {
+  _CliFixture(this.id, this.file, this.cli, bool create, this.operatorId) {
     if (create) {
       owner = _newHandle();
     } else {

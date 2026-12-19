@@ -19,7 +19,9 @@ Future<void> main(List<String> args) async {
         'No verified live runtime evidence. Live operations are disabled.',
   };
   try {
-    if (args.isNotEmpty && ['fixture', 'cleanup'].contains(args.first)) {
+    if (args.firstOrNull == 'todo') {
+      await todoOperator(args, report);
+    } else if (args.isNotEmpty && ['fixture', 'cleanup'].contains(args.first)) {
       fixtureCommand(args, report);
     } else {
       final options = parse(args);

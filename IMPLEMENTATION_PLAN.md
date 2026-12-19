@@ -109,6 +109,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Verify direct owner CRUD and cross-guest denial for two real anonymous sessions on Todo in one operator-approved run. Remove the rows and accounts and verify both sessions are invalid.
 - [x] Connect an opt-in Linux Flutter journey to anonymous Todo sessions, verify persistent task reads, repeated completion, owner receipt visibility, duplicate rejection and scoped operator teardown across runs.
 - [x] Verify automatic trusted completion delivery and receipt authorization without an operator creating the receipt. Two native Flutter runs, four successful worker executions, separate guest visibility and scoped cleanup.
+- [x] Add a separate operator-only Todo CLI path for private login, authenticated preflight, approved one-task cycles, pending inventory and scoped recovery. Verify unauthenticated refusal and the isolated fake lifecycle.
+- [ ] Run the supervised command against Todo twice and confirm live cleanup and logout with an approved operator.
 - [ ] Integrate approved Todo fixture setup, independent assertions and cleanup into the automated Appwrite CLI runner. Verify the CLI identity, least privilege, scoped access and teardown independently of guest sessions.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 

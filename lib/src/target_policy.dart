@@ -16,10 +16,11 @@ const pilotAliases = {'school-report', 'rfg'};
 
 // The trusted toolkit selects both the file and the allowed destination.
 // Candidate settings cannot add projects or authorize a live operation.
+const todoEndpoint = 'https://appw.appexpanse.space/v1';
 const _links = {
   'appweval-todo': (
     path: 'examples/task_board/appwrite.config.json',
-    endpoint: 'https://appw.appexpanse.space/v1',
+    endpoint: todoEndpoint,
   ),
 };
 

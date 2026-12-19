@@ -87,6 +87,19 @@ Future<void> main(List<String> args) async {
   File journal(String id) => File('$base/$id.json');
   try {
     await run('fixture preflight', 2);
+    const operator =
+        '--actor test-user --appwrite-config examples/task_board/appwrite.config.json';
+    await run('todo login', 2);
+    await run('todo logout', 2);
+    await run('todo cycle $operator', 2);
+    await run('todo cycle $operator --approve delete', 2);
+    await run('todo preflight $operator --approve create-and-delete', 2);
+    await run('todo cleanup $operator --run bad --approve delete', 2);
+    await run(
+      'todo cycle $operator --approve create-and-delete --actor other',
+      2,
+    );
+    await run('todo preflight $operator --project-id other', 2);
     final link = File('${home.path}/examples/task_board/appwrite.config.json');
     await preflight(2);
     link.parent.createSync(recursive: true);

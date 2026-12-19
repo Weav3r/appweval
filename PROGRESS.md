@@ -231,6 +231,11 @@ Accepted native Appwrite multi-file configuration with an explicitly selected de
 
 Bubblewrap namespace creation works again. All README offline checks passed, including sandbox execution, recovery and cancellation. The installed Appwrite CLI 28.19.0 suite passed twice against the isolated fake. The second run added a server-side 401 with a saved dummy session: preflight and setup stopped before project access, and cleanup refused deletion. The production decoy received no requests, conflicting selectors were ignored and the base and shared resource files were unchanged. Explicit Todo preflight passed offline. No live account or project was accessed.
 
+## Phase 4: supervised Todo operator command
+
+- Added `todo login`, `preflight`, `cycle`, `pending`, `cleanup`, `verify-clean` and `logout`. The operator path uses the existing pinned Appwrite CLI, separate CLI HOME, explicit config and actor, serialized execution and actor-specific journals. The only approved cycle creates and removes one incomplete task. Ordinary fixture commands remain offline.
+- README offline checks passed. Installed CLI 28.19.0 passed the Bubblewrap fake lifecycle with new checks for deployment changes and public execute access. Noninteractive login/logout and missing approval were refused. The real operator preflight with an empty isolated profile correctly stopped at authentication (exit 2). No live mutation. Interactive login and the real supervised cycle remain unverified.
+
 ## Next gate
 
-Phase 4 remains open. Integrate scoped fixture operations with an explicitly approved, isolated CLI login and independent target checks. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.
+Phase 4 remains open. The operator must run `.dart_tool/appweval todo login` in a private terminal and confirm the approved non-secret account ID. Verify live preflight, two supervised cycles, independent absence and logout. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.

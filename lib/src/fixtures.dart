@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:crypto/crypto.dart';
 import 'config.dart';
 import 'evidence.dart';
 import 'target_policy.dart';
 
 part 'cli_fixture.dart';
+part 'todo_operator.dart';
 
 // No paths, record IDs or targets are accepted from a fixture manifest. The
 // synthetic store and its allocation journal commit together on each step.
@@ -230,9 +232,10 @@ void _withRun(
   required bool create,
   void Function()? afterCommit,
   FixtureCli? cli,
+  String? operatorId,
 }) {
   if (!_handle.hasMatch(id)) block('Invalid fixture handle');
-  final base = _store(cli == null ? 'fixtures' : _CliFixture.store);
+  final base = _store(cli == null ? 'fixtures' : _cliStore(operatorId));
   final file = File(local(base, '$id.json'));
   if (!create && !file.existsSync()) block('Unknown fixture handle');
   final lock = File(local(base, '$id.lock')).openSync(mode: FileMode.append);
@@ -246,7 +249,7 @@ void _withRun(
     use(
       cli == null
           ? SyntheticFixture._open(id, file, create, afterCommit)
-          : _CliFixture(id, file, cli, create),
+          : _CliFixture(id, file, cli, create, operatorId),
     );
   } finally {
     lock.closeSync();
@@ -267,6 +270,7 @@ void fixtureCommand(
   Map<String, Object> report, {
   void Function()? afterCommit,
   FixtureCli? cli,
+  String? operatorId,
 }) {
   final cleanup = args.first == 'cleanup';
   final action = cleanup ? 'cleanup' : args.elementAtOrNull(1);
@@ -299,9 +303,11 @@ void fixtureCommand(
     if (cli != null) {
       if (flags.contains('--todo') || configPath != null)
         block('Unexpected sandbox target');
-      report['profile'] = 'offline-appwrite-cli';
-      _CliFixture.checkContext(cli);
-      report['identity'] = 'verified test peer';
+      if (operatorId == null) report['profile'] = 'offline-appwrite-cli';
+      _CliFixture.checkContext(cli, operatorId);
+      report['identity'] = operatorId == null
+          ? 'verified test peer'
+          : 'verified Todo operator';
       return;
     }
     final todo = flags.contains('--todo');
@@ -320,9 +326,11 @@ void fixtureCommand(
     report['policy'] = 'valid configuration only';
     return;
   }
-  report['profile'] = cli == null
-      ? 'synthetic-fixtures'
-      : 'offline-appwrite-cli';
+  if (operatorId == null) {
+    report['profile'] = cli == null
+        ? 'synthetic-fixtures'
+        : 'offline-appwrite-cli';
+  }
   if (action == 'plan' || action == 'pending') {
     if (handle != null) block('Unexpected fixture handle');
     if (action == 'plan') {
@@ -332,7 +340,7 @@ void fixtureCommand(
     } else {
       report['pending'] = cli == null
           ? SyntheticFixture.pending()
-          : _pending(_CliFixture.store, _CliFixture.read);
+          : _pending(_cliStore(operatorId), _CliFixture.read);
     }
     return;
   }
@@ -388,6 +396,7 @@ void fixtureCommand(
       create: create,
       afterCommit: afterCommit,
       cli: cli,
+      operatorId: operatorId,
     );
     if (requiredCleanup) report['cleanup'] = 'verified';
   } on FormatException {

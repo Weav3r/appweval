@@ -81,6 +81,12 @@ class Tables(BaseHTTPRequestHandler):
         if self.command == 'GET' and url.path == '/v1/project':
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else project,
                                     'teamId': 'wrong' if fault == 'team' else 'fixture-org'})
+        if self.command == 'GET' and url.path == '/v1/functions/todo-completion':
+            return self.reply(200, {'$id': 'todo-completion', 'enabled': True, 'runtime': 'dart-3.5',
+                                    'deploymentId': 'other' if fault == 'worker' else '6b1eab29d591c2a43238',
+                                    'events': ['databases.todo.collections.tasks.documents.*.update'],
+                                    'execute': ['any'] if fault == 'public' else [],
+                                    'scopes': ['rows.read', 'rows.write']})
         if self.command == 'GET' and url.path == '/v1/tablesdb/todo':
             if fault == 'after-first-inventory':
                 row_id = deleted[-1]
@@ -248,7 +254,7 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     assert all(method == 'GET' and path in ('/v1/account', '/v1/health/version')
                for method, path in requests[before:])
     assert not created and not fixture('fixture pending')['pending']
-    for fault in ('actor', 'inactive', 'project', 'team', 'database', 'disabled-db', 'disabled', 'insecure', 'grants', 'receipt-grant'):
+    for fault in ('actor', 'inactive', 'project', 'team', 'worker', 'public', 'database', 'disabled-db', 'disabled', 'insecure', 'grants', 'receipt-grant'):
         fixture('fixture preflight', expected=2)
         fixture('fixture prepare', expected=2)
         assert not created and not fixture('fixture pending')['pending']
@@ -293,7 +299,7 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     assert fixture('fixture pending')['pending'] == sorted([handle, other])
     assert row['ownerId'] != rows[other[3:]]['ownerId']
     fixture('fixture cycle', handle, 2)
-    for fault in ('expired', 'actor', 'project', 'team'):
+    for fault in ('expired', 'actor', 'project', 'team', 'worker', 'public'):
         start = len(requests)
         assert fixture('cleanup --apply', handle, 3)['cleanup'] == 'unresolved'
         assert not any(path.startswith(base) for _, path in requests[start:])

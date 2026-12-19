@@ -13,13 +13,13 @@ id=$("$cli" fixture prepare | jq -er .fixture) || exit 1
 "$cli" fixture verify-clean --run "$id"
 ```
 
-`fixture cycle --json` runs the sequence under one lock with a new handle. It never accepts `--run`. Check `verification` and `cleanup` separately: a failed verification still fails the command even if cleanup succeeds. A cleanup failure returns exit 3 and leaves the handle for investigation. The normal executable uses only synthetic data.
+`fixture cycle --json` runs the sequence under one lock with a new handle. It never accepts `--run`. Check `verification` and `cleanup` separately: a failed verification still fails the command even if cleanup succeeds. A cleanup failure returns exit 3 and leaves the handle for investigation. The ordinary `fixture` command uses only synthetic data.
 
 `plan` writes nothing. `prepare` generates a random handle and tenant. Each run has a private lock and a versioned snapshot under `~/.local/state/appweval/fixtures`. The snapshot is both the synthetic store and its allocation journal. Each step flushes and renames a replacement snapshot under the run lock. Different runs can proceed concurrently. The read-only policy is built in and never appears in the deletion set.
 
 ## Appwrite CLI contract (offline)
 
-`bash test/appwrite_cli.sh` compiles `test/appwrite_fixture.dart` and runs the shared `fixtureCommand` parser with an Appwrite CLI adapter against a loopback HTTP fake. The normal executable still selects the synthetic store. Only the sandbox test injects the process runner. Each command starts a fresh process. All share a disposable CLI home, an empty working directory outside the checkout and a separate fixture journal. No host profile is mounted.
+`bash test/appwrite_cli.sh` compiles `test/appwrite_fixture.dart` and runs the shared `fixtureCommand` parser with an Appwrite CLI adapter against a loopback HTTP fake. The sandbox runner targets only the test peer. It shares the bounded lifecycle with the separate supervised Todo command. Each command starts a fresh process. All share a disposable CLI home, an empty working directory outside the checkout and a separate fixture journal. No host profile is mounted.
 
 The test drives `appwrite login --endpoint …` through a private terminal using dummy credentials. The fixture runner discards inherited environment selectors and passes the same absolute development `--config-file` to every CLI call. The fake development and production bases reference a shared resource array. The sandbox-only `fixture preflight` checks identity and table grants without mutation. The normal executable never invokes this runner. CLI 28.19.0 did not authenticate with `APPWRITE_API_KEY` alone. `whoami --raw` supplies the endpoint but not the actor ID; the adapter also checks `account get --raw` for `$id` and `project get --raw` for `$id` and `teamId`. A mismatch blocks row access, including cleanup. A fresh login uses admin mode for TablesDB, not guest permissions. Keep responses and logout messages private: even logout prints the account email. The test signs out of the disposable profile and checks that the next command cannot authenticate.
 
@@ -27,7 +27,37 @@ A separate operator-authorized CLI run verified one task on the real Todo projec
 
 The adapter checks active account status and the enabled database, then assigns a fresh synthetic owner to each incomplete task. It records intent before creation, then confirms both server timestamps and the server sequence (a decimal string in CLI 28.19), exact row ID, permissions, scope and data. An unacknowledged create stays pending and cannot be repeated or deleted. `tablesdb create-row`, `get-row` and `list-rows` use `--raw` to retain false values and empty lists. Cleanup compares a run-and-owner query with a separate row-ID query, then rereads the exact task before a single targeted delete. It repeats the full inventory after rechecking the target, before marking the journal clean. If a delete returns an error but independent reads confirm absence, the report distinguishes `deleteAcknowledged: false` from `cleanup: verified`. Residue or ambiguous ownership blocks success. Before creation and cleanup, both tables must be enabled with row security. Only `tasks` may have a table grant, exactly `create("users")`. The task row must grant read, update and delete only to its synthetic owner. Check receipts by run and owner and separately by task ID. An incomplete task should have no receipt: unexpected or late receipts block success and are never deleted by this adapter. These checks cannot fence a real worker or establish guest authorization.
 
-The [live adapter is pending](../IMPLEMENTATION_PLAN.md#phase-4-fixtures-and-scoped-cleanup). It must reuse the project’s existing CLI workflow, preserve the ownership and job checks below, and keep deployment separate from verification.
+## Supervised Todo operations
+
+Use a trusted build, a reviewed config in a trusted worktree and a private interactive terminal. This Linux prototype checks the installed npm Appwrite CLI 28.19.0 binary and digest at the reviewed mise Node 26.7.0 location. It uses the CLI's own login under `~/.local/state/appweval/todo-cli`, not your ordinary profile. Login and logout send the terminal directly to the CLI. Never capture or share the prompts or credentials. Use an approved account with only the required test access. Console login alone does not prove least privilege.
+
+```bash
+cli=.dart_tool/appweval
+"$cli" todo login
+# Set TODO_ACTOR to the expected non-secret Appwrite console account ID.
+target=(--actor "${TODO_ACTOR:?expected account ID}" --appwrite-config examples/task_board/appwrite.config.json)
+"$cli" todo preflight "${target[@]}"
+"$cli" todo pending "${target[@]}"
+```
+
+`preflight` is read-only. Check the active account, Test Org, project, database, both table policies and reviewed deployment of `todo-completion` before proceeding. A changed worker requires review, not an automatic update. `pending` reads only local journals for the supplied actor. An expired login requires `todo login` again.
+
+Only with explicit approval to **create and delete one incomplete task**:
+
+```bash
+"$cli" todo cycle "${target[@]}" --approve create-and-delete
+```
+
+This does not complete the task, invoke a function, deploy, or create a user. The worker listens for updates only. The command rechecks context, journals intent and confirmed ownership, previews cleanup, deletes the exact row and checks for residue twice. It does not remove receipts. A failed or interrupted cycle may require recovery. Use the returned fixture handle with the same operator and target:
+
+```bash
+"$cli" todo cleanup "${target[@]}" --run "$handle"  # preview
+"$cli" todo cleanup "${target[@]}" --run "$handle" --approve delete
+"$cli" todo verify-clean "${target[@]}" --run "$handle"
+"$cli" todo logout
+```
+
+Do not delete unconfirmed allocations or guess handles. The `supervised-todo` report's `liveAllowed: false` refers to unattended access, not the explicitly approved action. This is not an unattended live profile or a general worker fence.
 
 ## Recovery
 
