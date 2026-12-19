@@ -145,7 +145,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Test fresh interactive CLI login, explicit project selection, actor and organization checks, rejection of conflicting targets and logout against a disposable fake. Do not infer live privileges from this test.
 - [x] Check the real Todo CLI query shapes with fresh random IDs, read-only. Exercise table policy drift and unexpected receipts before and after deletion against the isolated fake.
 - [x] Validate an explicitly selected development base and Appwrite resource includes offline. Reject mismatches, unsafe paths and ambiguous resource definitions.
-- [ ] Verify read-only CLI identity checks with two bases, shared includes, conflicting selectors, expired login and production refusal in the isolated CLI harness before enabling writes.
+- [x] Verify read-only CLI identity checks with two bases, shared includes, conflicting selectors, expired login and production refusal in the isolated CLI harness before enabling writes.
 - [ ] Integrate the [Appwrite CLI workflow](#appwrite-cli-is-the-backend-operations-tool) with `fixture` and `cleanup` for approved live profiles. Verify exact version, isolated authentication, effective target and permissions before using reviewed commands. Keep offline checks independent of the CLI installation.
 
 - [x] Define an adapter lifecycle: plan, prepare, verify prerequisites, describe, cleanup and verify cleanup. Return opaque handles, not credentials. Give each run a unique namespace. Journal resources as they are allocated.

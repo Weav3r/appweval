@@ -71,6 +71,8 @@ class Tables(BaseHTTPRequestHandler):
             return self.reply(204)
         if self.command == 'GET' and url.path == '/v1/account':
             assert self.headers['X-Appwrite-Project'] == 'console'
+            if fault == 'expired':
+                return self.reply(401, {'message': 'Session expired', 'code': 401, 'type': 'user_unauthorized'})
             actor = 'wrong' if fault == 'actor' else 'fixture-operator'
             return self.reply(200, {'$id': actor, 'status': fault != 'inactive', 'email': email, 'name': 'Test operator'})
         assert self.headers.get('X-Appwrite-Project') == project
@@ -238,6 +240,14 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     before = len(requests)
     assert fixture('fixture preflight')['identity'] == 'verified test peer'
     assert requests[before:] and all(method == 'GET' for method, _ in requests[before:])
+    fault = 'expired'
+    before = len(requests)
+    fixture('fixture preflight', expected=2)
+    fixture('fixture prepare', expected=2)
+    assert ('GET', '/v1/account') in requests[before:]
+    assert all(method == 'GET' and path in ('/v1/account', '/v1/health/version')
+               for method, path in requests[before:])
+    assert not created and not fixture('fixture pending')['pending']
     for fault in ('actor', 'inactive', 'project', 'team', 'database', 'disabled-db', 'disabled', 'insecure', 'grants', 'receipt-grant'):
         fixture('fixture preflight', expected=2)
         fixture('fixture prepare', expected=2)
@@ -283,7 +293,7 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     assert fixture('fixture pending')['pending'] == sorted([handle, other])
     assert row['ownerId'] != rows[other[3:]]['ownerId']
     fixture('fixture cycle', handle, 2)
-    for fault in ('actor', 'project', 'team'):
+    for fault in ('expired', 'actor', 'project', 'team'):
         start = len(requests)
         assert fixture('cleanup --apply', handle, 3)['cleanup'] == 'unresolved'
         assert not any(path.startswith(base) for _, path in requests[start:])

@@ -23,7 +23,7 @@ Use [Appwrite multi-file configuration](https://appwrite.io/docs/tooling/command
 
 Pass the same absolute `--config-file` path to every project-scoped Appwrite CLI command, including verification and cleanup. Clear conflicting environment selectors. Match the selected endpoint and project ID against the trusted allowlist before network access, then verify the authenticated endpoint, actor, effective project and organization with the CLI. Block on ambiguity, changes or mismatches. A filename containing `dev` is not authorization. If authentication expires, ask the operator to run `appwrite login` again.
 
-**Pending sandbox verification:** test explicit selection with two synthetic bases and shared resources using the installed CLI against the isolated fake. Confirm the development project receives the requests, the production decoy receives none, and both files and CLI defaults stay unchanged. Cover missing, unsafe or conflicting inputs and expired login before enabling live writes.
+**Verified in the sandbox:** Appwrite CLI 28.19.0 selected the synthetic development project despite conflicting ambient selectors. The production decoy was refused before a request, and both bases and the shared resource file stayed unchanged. A server-side 401 on account lookup blocked preparation and cleanup. These tests use a disposable login, not a developer profile.
 
 ## Supervised live work
 

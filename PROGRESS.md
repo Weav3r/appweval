@@ -227,6 +227,10 @@ Accepted native Appwrite multi-file configuration with an explicitly selected de
 - Added `fixture preflight --todo --appwrite-config <relative.json>`. The trusted endpoint and project remain fixed. Checked native `includes` rules against Appwrite documentation. Synthetic tests passed for a shared resource array, missing or changed files, symlinks, escaping paths, environment selection and mismatched projects. The existing Task board settings file passed explicit offline preflight.
 - The isolated CLI harness now pins `--config-file`, discards ambient selectors and exercises a read-only authenticated preflight. Python syntax and harness compilation passed. Both the installed CLI integration and sandbox execution checks were blocked by Bubblewrap namespace creation (ENOSPC). No unsandboxed fallback. Locked offline dependency resolution, formatting, analysis, source and compiled self-tests, cancellation probes and fixture tests passed.
 
+## Phase 4: authenticated sandbox selection verified
+
+Bubblewrap namespace creation works again. All README offline checks passed, including sandbox execution, recovery and cancellation. The installed Appwrite CLI 28.19.0 suite passed twice against the isolated fake. The second run added a server-side 401 with a saved dummy session: preflight and setup stopped before project access, and cleanup refused deletion. The production decoy received no requests, conflicting selectors were ignored and the base and shared resource files were unchanged. Explicit Todo preflight passed offline. No live account or project was accessed.
+
 ## Next gate
 
-Phase 4 remains open. Rerun the isolated CLI and execution checks where Bubblewrap can create a namespace. Prove a production decoy receives no requests and configuration stays unchanged. Then integrate scoped fixture operations. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.
+Phase 4 remains open. Integrate scoped fixture operations with an explicitly approved, isolated CLI login and independent target checks. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.
