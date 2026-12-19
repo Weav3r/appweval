@@ -180,6 +180,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 6. Prove both pilot journeys
 
+- [ ] RFG: verify the existing swipe-based present/absent attendance vote flow. Do not assume an open-window rule. Use the hardcoded database ID `6468a7756a8261eb8f57`; read-only verify it is absent in the approved RFG development project before creating it through the Appwrite CLI. Prepare an isolated reviewed schema manifest for that ID; the existing `care-app-test` runner is fixed to another ID.
 ### School Report: student ID policy
 
 - [ ] Create a school, teacher, class and second unrelated organization. Enable automatic IDs in the approved test environment.

@@ -246,6 +246,12 @@ Bubblewrap namespace creation works again. All README offline checks passed, inc
 
 After the operator ran `todo logout`, the same `todo preflight` returned exit 2 with `CLI identity unavailable`. The local `todo pending` inventory was still empty. No live write was attempted. All README offline checks passed again.
 
+## Phase 6 preparation: RFG's actual attendance vote
+
+- Source review corrected the proposed behavior: RFG implements crowdsourced present/absent votes from an attendance swipe deck, not voting during an attendance window. The backend limits a voter to five votes per UTC day, rejects self-votes and cross-assembly/ineligible candidates, and uses a deterministic assembly/voter/candidate/day ID with 409 duplicate handling. The Flutter submission gate blocks overlapping in-flight saves. Existing gate and helper tests cover parts of this contract; no attendance vote router test was found. Route-level behavior still needs verification.
+- The client and `awr_func` hardcode database ID `6468a7756a8261eb8f57`. The reviewed `rfg-dev/care-app-test` schema/bootstrap targets a different database ID. The operator approved creating a new database under the matching ID using the Appwrite CLI. A new database begins empty; the existing schema runner is bound to `care-app-test`, so its manifest cannot simply be applied to the new database. Before writes, confirm the exact rfg-dev project and organization with a fresh isolated CLI login, verify that this ID is absent, then prepare a separately reviewed schema-only workflow targeting the new database. Do not modify `api_config/appwrite.json` or active RFG worktrees. No RFG mutation has been performed.
+- A private mode-0700 CLI home was prepared at `~/.local/state/appweval/rfg-cli`; it contains no session. The isolated Todo profile is logged out. Do not reuse a saved developer session.
+
 ## Next gate
 
-Phase 4 remains open. Approve dedicated test targets and isolated checkouts for School Report and RFG before attempting two complete fixture lifecycles per pilot. Keep deployment separate from verification.
+Authenticate the Appwrite CLI in the prepared isolated RFG profile, then read-only verify endpoint, project `rfg-dev`, organization and database-ID absence. Only after exact confirmation create the database ID explicitly approved by the operator. Review and approve the isolated schema migration separately before applying it. Keep live fixture writes blocked until schema, actor, client and function targets agree.
