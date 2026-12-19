@@ -222,6 +222,11 @@ School Report Git identity passed at `a06e0b1`, Phoenix at `350fe70`. On recheck
 
 Accepted native Appwrite multi-file configuration with an explicitly selected development base, shared resource definitions and a fixed `--config-file` on project-scoped calls. No in-place project switching. Documentation only; the current offline Todo preflight still checks its fixed settings link.
 
+## Phase 4: explicit Appwrite development base
+
+- Added `fixture preflight --todo --appwrite-config <relative.json>`. The trusted endpoint and project remain fixed. Checked native `includes` rules against Appwrite documentation. Synthetic tests passed for a shared resource array, missing or changed files, symlinks, escaping paths, environment selection and mismatched projects. The existing Task board settings file passed explicit offline preflight.
+- The isolated CLI harness now pins `--config-file`, discards ambient selectors and exercises a read-only authenticated preflight. Python syntax and harness compilation passed. Both the installed CLI integration and sandbox execution checks were blocked by Bubblewrap namespace creation (ENOSPC). No unsandboxed fallback. Locked offline dependency resolution, formatting, analysis, source and compiled self-tests, cancellation probes and fixture tests passed.
+
 ## Next gate
 
-Phase 4 remains open. Implement read-only development config selection and authenticated target checks in the isolated CLI harness. Prove a production decoy receives no requests and configuration stays unchanged. Then integrate scoped fixture operations. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.
+Phase 4 remains open. Rerun the isolated CLI and execution checks where Bubblewrap can create a namespace. Prove a production decoy receives no requests and configuration stays unchanged. Then integrate scoped fixture operations. Approve dedicated pilot targets before attempting their fixture lifecycles. Keep deployment separate from verification.

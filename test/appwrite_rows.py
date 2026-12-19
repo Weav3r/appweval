@@ -218,10 +218,28 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     assert len(requests) == before
     # The test runner must discard conflicting ambient selectors and any
     # checkout configuration; project headers are checked by the peer.
-    Path('/work/appwrite.config.json').write_text(json.dumps({'projectId': 'wrong-project'}))
+    root = Path('/work/appwrite')
+    root.mkdir()
+    shared = root / 'functions.json'
+    shared.write_text('[]')
+    dev = root / 'dev.config.json'
+    prod = root / 'prod.config.json'
+    config = {'projectId': project, 'endpoint': endpoint, 'includes': {'functions': './functions.json'}}
+    prod.write_text(json.dumps(dict(config, projectId='wrong-project')))
+    Path('/work/appwrite.config.json').write_bytes(prod.read_bytes())
+    before = len(requests)
+    dev.write_bytes(prod.read_bytes())
+    fixture('fixture prepare', expected=2)
+    assert len(requests) == before
+    dev.write_text(json.dumps(config))
+    originals = {file: file.read_bytes() for file in (dev, prod, shared, Path('/work/appwrite.config.json'))}
     cli_env.update(APPWRITE_PROJECT_ID='wrong-project', APPWRITE_ENVIRONMENT_ID='wrong-environment',
                    APPWRITE_ENDPOINT='http://127.0.0.1:32722/v1', APPWRITE_CONFIG_FILE='/work/appwrite.config.json')
+    before = len(requests)
+    assert fixture('fixture preflight')['identity'] == 'verified test peer'
+    assert requests[before:] and all(method == 'GET' for method, _ in requests[before:])
     for fault in ('actor', 'inactive', 'project', 'team', 'database', 'disabled-db', 'disabled', 'insecure', 'grants', 'receipt-grant'):
+        fixture('fixture preflight', expected=2)
         fixture('fixture prepare', expected=2)
         assert not created and not fixture('fixture pending')['pending']
     fault = None
@@ -308,10 +326,12 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     fixture('cleanup --apply', handle, 3)
     assert created.count(handle[3:]) == 1 and handle[3:] not in deleted
     assert fixture('fixture pending')['pending'] == [handle] and rows['other'] == foreign
+    assert all(path.read_bytes() == original for path, original in originals.items())
     invoke([*sys.argv[1:], 'logout', '--force'], env=target)
     assert not signed_in
     before = len(requests)
     invoke(probe, 1, target)
+    fixture('fixture preflight', expected=2)
     fixture('fixture prepare', expected=2)
     assert len(requests) == before
     server.shutdown()

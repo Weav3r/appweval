@@ -23,19 +23,81 @@ const _links = {
   ),
 };
 
-void checkProjectLink(String root, String project) {
+void checkProjectLink(String root, String project, {String? configPath}) {
   final link = _links[project] ?? block('Test project not allowlisted');
-  final text = readSmall(local(root, link.path));
-  final Object? config;
-  try {
-    config = jsonDecode(text);
-  } on FormatException {
-    block('Invalid Appwrite project link');
+  ProjectLink.validate(root, configPath ?? link.path, project, link.endpoint);
+}
+
+// A read-only selection. This validates resource references, never executes
+// commands or follows function source paths inside the resource arrays.
+class ProjectLink {
+  final String _root;
+  final String _base;
+  final Map<String, String> _files = {};
+  String get path => local(_root, _base);
+
+  static const _resources = {
+    'functions',
+    'sites',
+    'databases',
+    'tablesDB',
+    'tables',
+    'topics',
+    'teams',
+    'buckets',
+    'webhooks',
+    'messages',
+  };
+
+  static String _jsonPath(Object? input) {
+    final path = relative(
+      input is String && input.startsWith('./') ? input.substring(2) : input,
+    );
+    if (!path.endsWith('.json') || path.split('/').last == 'appwrite.json') {
+      block('Expected a local, non-legacy Appwrite JSON file');
+    }
+    return path;
   }
-  if (config is! Map ||
-      config['projectId'] != project ||
-      config['endpoint'] != link.endpoint) {
-    block('Appwrite project or endpoint does not match the allowlist');
+
+  Object? _load(String name) {
+    if (_files.containsKey(name)) block('Repeated Appwrite config reference');
+    final text = readSmall(local(_root, name), limit: 1048576);
+    _files[name] = text;
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      block('Invalid Appwrite configuration JSON');
+    }
+  }
+
+  ProjectLink.validate(this._root, String base, String project, String endpoint)
+    : _base = _jsonPath(base) {
+    final config = _load(_base);
+    if (config is! Map ||
+        config['projectId'] != project ||
+        config['endpoint'] != endpoint ||
+        config.containsKey('environmentId')) {
+      block('Appwrite project or endpoint does not match the allowlist');
+    }
+    if (!config.containsKey('includes')) return;
+    final includes = fields(config['includes'], _resources);
+    final parent = _base.substring(0, _base.lastIndexOf('/') + 1);
+    for (final entry in includes.entries) {
+      if (config.containsKey(entry.key)) block('Ambiguous Appwrite resource');
+      final rows = _load('$parent${_jsonPath(entry.value)}');
+      if (rows is! List || rows.any((item) => item is! Map)) {
+        block('Expected an Appwrite resource array');
+      }
+    }
+  }
+
+  List<String> arguments(List<String> command) {
+    for (final entry in _files.entries) {
+      if (readSmall(local(_root, entry.key), limit: 1048576) != entry.value) {
+        block('Appwrite configuration changed');
+      }
+    }
+    return [...command, '--config-file', path];
   }
 }
 

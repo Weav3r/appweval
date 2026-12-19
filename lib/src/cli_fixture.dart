@@ -11,7 +11,9 @@ class _CliFixture implements FixtureAdapter {
 
   // Test peer only. These are not operator policy or proof of a live runtime.
   // whoami alone reports the endpoint, not the actor ID or selected project.
-  void _checkContext() {
+  void _checkContext() => checkContext(cli);
+
+  static void checkContext(FixtureCli cli) {
     Map inspect(List<String> args) {
       final result = cli([...args, '--raw']);
       if (result.exit != 0 || result.output.length > 65536) {
@@ -39,7 +41,14 @@ class _CliFixture implements FixtureAdapter {
       block('Unexpected CLI database');
     }
     for (final table in ['tasks', 'completion_receipts']) {
-      final meta = _request('get-table', [], table: table);
+      final meta = inspect([
+        'tablesdb',
+        'get-table',
+        '--database-id',
+        'todo',
+        '--table-id',
+        table,
+      ]);
       final grants = meta[r'$permissions'];
       if (meta[r'$id'] != table ||
           meta['databaseId'] != 'todo' ||

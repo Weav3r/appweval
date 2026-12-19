@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:appweval/src/fixtures.dart';
+import 'package:appweval/src/target_policy.dart';
 
 void check(bool ok, String message) {
   if (!ok) throw StateError(message);
@@ -55,10 +56,16 @@ Future<void> main(List<String> args) async {
     check(result.exitCode == 77, 'Interruption failed: ${result.stderr}');
   }
 
-  Future<void> preflight(int expected) async {
+  Future<void> preflight(int expected, [String? config]) async {
     final result = await Process.run(
       cli,
-      ['fixture', 'preflight', '--todo', '--json'],
+      [
+        'fixture',
+        'preflight',
+        '--todo',
+        if (config != null) ...['--appwrite-config', config],
+        '--json',
+      ],
       workingDirectory: home.path,
       environment: {...env, 'APPWRITE_PROJECT_ID': 'sample-other'},
       includeParentEnvironment: false,
@@ -90,7 +97,8 @@ Future<void> main(List<String> args) async {
     for (final invalid in [
       '{sample-secret',
       '{}',
-      'x' * 65537,
+      '${jsonEncode(valid)}${' ' * 1048576}',
+      jsonEncode({...valid, 'environmentId': 'production'}),
       jsonEncode({...valid, 'projectId': 'sample-production'}),
       jsonEncode({...valid, 'endpoint': 'https://sample-other.invalid/v1'}),
     ]) {
@@ -99,6 +107,66 @@ Future<void> main(List<String> args) async {
     }
     link.writeAsStringSync(jsonEncode(valid));
     await preflight(0);
+    const basePath = 'appwrite/dev.config.json';
+    final dev = File('${home.path}/$basePath')..createSync(recursive: true);
+    final shared = File('${dev.parent.path}/resources.json')
+      ..writeAsStringSync('[]');
+    final split = {
+      ...valid,
+      'includes': {'functions': './resources.json'},
+    };
+    dev.writeAsStringSync(jsonEncode(split));
+    await preflight(0, basePath);
+    final selection = ProjectLink.validate(
+      home.path,
+      basePath,
+      'appweval-todo',
+      valid['endpoint']!,
+    );
+    check(
+      selection.arguments(['project', 'get']).join(' ') ==
+          'project get --config-file ${dev.path}',
+      'Explicit absolute CLI config',
+    );
+    shared.writeAsStringSync('[{}]');
+    try {
+      selection.arguments(['project', 'get']);
+      throw StateError('Changed include accepted');
+    } on FormatException {
+      /* expected */
+    }
+    shared.writeAsStringSync('{}');
+    await preflight(2, basePath);
+    shared.writeAsStringSync('[]');
+    for (final bad in [
+      {...split, 'projectId': 'sample-prod'},
+      {...split, 'functions': []},
+      {
+        ...valid,
+        'includes': {'unsupported': 'resources.json'},
+      },
+      for (final ref in [
+        '../resources.json',
+        '/resources.json',
+        'https://other.invalid/file.json',
+        'missing.json',
+        'appwrite.json',
+        'resources.json#frag',
+      ])
+        {
+          ...valid,
+          'includes': {'functions': ref},
+        },
+    ]) {
+      dev.writeAsStringSync(jsonEncode(bad));
+      await preflight(2, basePath);
+    }
+    dev.writeAsStringSync(jsonEncode(split));
+    final target = shared.renameSync('${shared.path}.original');
+    Link(shared.path).createSync(target.path);
+    await preflight(2, basePath);
+    await preflight(2, '../dev.json');
+    await run('fixture cycle --appwrite-config dev.json', 2);
     final other = link.renameSync('${link.path}.other');
     Link(link.path).createSync(other.path);
     await preflight(2);

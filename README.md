@@ -40,7 +40,7 @@ See [execution and evidence](docs/execution.md) for pilot commands, sandbox requ
 
 Use the existing **Appwrite CLI** for resource deployment, fixtures, independent backend verification and cleanup. `appweval` orchestrates checks and evidence; appwlocal runs local functions. No Todo host package or custom service is needed. Deployment is a separate operator action, never part of `verify`. See the [CLI integration plan](IMPLEMENTATION_PLAN.md#appwrite-cli-is-the-backend-operations-tool).
 
-The [accepted multi-file design](docs/target-policy.md#development-configuration-selection-accepted-design-not-yet-implemented) uses an explicit development base and shared resource definitions without switching the active project. Custom base selection is planned, not yet a supported appweval option.
+To check a [multi-file development base](docs/target-policy.md#development-configuration-selection) offline, run `.dart_tool/appweval fixture preflight --todo --appwrite-config appwrite/dev.config.json` from the worktree root. Supply an existing relative path. This validates the link and resource includes without logging in or switching the active project.
 
 Optional: `bash test/appwrite_cli.sh` compiles the [offline fixture command harness](docs/fixtures.md#appwrite-cli-contract-offline) with Dart and exercises the installed npm Appwrite CLI 28.19.0 on Linux x64 with Node, Python 3 and Bubblewrap. It exercises interactive login, target checks, TablesDB operations and logout in a private network with an empty home and a fake backend. No real credentials, deployment or project are used. The live fixture adapter is not yet enabled.
 

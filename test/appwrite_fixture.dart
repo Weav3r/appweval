@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:appweval/src/fixtures.dart';
+import 'package:appweval/src/target_policy.dart';
 
 // Only test/appwrite_cli.sh mounts these executables and the empty CLI home.
 void main(List<String> args) {
@@ -8,8 +9,17 @@ void main(List<String> args) {
       Directory.current.path != '/work' ||
       Platform.environment['HOME'] != '/tmp/rows-home')
     exit(2);
-  final report = <String, Object>{'liveAllowed': false};
+  final report = <String, Object>{
+    'liveAllowed': false,
+    'profile': 'offline-appwrite-cli',
+  };
   try {
+    final link = ProjectLink.validate(
+      '/work',
+      'appwrite/dev.config.json',
+      'fixture-test',
+      'http://127.0.0.1:32721/v1',
+    );
     fixtureCommand(
       args,
       report,
@@ -22,15 +32,13 @@ void main(List<String> args) {
             '6',
             '/opt/node',
             '/opt/node_modules/appwrite-cli/run.js',
-            ...arguments,
+            ...link.arguments(arguments),
           ],
           workingDirectory: '/tmp/rows-work',
           includeParentEnvironment: false,
           environment: {
             'HOME': '/tmp/rows-home',
             'PATH': '/usr/bin',
-            'APPWRITE_ENDPOINT': 'http://127.0.0.1:32721/v1',
-            'APPWRITE_PROJECT_ID': 'fixture-test',
             'APPWRITE_NO_UPDATE_CHECK': '1',
           },
         );

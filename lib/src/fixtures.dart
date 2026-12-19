@@ -274,11 +274,16 @@ void fixtureCommand(
     block(
       'Expected fixture preflight, plan, cycle, prepare, describe, verify, pending or verify-clean',
     );
-  String? handle;
+  String? handle, configPath;
   final flags = <String>{};
   for (var i = cleanup ? 1 : 2; i < args.length; i++) {
     final arg = args[i];
-    if (arg == '--run' && handle == null && ++i < args.length) {
+    if (action == 'preflight' &&
+        arg == '--appwrite-config' &&
+        configPath == null &&
+        ++i < args.length) {
+      configPath = args[i];
+    } else if (arg == '--run' && handle == null && ++i < args.length) {
       handle = args[i];
     } else if (!(arg == '--json' ||
             action == 'preflight' && arg == '--todo' ||
@@ -291,6 +296,14 @@ void fixtureCommand(
     block('Specify either --dry-run or --apply');
   if (action == 'preflight') {
     if (handle != null) block('Unexpected fixture handle');
+    if (cli != null) {
+      if (flags.contains('--todo') || configPath != null)
+        block('Unexpected sandbox target');
+      report['profile'] = 'offline-appwrite-cli';
+      _CliFixture.checkContext(cli);
+      report['identity'] = 'verified test peer';
+      return;
+    }
     final todo = flags.contains('--todo');
     report.addAll({
       'scope': todo ? 'todo-policy-only' : 'pilot-policy-only',
@@ -302,6 +315,7 @@ void fixtureCommand(
     checkProjectLink(
       Directory.current.resolveSymbolicLinksSync(),
       'appweval-todo',
+      configPath: configPath,
     );
     report['policy'] = 'valid configuration only';
     return;
