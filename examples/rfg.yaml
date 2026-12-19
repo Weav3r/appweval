@@ -1,7 +1,7 @@
 version: 1
 appwrite:
-  project: rfg-dev
-  config: rfg.dev.config.json
+  project: appweval-rfg
+  config: rfg.appweval.config.json
 profiles:
   offline: [inspect, test]
 packages:

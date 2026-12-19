@@ -21,11 +21,11 @@ The optional `appwrite` entry in toolkit YAML selects an existing native base **
 
 ```yaml
 appwrite:
-  project: rfg-dev
-  config: rfg.dev.config.json
+  project: appweval-rfg
+  config: rfg.appweval.config.json
 ```
 
-For `doctor --authenticated --actor ID` or `operator preflight --config FILE --actor ID`, appweval checks this selection against the approved endpoint and project, then checks the active account and effective project organization with the isolated CLI. `rfg-dev` must belong to `64616caf7299e0788105`. Its minimal settings file contains no schema. It permits identity checks only, never provisioning or fixtures. Task board operator preflight also checks its database, grants and worker. No School Report project is approved. Default discovery only parses the YAML and does not consult a session.
+For `doctor --authenticated --actor ID` or `operator preflight --config FILE --actor ID`, appweval checks this selection against the approved endpoint and project, then checks the active account and effective project organization with the isolated CLI. The RFG example selects dedicated project `appweval-rfg` in Test Org (`6b1d10420007fd2720f0`). Its hardcoded matching legacy database exists but has no collections yet. Project identity preflight is not schema or fixture authorization. It verifies the CLI target only; the RFG Flutter client and `awr_func` have not been independently proven to target `appweval-rfg`. Existing `rfg-dev` belongs to a different organization and is inaccessible to this operator; do not target it. Task board preflight also checks its database, grants and worker. No School Report project is approved. Default discovery only parses the YAML and does not consult a session.
 
 Use [Appwrite multi-file configuration](https://appwrite.io/docs/tooling/command-line/installation#multi-file-configuration). A project can keep separate base files such as `appwrite/dev.config.json` and `appwrite/prod.config.json` and reference shared database, function and storage definitions from both. Only the development base is eligible for evaluation. Todo can keep its existing single file. No project migration is required.
 
@@ -46,4 +46,4 @@ Deployment, provisioning and destructive operations require explicit approval. N
 
 ## Pilot fixture preflight
 
-`fixture preflight` without `--todo` remains blocked. School Report and RFG do not yet have approved project links in the allowlist. Do not use a production link, an arbitrary project override or RFG's legacy manifest as a substitute. The synthetic identity and expiry tests do not require an operator YAML file.
+`fixture preflight` without `--todo` remains blocked. RFG has an approved project link for identity checks only, not a fixture adapter. School Report has no approved project link. Do not use a production link, an arbitrary project override or RFG's legacy manifest as a substitute. The synthetic identity and expiry tests do not require an operator YAML file.

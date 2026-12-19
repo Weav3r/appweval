@@ -134,7 +134,7 @@ Future<void> main(List<String> args) async {
     final proposed = File('${home.path}/proposed.yaml');
     final template = File('examples/rfg.yaml').readAsStringSync();
     proposed.writeAsStringSync(
-      template.replaceFirst('rfg-dev', 'unknown-project'),
+      template.replaceFirst('appweval-rfg', 'unknown-project'),
     );
     final unapproved = await run(
       'operator preflight --actor test-user --config ${proposed.path}',
@@ -145,7 +145,7 @@ Future<void> main(List<String> args) async {
       'YAML cannot add a project',
     );
     proposed.writeAsStringSync(template);
-    File('${home.path}/rfg.dev.config.json').writeAsStringSync(
+    File('${home.path}/rfg.appweval.config.json').writeAsStringSync(
       jsonEncode({'projectId': 'appweval-todo', 'endpoint': cliEndpoint}),
     );
     final mismatch = await run(

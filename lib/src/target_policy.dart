@@ -20,6 +20,7 @@ const cliEndpoint = 'https://appw.appexpanse.space/v1';
 const developmentOrganizations = {
   'appweval-todo': '6b1d10420007fd2720f0',
   'rfg-dev': '64616caf7299e0788105', // Identity reads only.
+  'appweval-rfg': '6b1d10420007fd2720f0',
 };
 const _links = {
   'appweval-todo': (

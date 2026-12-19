@@ -113,7 +113,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Run the supervised command against Todo twice with an approved operator and independently confirm live cleanup after each cycle.
 - [x] Confirm isolated Todo logout and refusal of subsequent authenticated preflight.
 - [x] Replace the project-specific login with one isolated CLI session, explicit YAML development links, authenticated discovery and supervised operator commands. Test two projects in different organizations with one disposable login and refusal after logout.
-- [ ] Verify the shared session against both approved projects with the operator, without changing data.
+- [x] Verify the shared session against Task board and the dedicated RFG project with the operator, without changing data.
 - [ ] Integrate approved Todo fixture setup, independent assertions and cleanup into the automated Appwrite CLI runner. Verify the CLI identity, least privilege, scoped access and teardown independently of guest sessions.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 
@@ -182,7 +182,9 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 6. Prove both pilot journeys
 
-- [ ] RFG: verify the existing swipe-based present/absent attendance vote flow. Do not assume an open-window rule. Use the hardcoded database ID `6468a7756a8261eb8f57`; read-only verify it is absent in the approved RFG development project before creating it through the Appwrite CLI. Prepare an isolated reviewed schema manifest for that ID; the existing `care-app-test` runner is fixed to another ID.
+- [x] Create dedicated project `appweval-rfg` under Test Org and its enabled, empty legacy Databases resource `6468a7756a8261eb8f57` using Appwrite CLI 28.19.0. Independently verify project organization, database ID and empty collections. No other resources changed.
+- [ ] Review and prepare the RFG schema for `appweval-rfg`; the existing `care-app-test` runner is bound to another project/database. Do not deploy schema or seed data until the target manifest is reviewed.
+- [ ] Verify the existing swipe-based present/absent vote flow. Do not assume an open-window rule. Test vote persistence, duplicate submissions, self-vote and assembly eligibility, five-vote UTC daily cap, and independent storage assertions.
 ### School Report: student ID policy
 
 - [ ] Create a school, teacher, class and second unrelated organization. Enable automatic IDs in the approved test environment.
@@ -190,11 +192,11 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [ ] Exercise manual policy, optional input and blank-edit preservation. Verify persisted values and deny access from the unrelated org.
 - [ ] Demonstrate that a deliberately wrong expectation fails at the intended step in a disposable test. Restore it and repeat.
 
-### RFG: attendance confirmation
+### RFG: crowdsourced attendance vote
 
-- [ ] Use a synthetic assembly, eligible member, valid attendance window and second assembly. Confirm expected behaviour against existing Flutter and `awr_func` tests.
-- [ ] Confirm attendance through the UI. Verify the persisted state independently. Reopen the app, retry and check that no duplicate is created. Verify cross-assembly denial.
-- [ ] Try an ineligible member or closed window. Confirm a visible failure and no unauthorized record. Do not send real notifications.
+- [ ] Use synthetic same-assembly members and candidate data; inspect the real `POST /votes` implementation and test the swipe-right present and swipe-left absent paths.
+- [ ] Submit through Flutter, independently verify the deterministic persisted vote, retry and confirm exactly one vote. Test self-vote, cross-assembly and weighted eligibility refusals, duplicate behavior and the five-vote UTC-day cap.
+- [ ] Check UTC date filtering and visible errors for refused votes. Do not send real notifications.
 
 **Release gate:** run each journey twice from clean fixture state and once in another worktree. Require correct negative results, verified teardown, no cross-run contamination and no manual intervention after provisioning. Publish a short runbook for each pilot. Do not claim end-to-end coverage until the gate passes.
 
