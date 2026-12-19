@@ -19,8 +19,8 @@ Future<void> main(List<String> args) async {
         'No verified live runtime evidence. Live operations are disabled.',
   };
   try {
-    if (args.firstOrNull == 'todo') {
-      await todoOperator(args, report);
+    if (const {'login', 'logout', 'operator'}.contains(args.firstOrNull)) {
+      await operatorCommand(args, report);
     } else if (args.isNotEmpty && ['fixture', 'cleanup'].contains(args.first)) {
       fixtureCommand(args, report);
     } else {
@@ -100,7 +100,12 @@ Future<void> dispatch(
     exitCode = statusCode(run['outcome']);
     return;
   }
-  final specs = loadConfig(canonical, execution: action != 'doctor');
+  DevelopmentLink? development;
+  final specs = loadConfig(
+    canonical,
+    execution: action != 'doctor',
+    onDevelopment: (value) => development = value,
+  );
   if (link != null && !specs.values.any((p) => p['linked'] == true))
     block('Unexpected linked checkout');
   final packages = <String, Map>{};
@@ -126,6 +131,16 @@ Future<void> dispatch(
   report['scope'] = 'offline-prerequisites';
   report['packages'] = packages;
   report['optional'] = optionalChecks(options['--appwlocal']);
+  if (options.containsKey('--authenticated')) {
+    report['scope'] = 'prerequisites-and-project-access';
+    await supervisedProject(
+      canonical,
+      development,
+      options['--actor'],
+      report,
+      root: root,
+    );
+  }
   final alias = options['--check-policy'];
   if (alias != null) {
     checkProjectLink(root, alias);
@@ -137,7 +152,7 @@ const runtimeActions = {'up', 'status', 'invoke', 'down'};
 
 Map<String, String> parse(List<String> args) {
   const usage =
-      'Expected doctor, init --dry-run, plan, verify, inspect --last, rerun --failed, up, status, invoke, down, fixture or cleanup';
+      'Expected doctor, init --dry-run, plan, verify, inspect --last, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
   if (args.isEmpty ||
       ![
         'init',
@@ -158,6 +173,7 @@ Map<String, String> parse(List<String> args) {
   }[action];
   final flags = {
     '--json',
+    if (action == 'doctor') '--authenticated',
     ?requiredFlag,
     if (select) ...['--changed', '--analyze'],
   };
@@ -174,7 +190,11 @@ Map<String, String> parse(List<String> args) {
           '--profile',
           '--project',
           if (action != 'init') ...['--config', '--link'],
-          if (action == 'doctor') ...['--appwlocal', '--check-policy'],
+          if (action == 'doctor') ...[
+            '--appwlocal',
+            '--check-policy',
+            '--actor',
+          ],
           if (select) ...['--base', '--suite'],
           if (select || action == 'rerun') ...['--timeout', '--dart-define'],
         };
@@ -193,6 +213,15 @@ Map<String, String> parse(List<String> args) {
       block(usage);
     }
   }
+  if (options.containsKey('--authenticated') !=
+          options.containsKey('--actor') ||
+      options.containsKey('--authenticated') &&
+          (options.containsKey('--check-policy') ||
+              options.containsKey('--profile') ||
+              !options.containsKey('--config')))
+    block(
+      'Use doctor --authenticated --actor ACCOUNT_ID --config FILE separately from offline options',
+    );
   if (requiredFlag != null && !options.containsKey(requiredFlag)) block(usage);
   if (options.containsKey('--changed')
       ? options.containsKey('--suite')

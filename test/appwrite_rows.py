@@ -18,6 +18,7 @@ if (__file__ != '/rows.py' or Path.cwd() != Path('/work') or not __debug__ or
     sys.exit('Run through test/appwrite_cli.sh in its private namespace')
 
 project = 'fixture-test'
+second_project = 'fixture-second-test'
 endpoint = 'http://127.0.0.1:32721/v1'
 email = 'operator@example.invalid'
 password = 'dummy-offline-only'
@@ -75,12 +76,15 @@ class Tables(BaseHTTPRequestHandler):
                 return self.reply(401, {'message': 'Session expired', 'code': 401, 'type': 'user_unauthorized'})
             actor = 'wrong' if fault == 'actor' else 'fixture-operator'
             return self.reply(200, {'$id': actor, 'status': fault != 'inactive', 'email': email, 'name': 'Test operator'})
-        assert self.headers.get('X-Appwrite-Project') == project
+        selected_project = self.headers.get('X-Appwrite-Project')
+        assert selected_project in (project, second_project)
         assert self.headers.get('X-Appwrite-Mode') == 'admin'
         assert not self.headers.get('X-Appwrite-Environment')
         if self.command == 'GET' and url.path == '/v1/project':
-            return self.reply(200, {'$id': 'wrong' if fault == 'project' else project,
-                                    'teamId': 'wrong' if fault == 'team' else 'fixture-org'})
+            expected_team = 'fixture-org' if selected_project == project else 'fixture-second-org'
+            return self.reply(200, {'$id': 'wrong' if fault == 'project' else selected_project,
+                                    'teamId': 'wrong' if fault == 'team' else expected_team})
+        assert selected_project == project
         if self.command == 'GET' and url.path == '/v1/functions/todo-completion':
             return self.reply(200, {'$id': 'todo-completion', 'enabled': True, 'runtime': 'dart-3.5',
                                     'deploymentId': 'other' if fault == 'worker' else '6b1eab29d591c2a43238',
@@ -231,6 +235,7 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     shared = root / 'functions.json'
     shared.write_text('[]')
     dev = root / 'dev.config.json'
+    second = root / 'second.config.json'
     prod = root / 'prod.config.json'
     config = {'projectId': project, 'endpoint': endpoint, 'includes': {'functions': './functions.json'}}
     prod.write_text(json.dumps(dict(config, projectId='wrong-project')))
@@ -240,12 +245,25 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     fixture('fixture prepare', expected=2)
     assert len(requests) == before
     dev.write_text(json.dumps(config))
-    originals = {file: file.read_bytes() for file in (dev, prod, shared, Path('/work/appwrite.config.json'))}
+    second.write_text(json.dumps({'projectId': second_project, 'endpoint': endpoint}))
+    originals = {file: file.read_bytes() for file in (dev, second, prod, shared, Path('/work/appwrite.config.json'))}
     cli_env.update(APPWRITE_PROJECT_ID='wrong-project', APPWRITE_ENVIRONMENT_ID='wrong-environment',
                    APPWRITE_ENDPOINT='http://127.0.0.1:32722/v1', APPWRITE_CONFIG_FILE='/work/appwrite.config.json')
     before = len(requests)
     assert fixture('fixture preflight')['identity'] == 'verified test peer'
     assert requests[before:] and all(method == 'GET' for method, _ in requests[before:])
+    before = len(requests)
+    second_identity = invoke(['/fixtures', 'identity-second', '--json'])
+    assert json.loads(second_identity)['identity'] == 'verified second test peer'
+    second_requests = requests[before:]
+    assert second_requests and all(method == 'GET' for method, _ in second_requests)
+    assert ('GET', '/v1/project') in second_requests
+    assert ('GET', '/v1/account') in second_requests
+    for identity_fault in ('actor', 'team', 'expired'):
+        fault = identity_fault
+        before = len(requests)
+        invoke(['/fixtures', 'identity-second', '--json'], expected=2)
+        assert requests[before:] and all(method == 'GET' for method, _ in requests[before:])
     fault = 'expired'
     before = len(requests)
     fixture('fixture preflight', expected=2)
@@ -347,8 +365,9 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     assert not signed_in
     before = len(requests)
     invoke(probe, 1, target)
+    invoke(['/fixtures', 'identity-second', '--json'], expected=2)
     fixture('fixture preflight', expected=2)
     fixture('fixture prepare', expected=2)
     assert len(requests) == before
     server.shutdown()
-print('PASS: isolated interactive CLI login, actor/project checks, fixture cycles, recovery and logout')
+print('PASS: one isolated interactive CLI login, two projects and organizations, fixture cycles, recovery and logout')

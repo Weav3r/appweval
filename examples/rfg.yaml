@@ -1,4 +1,7 @@
 version: 1
+appwrite:
+  project: rfg-dev
+  config: rfg.dev.config.json
 profiles:
   offline: [inspect, test]
 packages:

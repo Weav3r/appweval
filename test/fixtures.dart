@@ -87,19 +87,76 @@ Future<void> main(List<String> args) async {
   File journal(String id) => File('$base/$id.json');
   try {
     await run('fixture preflight', 2);
-    const operator =
-        '--actor test-user --appwrite-config examples/task_board/appwrite.config.json';
+    const operator = '--actor test-user --config examples/task-board.yaml';
     await run('todo login', 2);
-    await run('todo logout', 2);
-    await run('todo cycle $operator', 2);
-    await run('todo cycle $operator --approve delete', 2);
-    await run('todo preflight $operator --approve create-and-delete', 2);
-    await run('todo cleanup $operator --run bad --approve delete', 2);
+    await run('login', 2);
+    await run('logout', 2);
+    await run('login --endpoint other', 2);
+    await run('operator cycle $operator', 2);
+    await run('operator cycle $operator --approve delete', 2);
+    await run('operator preflight $operator --approve create-and-delete', 2);
+    await run('operator cleanup $operator --run bad --approve delete', 2);
     await run(
-      'todo cycle $operator --approve create-and-delete --actor other',
+      'operator cycle $operator --approve create-and-delete --actor other',
       2,
     );
-    await run('todo preflight $operator --project-id other', 2);
+    await run('operator preflight $operator --project-id other', 2);
+    final pending = await run('operator pending $operator');
+    check(
+      pending['developmentProject'] == 'appweval-todo' &&
+          (pending['pending'] as List).isEmpty,
+      'Expected local operator inventory',
+    );
+    const pilot = '--actor test-user --config examples/rfg.yaml';
+    for (final action in [
+      'cycle --approve create-and-delete',
+      'pending',
+      'cleanup --run fx-00000000000000000000000000000000 --approve delete',
+    ]) {
+      final refused = await run('operator $action $pilot', 2);
+      check(
+        refused['reason'] == 'No approved fixture adapter for this project',
+        'Pilot adapter must be blocked before login',
+      );
+    }
+    final school = await run(
+      'operator preflight --actor test-user --config examples/school-report.yaml',
+      2,
+    );
+    check(
+      school['reason'] == 'No Appwrite development configuration',
+      'Unapproved school project',
+    );
+    await run('doctor --authenticated --config examples/rfg.yaml', 2);
+    await run('doctor $pilot', 2);
+    await run('doctor $pilot --authenticated --profile offline', 2);
+    await run('doctor --actor test-user --authenticated', 2);
+    final proposed = File('${home.path}/proposed.yaml');
+    final template = File('examples/rfg.yaml').readAsStringSync();
+    proposed.writeAsStringSync(
+      template.replaceFirst('rfg-dev', 'unknown-project'),
+    );
+    final unapproved = await run(
+      'operator preflight --actor test-user --config ${proposed.path}',
+      2,
+    );
+    check(
+      unapproved['reason'] == 'Development project not allowlisted',
+      'YAML cannot add a project',
+    );
+    proposed.writeAsStringSync(template);
+    File('${home.path}/rfg.dev.config.json').writeAsStringSync(
+      jsonEncode({'projectId': 'appweval-todo', 'endpoint': cliEndpoint}),
+    );
+    final mismatch = await run(
+      'operator preflight --actor test-user --config ${proposed.path}',
+      2,
+    );
+    check(
+      mismatch['reason'] ==
+          'Appwrite project or endpoint does not match the allowlist',
+      'Reject crossed development links before access',
+    );
     final link = File('${home.path}/examples/task_board/appwrite.config.json');
     await preflight(2);
     link.parent.createSync(recursive: true);

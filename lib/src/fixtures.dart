@@ -7,7 +7,7 @@ import 'evidence.dart';
 import 'target_policy.dart';
 
 part 'cli_fixture.dart';
-part 'todo_operator.dart';
+part 'operator.dart';
 
 // No paths, record IDs or targets are accepted from a fixture manifest. The
 // synthetic store and its allocation journal commit together on each step.

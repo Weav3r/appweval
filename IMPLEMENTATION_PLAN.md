@@ -112,6 +112,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Add a separate operator-only Todo CLI path for private login, authenticated preflight, approved one-task cycles, pending inventory and scoped recovery. Verify unauthenticated refusal and the isolated fake lifecycle.
 - [x] Run the supervised command against Todo twice with an approved operator and independently confirm live cleanup after each cycle.
 - [x] Confirm isolated Todo logout and refusal of subsequent authenticated preflight.
+- [x] Replace the project-specific login with one isolated CLI session, explicit YAML development links, authenticated discovery and supervised operator commands. Test two projects in different organizations with one disposable login and refusal after logout.
+- [ ] Verify the shared session against both approved projects with the operator, without changing data.
 - [ ] Integrate approved Todo fixture setup, independent assertions and cleanup into the automated Appwrite CLI runner. Verify the CLI identity, least privilege, scoped access and teardown independently of guest sessions.
 - [ ] After approval and isolation checks, verify real Appwrite authentication, persistence and event delivery.
 
@@ -164,7 +166,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Journal offline Todo allocation intents and confirmed sequences before teardown. Test lost task and receipt responses, quarantine, recovery before close and refusal of concurrent recovery.
 - [x] Verify the [offline Todo SDK cleanup](examples/task_board/APPWRITE.md#offline-sdk-cleanup-and-recovery): synthetic guest expiry, cursor pagination, dry-run, ordered deletion, recovery after lost delete acknowledgements and protection of other runs.
 
-**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. Neither the bounded fixture store nor the simulated SDK proves pilot ownership, real guest expiry, worker fencing or live cursor behavior. [Pilot preflight](docs/target-policy.md#pilot-fixture-preflight) checks configuration only. Only Todo is allowlisted. Both pilot targets still need approval; no machine policy installation is required.
+**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. Neither the bounded fixture store nor the simulated SDK proves pilot ownership, real guest expiry, worker fencing or live cursor behavior. [Pilot preflight](docs/target-policy.md#pilot-fixture-preflight) checks configuration only. Only Task board has an approved mutation adapter. RFG permits project identity reads only. Both pilots still need fixture approval; no machine policy installation is required.
 
 ## Phase 5. Flutter UI and scenario execution
 

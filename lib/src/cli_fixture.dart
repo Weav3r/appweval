@@ -13,30 +13,16 @@ class _CliFixture implements FixtureAdapter {
 
   static void checkContext(FixtureCli cli, [String? operatorId]) {
     final live = operatorId != null;
-    Map inspect(List<String> args) {
-      final result = cli([...args, '--raw']);
-      if (result.exit != 0 || result.output.length > 65536) {
-        block('CLI identity unavailable; check the isolated appwrite login');
-      }
-      final value = jsonDecode(result.output);
-      if (value is! Map) block('Malformed CLI identity');
-      return value;
-    }
-
-    if (inspect(['whoami'])['Endpoint'] !=
-        (live ? todoEndpoint : 'http://127.0.0.1:32721/v1')) {
-      block('Unexpected CLI endpoint');
-    }
-    final account = inspect(['account', 'get']);
-    if (account[r'$id'] != (operatorId ?? 'fixture-operator') ||
-        account['status'] != true) {
-      block('Unexpected CLI endpoint or actor');
-    }
-    final project = inspect(['project', 'get']);
-    if (project[r'$id'] != (live ? 'appweval-todo' : 'fixture-test') ||
-        project['teamId'] != (live ? '6b1d10420007fd2720f0' : 'fixture-org')) {
-      block('Unexpected CLI project or organization');
-    }
+    checkCliIdentity(
+      cli,
+      endpoint: live ? cliEndpoint : 'http://127.0.0.1:32721/v1',
+      actor: operatorId ?? 'fixture-operator',
+      project: live ? 'appweval-todo' : 'fixture-test',
+      organization: live
+          ? developmentOrganizations['appweval-todo']!
+          : 'fixture-org',
+    );
+    Map inspect(List<String> args) => _inspectCli(cli, args);
     final worker = inspect([
       'functions',
       'get',

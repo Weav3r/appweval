@@ -19,7 +19,7 @@ id=$("$cli" fixture prepare | jq -er .fixture) || exit 1
 
 ## Appwrite CLI contract (offline)
 
-`bash test/appwrite_cli.sh` compiles `test/appwrite_fixture.dart` and runs the shared `fixtureCommand` parser with an Appwrite CLI adapter against a loopback HTTP fake. The sandbox runner targets only the test peer. It shares the bounded lifecycle with the separate supervised Todo command. Each command starts a fresh process. All share a disposable CLI home, an empty working directory outside the checkout and a separate fixture journal. No host profile is mounted.
+`bash test/appwrite_cli.sh` compiles `test/appwrite_fixture.dart` and runs the shared `fixtureCommand` parser with an Appwrite CLI adapter against a loopback HTTP fake. The sandbox runner targets only the test peer. It shares the bounded lifecycle with the supervised Task board adapter. A second project with a different organization uses the same login for identity checks only. Each command starts a fresh process. All share a disposable CLI home, an empty working directory outside the checkout and a separate fixture journal. No host profile is mounted.
 
 The test drives `appwrite login --endpoint …` through a private terminal using dummy credentials. The fixture runner discards inherited environment selectors and passes the same absolute development `--config-file` to every CLI call. The fake development and production bases reference a shared resource array. The sandbox-only `fixture preflight` checks identity and table grants without mutation. The normal executable never invokes this runner. CLI 28.19.0 did not authenticate with `APPWRITE_API_KEY` alone. `whoami --raw` supplies the endpoint but not the actor ID; the adapter also checks `account get --raw` for `$id` and `project get --raw` for `$id` and `teamId`. A mismatch blocks row access, including cleanup. A fresh login uses admin mode for TablesDB, not guest permissions. Keep responses and logout messages private: even logout prints the account email. The test signs out of the disposable profile and checks that the next command cannot authenticate.
 
@@ -29,35 +29,35 @@ The adapter checks active account status and the enabled database, then assigns 
 
 ## Supervised Todo operations
 
-Use a trusted build, a reviewed config in a trusted worktree and a private interactive terminal. This Linux prototype checks the installed npm Appwrite CLI 28.19.0 binary and digest at the reviewed mise Node 26.7.0 location. It uses the CLI's own login under `~/.local/state/appweval/todo-cli`, not your ordinary profile. Login and logout send the terminal directly to the CLI. Never capture or share the prompts or credentials. Use an approved account with only the required test access. Console login alone does not prove least privilege.
+Use a trusted build, a reviewed config in a trusted worktree and a private interactive terminal. The Linux prototype finds Appwrite CLI in system or mise Node installations and verifies the native executable digest and version (28.19.0). It runs no Node shim. One active account at the approved endpoint serves all approved projects under `~/.local/state/appweval/cli-<endpoint digest>`. It never imports old project profiles or your ordinary login. Log out before switching accounts. Each operation holds the shared session lock and checks the expected actor and project before resource access. Login and logout send the terminal directly to the CLI. Never capture or share the prompts or credentials. Use an approved account with only the required test access. Console login alone does not prove least privilege.
 
 ```bash
 cli=.dart_tool/appweval
-"$cli" todo login
-# Set TODO_ACTOR to the expected non-secret Appwrite console account ID.
-target=(--actor "${TODO_ACTOR:?expected account ID}" --appwrite-config examples/task_board/appwrite.config.json)
-"$cli" todo preflight "${target[@]}"
-"$cli" todo pending "${target[@]}"
+"$cli" login
+# Set ACTOR to the independently confirmed Appwrite console account ID.
+target=(--actor "${ACTOR:?expected account ID}" --config examples/task-board.yaml)
+"$cli" operator preflight "${target[@]}"
+"$cli" operator pending "${target[@]}"
 ```
 
-`preflight` is read-only. Check the active account, Test Org, project, database, both table policies and reviewed deployment of `todo-completion` before proceeding. A changed worker requires review, not an automatic update. `pending` reads only local journals for the supplied actor. An expired login requires `todo login` again.
+`preflight` is read-only. Check the active account, Test Org, project, database, both table policies and reviewed deployment of `todo-completion` before proceeding. A changed worker requires review, not an automatic update. `pending` reads only local journals for the supplied actor. An expired login requires `appweval login` again. The same login works for `operator preflight --actor "$ACTOR" --config examples/rfg.yaml` if the account can read `rfg-dev`. That check stops at project identity and does not authorize fixture operations.
 
 Only with explicit approval to **create and delete one incomplete task**:
 
 ```bash
-"$cli" todo cycle "${target[@]}" --approve create-and-delete
+"$cli" operator cycle "${target[@]}" --approve create-and-delete
 ```
 
 This does not complete the task, invoke a function, deploy, or create a user. The worker listens for updates only. The command rechecks context, journals intent and confirmed ownership, previews cleanup, deletes the exact row and checks for residue twice. It does not remove receipts. A failed or interrupted cycle may require recovery. Use the returned fixture handle with the same operator and target:
 
 ```bash
-"$cli" todo cleanup "${target[@]}" --run "$handle"  # preview
-"$cli" todo cleanup "${target[@]}" --run "$handle" --approve delete
-"$cli" todo verify-clean "${target[@]}" --run "$handle"
-"$cli" todo logout
+"$cli" operator cleanup "${target[@]}" --run "$handle"  # preview
+"$cli" operator cleanup "${target[@]}" --run "$handle" --approve delete
+"$cli" operator verify-clean "${target[@]}" --run "$handle"
+"$cli" logout
 ```
 
-Do not delete unconfirmed allocations or guess handles. The `supervised-todo` report's `liveAllowed: false` refers to unattended access, not the explicitly approved action. This is not an unattended live profile or a general worker fence.
+Do not delete unconfirmed allocations or guess handles. The `supervised` report's `liveAllowed: false` refers to unattended access, not the explicitly approved action. This is not an unattended live profile or a general worker fence.
 
 ## Recovery
 

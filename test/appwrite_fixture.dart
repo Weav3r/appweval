@@ -20,31 +20,49 @@ void main(List<String> args) {
       'fixture-test',
       'http://127.0.0.1:32721/v1',
     );
-    fixtureCommand(
-      args,
-      report,
-      cli: (arguments) {
-        final result = Process.runSync(
-          '/usr/bin/timeout',
-          [
-            '-k',
-            '1',
-            '6',
-            '/opt/node',
-            '/opt/node_modules/appwrite-cli/run.js',
-            ...link.arguments(arguments),
-          ],
-          workingDirectory: '/tmp/rows-work',
-          includeParentEnvironment: false,
-          environment: {
-            'HOME': '/tmp/rows-home',
-            'PATH': '/usr/bin',
-            'APPWRITE_NO_UPDATE_CHECK': '1',
-          },
-        );
-        return (exit: result.exitCode, output: result.stdout as String);
-      },
+    final secondLink = ProjectLink.validate(
+      '/work',
+      'appwrite/second.config.json',
+      'fixture-second-test',
+      'http://127.0.0.1:32721/v1',
     );
+    ({int exit, String output}) invoke(
+      List<String> arguments,
+      ProjectLink selectedLink,
+    ) {
+      final result = Process.runSync(
+        '/usr/bin/timeout',
+        [
+          '-k',
+          '1',
+          '6',
+          '/opt/node',
+          '/opt/node_modules/appwrite-cli/run.js',
+          ...selectedLink.arguments(arguments),
+        ],
+        workingDirectory: '/tmp/rows-work',
+        includeParentEnvironment: false,
+        environment: {
+          'HOME': '/tmp/rows-home',
+          'PATH': '/usr/bin',
+          'APPWRITE_NO_UPDATE_CHECK': '1',
+        },
+      );
+      return (exit: result.exitCode, output: result.stdout as String);
+    }
+
+    if (args.firstOrNull == 'identity-second') {
+      checkCliIdentity(
+        (arguments) => invoke(arguments, secondLink),
+        endpoint: 'http://127.0.0.1:32721/v1',
+        actor: 'fixture-operator',
+        project: 'fixture-second-test',
+        organization: 'fixture-second-org',
+      );
+      report['identity'] = 'verified second test peer';
+    } else {
+      fixtureCommand(args, report, cli: (arguments) => invoke(arguments, link));
+    }
   } on FormatException {
     exitCode = 2;
   }

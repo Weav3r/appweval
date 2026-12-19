@@ -1,6 +1,6 @@
 # Appwrite test targets
 
-No root access, system policy file or additional service is required. Use a trusted appweval build. Its allowlist in `lib/src/target_policy.dart` sets the project ID, endpoint and location of the CLI project link. Editing an app's settings cannot expand that list.
+No root access, system policy file or additional service is required. Use a trusted appweval build. `lib/src/target_policy.dart` fixes the endpoint and allowed project/organization pairs. The offline Task board check also has a default link. Editing an app's settings cannot expand that list.
 
 ## Task board only
 
@@ -16,6 +16,16 @@ Both check `examples/task_board/appwrite.config.json` against project `appweval-
 `policy: valid configuration only` means the link matches. `runtimeProof: not verified` and `liveAllowed: false` are expected on preflight. The settings file does not prove which account, organization, database or function is active. `fixture cycle` remains synthetic.
 
 ## Development configuration selection
+
+The optional `appwrite` entry in toolkit YAML selects an existing native base **relative to that YAML file**, even when package checks use a separate `--worktree`:
+
+```yaml
+appwrite:
+  project: rfg-dev
+  config: rfg.dev.config.json
+```
+
+For `doctor --authenticated --actor ID` or `operator preflight --config FILE --actor ID`, appweval checks this selection against the approved endpoint and project, then checks the active account and effective project organization with the isolated CLI. `rfg-dev` must belong to `64616caf7299e0788105`. Its minimal settings file contains no schema. It permits identity checks only, never provisioning or fixtures. Task board operator preflight also checks its database, grants and worker. No School Report project is approved. Default discovery only parses the YAML and does not consult a session.
 
 Use [Appwrite multi-file configuration](https://appwrite.io/docs/tooling/command-line/installation#multi-file-configuration). A project can keep separate base files such as `appwrite/dev.config.json` and `appwrite/prod.config.json` and reference shared database, function and storage definitions from both. Only the development base is eligible for evaluation. Todo can keep its existing single file. No project migration is required.
 

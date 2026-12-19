@@ -8,7 +8,7 @@ Pass `--project PATH` or `--worktree PATH` to select a checkout, otherwise the c
 
 ## Version 1
 
-See [School Report](../examples/school-report.yaml) and [RFG](../examples/rfg.yaml). The only profile is `offline`. The default capability is `inspect`. Add `test` to enable sandboxed tests on an explicit CLI request. `packages` maps identifiers to:
+See [School Report](../examples/school-report.yaml) and [RFG](../examples/rfg.yaml). The only YAML profile is `offline`. Optional `appwrite.project` and `appwrite.config` identify a [development base](target-policy.md#development-configuration-selection) but do not activate it. Only `doctor --authenticated --actor ID --config FILE` adds a supervised project access check to discovery. Do not combine it with `--profile offline` or `--check-policy`. The default capability is `inspect`. Add `test` to enable sandboxed tests on an explicit CLI request. `packages` maps identifiers to:
 
 - `root`: `.` or a relative package directory. `linked: true` uses the explicit `--link PATH` directory as its base and records its Git revision. There is one linked source in v1. Use the external Phoenix package directory, not the same-named Flutter directory. After an approved cutover, configure a root inside Flutter and remove `linked`. There is no fallback.
 - `runner`: `flutter` for the FVM client or `dart` for a package using the Dart SDK bundled in a named Flutter release. Set exact `flutter` and `dart` versions together. Missing pins block that package. Standalone consumer SDK layouts are not supported yet. The toolkit runtime is independent.

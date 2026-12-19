@@ -1,6 +1,6 @@
 # appweval
 
-Offline test planning and execution for Flutter and Appwrite worktrees. `doctor` checks prerequisites. `plan` previews the checks. `verify` runs them in a Linux Bubblewrap sandbox and saves private JSON and Markdown evidence. No command authorizes a live backend.
+Offline test planning and execution for Flutter and Appwrite worktrees. `doctor` checks prerequisites. `plan` previews the checks. `verify` runs them in a Linux Bubblewrap sandbox and saves private JSON and Markdown evidence. Tests never use an Appwrite login. Supervised operations require explicit commands.
 
 For a small runnable example, start with [Task board](examples/task_board/README.md). It has a Flutter client, an offline Dart backend and a native Linux test. It needs no Appwrite project.
 
@@ -39,6 +39,18 @@ See [execution and evidence](docs/execution.md) for pilot commands, sandbox requ
 ## Appwrite CLI and fixtures
 
 Use the existing **Appwrite CLI** for resource deployment, fixtures, independent backend verification and cleanup. `appweval` orchestrates checks and evidence; appwlocal runs local functions. No Todo host package or custom service is needed. Deployment is a separate operator action, never part of `verify`. See the [CLI integration plan](IMPLEMENTATION_PLAN.md#appwrite-cli-is-the-backend-operations-tool).
+
+For approved development projects, sign in once from a trusted build in a private terminal. Supply the expected non-secret account ID independently of the project YAML:
+
+```bash
+cli=.dart_tool/appweval
+"$cli" login
+"$cli" doctor --config examples/task-board.yaml --authenticated --actor "$ACTOR"
+"$cli" operator preflight --config examples/rfg.yaml --actor "$ACTOR"
+"$cli" logout
+```
+
+`doctor` stays offline unless you pass `--authenticated --actor ID`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. RFG allows project identity reads only. School Report has no approved target yet. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
 
 To check a [multi-file development base](docs/target-policy.md#development-configuration-selection) offline, run `.dart_tool/appweval fixture preflight --todo --appwrite-config appwrite/dev.config.json` from the worktree root. Supply an existing relative path. This validates the link and resource includes without logging in or switching the active project.
 

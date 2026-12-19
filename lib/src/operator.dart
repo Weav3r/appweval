@@ -1,0 +1,255 @@
+part of 'fixtures.dart';
+
+// Preserve existing actor journals for the only approved mutation adapter.
+String _cliStore(String? actor) => actor == null
+    ? _CliFixture.store
+    : 'todo-${digest('appweval-todo:$actor')}';
+
+Map _inspectCli(FixtureCli cli, List<String> args) {
+  final result = cli([...args, '--raw']);
+  if (result.exit != 0 || result.output.length > 65536) {
+    block('CLI identity unavailable; check appweval login');
+  }
+  final value = jsonDecode(result.output);
+  if (value is! Map) block('Malformed CLI identity');
+  return value;
+}
+
+void checkCliIdentity(
+  FixtureCli cli, {
+  required String endpoint,
+  required String actor,
+  required String project,
+  required String organization,
+}) {
+  if (_inspectCli(cli, ['whoami'])['Endpoint'] != endpoint)
+    block('Unexpected CLI endpoint');
+  final account = _inspectCli(cli, ['account', 'get']);
+  if (account[r'$id'] != actor || account['status'] != true)
+    block('Unexpected CLI actor or account status');
+  final selected = _inspectCli(cli, ['project', 'get']);
+  if (selected[r'$id'] != project || selected['teamId'] != organization)
+    block('Unexpected CLI project or organization');
+}
+
+// Locate the native executable without running a shim, launcher or Node hook.
+String _binary(String root) {
+  final installs = Directory(
+    '${Platform.environment['HOME']}/.local/share/mise/installs/node',
+  );
+  final candidates = {
+    '/usr/bin/appwrite',
+    '/usr/local/bin/appwrite',
+    if (installs.existsSync())
+      for (final dir
+          in installs.listSync(followLinks: false).whereType<Directory>())
+        '${dir.path}/bin/appwrite',
+  };
+  for (final path in candidates) {
+    final launcher = File(path);
+    if (!launcher.existsSync()) continue;
+    final resolved = launcher.resolveSymbolicLinksSync();
+    final binary = resolved.endsWith('/appwrite-cli/run.js')
+        ? File(
+            '${File(resolved).parent.path}/node_modules/appwrite-cli-linux-x64/bin/appwrite',
+          )
+        : File(resolved);
+    if (!binary.existsSync() ||
+        binary.resolveSymbolicLinksSync() != binary.path ||
+        binary.path.startsWith('$root/') ||
+        binary.lengthSync() > 67108864)
+      continue;
+    if (sha256.convert(binary.readAsBytesSync()).toString() ==
+        '4ce3f67de758166b3a06e66b367c7724b4016d68b3995690f5f8c86ee861b664')
+      return binary.path;
+  }
+  block('Reviewed Linux Appwrite CLI 28.19.0 unavailable');
+}
+
+Future<void> _session({
+  String? action,
+  void Function(FixtureCli)? use,
+  required String root,
+}) async {
+  // One active account for the reviewed endpoint. Serialize login, logout and
+  // complete operations across projects, not just individual CLI invocations.
+  final key = 'cli-${digest(cliEndpoint)}';
+  final trees = [root, Directory.current.resolveSymbolicLinksSync()];
+  final home = privateState(key, trees);
+  final work = privateState('$key-work', trees);
+  final binary = _binary(root);
+  final lock = File(
+    local(work, 'operator.lock'),
+  ).openSync(mode: FileMode.append);
+  try {
+    lock.lockSync();
+    final environment = {
+      'HOME': home,
+      'PATH': '/usr/bin',
+      'APPWRITE_NO_UPDATE_CHECK': '1',
+      'NO_COLOR': '1',
+    };
+    ({int exit, String output}) invoke(List<String> argv) {
+      final result = Process.runSync(
+        '/usr/bin/timeout',
+        ['-k', '1', '20', binary, ...argv],
+        workingDirectory: work,
+        includeParentEnvironment: false,
+        environment: environment,
+        stderrEncoding: null,
+      );
+      return (exit: result.exitCode, output: result.stdout as String);
+    }
+
+    final version = invoke(['--version']);
+    if (version.exit != 0 ||
+        version.output.trim() != 'appwrite version 28.19.0')
+      block('Unexpected Appwrite CLI version');
+    if (action == null) {
+      use!(invoke);
+      return;
+    }
+    final process = await Process.start(
+      binary,
+      action == 'login' ? ['login', '--endpoint', cliEndpoint] : ['logout'],
+      mode: ProcessStartMode.inheritStdio,
+      workingDirectory: work,
+      includeParentEnvironment: false,
+      environment: environment,
+    );
+    if (await process.exitCode != 0)
+      block('Isolated Appwrite session operation failed');
+  } finally {
+    lock.closeSync();
+  }
+}
+
+Future<void> operatorCommand(
+  List<String> args,
+  Map<String, Object> report,
+) async {
+  report['profile'] = 'supervised';
+  report['liveBlocker'] = 'Unattended live operations remain disabled';
+  final root = Directory.current.resolveSymbolicLinksSync();
+  if (args.first == 'login' || args.first == 'logout') {
+    if (args.length != 1 ||
+        !stdin.hasTerminal ||
+        !stdout.hasTerminal ||
+        !stderr.hasTerminal)
+      block('Run login or logout alone in a private interactive terminal');
+    report['operation'] = args.first;
+    return _session(action: args.first, root: root);
+  }
+  final options = <String, String>{};
+  for (var i = 2; i < args.length; i++) {
+    final key = args[i];
+    if (!['--actor', '--config', '--run', '--approve'].contains(key) ||
+        options.containsKey(key) ||
+        ++i == args.length ||
+        args[i].startsWith('-'))
+      block('Invalid operator arguments');
+    options[key] = args[i];
+  }
+  final source = options['--config'];
+  if (source == null ||
+      !source.endsWith('.yaml') ||
+      FileSystemEntity.isLinkSync(source))
+    block('Select a reviewed --config YAML file');
+  final canonical = File(source).resolveSymbolicLinksSync();
+  DevelopmentLink? selection;
+  loadConfig(canonical, onDevelopment: (value) => selection = value);
+  final run = options['--run'];
+  final command = switch ((
+    args.elementAtOrNull(1),
+    run,
+    options['--approve'],
+  )) {
+    ('preflight', null, null) => ['fixture', 'preflight'],
+    ('pending', null, null) => ['fixture', 'pending'],
+    ('cycle', null, 'create-and-delete') => ['fixture', 'cycle'],
+    ('cleanup', final String id, null) => ['cleanup', '--run', id, '--dry-run'],
+    ('cleanup', final String id, 'delete') => [
+      'cleanup',
+      '--run',
+      id,
+      '--apply',
+    ],
+    ('verify-clean', final String id, null) => [
+      'fixture',
+      'verify-clean',
+      '--run',
+      id,
+    ],
+    _ => block(
+      'Expected preflight, pending, cycle --approve create-and-delete, cleanup or verify-clean',
+    ),
+  };
+  if (run != null && !_handle.hasMatch(run)) block('Invalid fixture handle');
+  return supervisedProject(
+    canonical,
+    selection,
+    options['--actor'],
+    report,
+    root: root,
+    command: command,
+    operation: args[1],
+  );
+}
+
+Future<void> supervisedProject(
+  String canonical,
+  DevelopmentLink? selection,
+  String? actor,
+  Map<String, Object> report, {
+  required String root,
+  List<String>? command,
+  String operation = 'identity',
+}) async {
+  if (actor == null ||
+      !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,35}$').hasMatch(actor))
+    block('Supply --actor ACCOUNT_ID');
+  if (selection == null) block('No Appwrite development configuration');
+  final project = selection.project;
+  final organization =
+      developmentOrganizations[project] ??
+      block('Development project not allowlisted');
+  final link = ProjectLink.validate(
+    File(canonical).parent.path,
+    selection.config,
+    project,
+    cliEndpoint,
+  );
+  report.addAll({
+    'profile': 'supervised',
+    'operation': operation,
+    'developmentProject': project,
+    'liveBlocker': 'Unattended live operations remain disabled',
+  });
+  final hasAdapter = project == 'appweval-todo';
+  if (!hasAdapter && operation != 'identity' && operation != 'preflight')
+    block('No approved fixture adapter for this project');
+  if (operation == 'pending') {
+    report['pending'] = _pending(_cliStore(actor), _CliFixture.read);
+    return;
+  }
+  await _session(
+    root: root,
+    use: (invoke) {
+      ({int exit, String output}) cli(List<String> args) =>
+          invoke(link.arguments(args));
+      if (command == null || !hasAdapter) {
+        checkCliIdentity(
+          cli,
+          endpoint: cliEndpoint,
+          actor: actor,
+          project: project,
+          organization: organization,
+        );
+        report['identity'] = 'verified project access only';
+        report['fixtureAccess'] = 'not verified';
+        return;
+      }
+      fixtureCommand(command, report, operatorId: actor, cli: cli);
+    },
+  );
+}

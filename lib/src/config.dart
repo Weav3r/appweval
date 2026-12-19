@@ -49,7 +49,13 @@ List<String> paths(Object? value) {
   return value.map((e) => relative(e)).toList();
 }
 
-Map<String, Map> loadConfig(String path, {bool execution = false}) {
+typedef DevelopmentLink = ({String project, String config});
+
+Map<String, Map> loadConfig(
+  String path, {
+  bool execution = false,
+  void Function(DevelopmentLink)? onDevelopment,
+}) {
   final text = readSmall(path);
   Object? yaml;
   try {
@@ -57,7 +63,16 @@ Map<String, Map> loadConfig(String path, {bool execution = false}) {
   } catch (_) {
     block('Invalid YAML'); // Parser exceptions may contain private input.
   }
-  final config = fields(yaml, {'version', 'profiles', 'packages'});
+  final config = fields(yaml, {'version', 'profiles', 'packages', 'appwrite'});
+  if (config.containsKey('appwrite')) {
+    final link = fields(config['appwrite'], {'project', 'config'});
+    final project = link['project'];
+    if (project is! String ||
+        !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,35}$').hasMatch(project))
+      block('Invalid development project');
+    final base = relative(link['config']);
+    onDevelopment?.call((project: project, config: base));
+  }
   if (config['version'] is! int || config['version'] != 1)
     block('Expected config version 1');
   final profiles = fields(config['profiles'], {'offline'});

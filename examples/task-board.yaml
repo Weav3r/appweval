@@ -1,4 +1,7 @@
 version: 1
+appwrite:
+  project: appweval-todo
+  config: task_board/appwrite.config.json
 profiles:
   offline: [inspect, test]
 packages:
