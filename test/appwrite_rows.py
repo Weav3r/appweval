@@ -47,6 +47,11 @@ resource_paths = {
 }
 resources = {kind: {} for kind, _, _ in resource_paths.values()}
 changes = []
+worker_path = '/v1/functions/fixture-worker/executions'
+
+
+def children(handle):
+    return ['d' + str(i) + handle[3:] for i in range(3)]
 
 
 class Tables(BaseHTTPRequestHandler):
@@ -64,8 +69,45 @@ class Tables(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def inventory(self, url, key, records):
+        query = parse_qs(url.query)
+        args = [json.loads(query[f'queries[{i}]'][0]) for i in range(len(query))]
+        if key != 'executions':
+            q = args.pop(0)
+            assert q['method'] == 'equal' and q['attribute'] in ('$id', 'userId', 'runId', 'primaryId')
+            records = [r for r in records if r[q['attribute']] in q['values']]
+        assert args.pop(0) == {'method': 'orderAsc', 'attribute': '$id'}
+        assert args.pop(0) == {'method': 'limit', 'values': [2]}
+        ordered = sorted(records, key=lambda r: r['$id'])
+        total = len(ordered)
+        if args:
+            cursor, = args
+            assert cursor['method'] == 'cursorAfter'
+            after, = cursor['values']
+            start = [r['$id'] for r in ordered].index(after) + 1
+            if total == 3 and key == 'rows':
+                if fault == 'short-page':
+                    start = total
+                if fault == 'stalled':
+                    start -= 1
+                    ordered = ordered[:start + 1]
+                if fault == 'count-drift':
+                    total -= 1
+            ordered = ordered[start:]
+        return self.reply(200, {'total': total, key: ordered[:2]})
+
     def resource_request(self, url):
+        global fault
         if self.command == 'GET':
+            if url.path == worker_path.removesuffix('/executions'):
+                return self.reply(200, {'$id': 'fixture-worker', 'logging': fault != 'blind-worker',
+                                        'deploymentId': 'other' if fault == 'worker-drift' else 'fixture-build'})
+            if url.path == worker_path:
+                jobs = [{'$id': f'job{i}', 'functionId': 'fixture-worker', 'deploymentId': 'fixture-build',
+                         'status': 'completed'} for i in range(3)]
+                if fault in ('waiting', 'processing', 'unknown'):
+                    jobs[-1]['status'] = fault
+                return self.inventory(url, 'executions', jobs)
             if url.path == team_path:
                 return self.reply(200, {'$id': 'borrowed-team', 'name': 'Synthetic team',
                                         '$createdAt': '2025-01-01T00:00:00Z' if fault != 'replaced-team' else '2026-01-01T00:00:00Z'})
@@ -78,27 +120,31 @@ class Tables(BaseHTTPRequestHandler):
         kind, key, param = resource_paths[path]
         records = resources[kind]
         if self.command == 'GET':
-            query = parse_qs(url.query)
-            assert list(query) == ['queries[0]']
-            q = json.loads(query['queries[0]'][0])
-            assert q['method'] == 'equal' and q['attribute'] in ('$id', 'userId', 'runId')
-            handle, = q['values']
-            matches = [r for r in records.values() if r[q['attribute']] == handle]
-            return self.reply(200, {'total': len(matches), key: matches})
+            return self.inventory(url, key, records.values())
         if self.command == 'DELETE':
-            handle = url.path.split('/')[-1]
-            assert kind == next(k for k in reversed(resources) if handle in resources[k])
+            record_id = url.path.split('/')[-1]
+            handle = records[record_id]['runId'] if kind == 'dependent' else record_id
+            pending = [i for i in children(handle) if i in resources['dependent']]
+            if pending:
+                assert kind == 'dependent' and record_id == pending[-1]
+            else:
+                assert kind == next(k for k in reversed(resources) if handle in resources[k])
             if fault == 'refuse-primary' and kind == 'primary':
                 return self.reply(403, {'message': 'refused'})
-            del records[handle]
+            del records[record_id]
+            if fault == 'worker-starts' or (fault == 'worker-at-end' and kind == 'actor'):
+                fault = 'processing'
             changes.append(('delete', kind, handle))
             return self.reply(204)
         assert self.command == 'POST'
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        handle = body[param]
+        record_id = body[param]
+        handle = body['data']['runId'] if kind == 'dependent' else record_id
         assert re.fullmatch('fx-[a-f0-9]{32}', handle)
         assert kind == next(k for k in resources if handle not in resources[k])
-        row = {'$id': handle, '$createdAt': '2026-01-01T12:00:00Z'}
+        if kind == 'dependent':
+            assert record_id == next(i for i in children(handle) if i not in records)
+        row = {'$id': record_id, '$createdAt': '2026-01-01T12:00:00Z'}
         if kind == 'actor':
             assert body == {'userId': handle, 'name': handle}
             row.update(name=handle, status=True, labels=[])
@@ -109,11 +155,11 @@ class Tables(BaseHTTPRequestHandler):
             data = dict(runId=handle, actorId=handle, teamId='borrowed-team')
             if kind == 'dependent':
                 data['primaryId'] = handle
-            assert body == dict(rowId=handle, data=data, permissions=[f'read("user:{handle}")'])
+            assert body == dict(rowId=record_id, data=data, permissions=[f'read("user:{handle}")'])
             row.update(data)
             row.update({'$databaseId': 'lifecycle', '$tableId': kind, '$sequence': str(len(changes)+1),
                         '$permissions': body['permissions']})
-        records[handle] = row
+        records[record_id] = row
         changes.append(('create', kind, handle))
         return self.reply(201, row)
 
@@ -150,7 +196,7 @@ class Tables(BaseHTTPRequestHandler):
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else selected_project,
                                     'teamId': 'wrong' if fault == 'team' else expected_team})
         assert selected_project == project
-        if url.path.startswith(('/v1/users', team_path, resource_db)):
+        if url.path.startswith(('/v1/users', team_path, resource_db, '/v1/functions/fixture-worker')):
             return self.resource_request(url)
         if self.command == 'POST' and url.path.startswith('/v1/databases/'):
             wire.append((url.path, json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
@@ -300,9 +346,9 @@ def test_resources():
             args.extend(['--run', handle])
         invoke(args, 77, dict(cli_env, FIXTURE_TEST_STOP=stop))
 
-    order = list(resources)
-    assert multi('fixture plan')['borrowed'] == ['team']
-    for fault in ('replaced-team', 'expired', 'project'):
+    order = [*resources, 'dependent', 'dependent']
+    assert multi('fixture plan')['borrowed'] == ['team', 'worker']
+    for fault in ('replaced-team', 'expired', 'project', 'blind-worker', 'worker-drift', 'processing'):
         multi('fixture preflight', expected=2)
         multi('fixture cycle', expected=2)
         assert not changes and not multi('fixture pending')['pending']
@@ -321,13 +367,15 @@ def test_resources():
     multi('fixture prepare', handle)
     multi('fixture verify', handle)
     before = len(requests)
-    fault = 'replaced-team'
-    multi('cleanup --apply', handle, 3)
+    for fault in ('replaced-team', 'short-page', 'stalled', 'count-drift', 'waiting', 'processing', 'unknown'):
+        multi('cleanup --dry-run', handle, 2)
+        multi('cleanup --apply', handle, 3)
     fault = None
+    last_child = children(handle)[-1]
     for kind, field, value in [('actor', 'status', False), ('membership', 'confirm', False),
                                ('membership', 'roles', ['owner']), ('primary', '$sequence', '99999'),
                                ('dependent', 'primaryId', neighbor), ('primary', '$permissions', [])]:
-        item = resources[kind][handle]
+        item = resources[kind][last_child if kind == 'dependent' else handle]
         old = item[field]
         item[field] = value
         multi('fixture verify', handle, 2)
@@ -335,25 +383,35 @@ def test_resources():
         multi('cleanup --apply', handle, 3)
         item[field] = old
     assert all(method == 'GET' for method, _ in requests[before:])
-    dependent = resources['dependent'][handle].copy()
+    dependent = resources['dependent'][last_child].copy()
     interrupt('cleanup --apply', 'deleted', handle)
     preview = multi('cleanup --dry-run', handle)
     assert preview['phase'] == 'deleting' and preview['cleanupOrder'] == order[-2::-1]
+    fault = 'worker-starts'
+    assert multi('cleanup --apply', handle, 3)['cleanup'] == 'unresolved'
+    assert fault == 'processing' and children(handle)[0] in resources['dependent']
+    assert handle in resources['primary']
     fault = 'refuse-primary'
     assert multi('cleanup --apply', handle, 3)['cleanup'] == 'unresolved'
     fault = None
-    resources['dependent'][handle] = dependent
+    resources['dependent'][last_child] = dependent
     before = len(requests)
     multi('cleanup --apply', handle, 3)
     assert all(method == 'GET' for method, _ in requests[before:])
-    del resources['dependent'][handle]  # external resolution of late residue
+    del resources['dependent'][last_child]  # external resolution of late residue
     multi('cleanup --apply', handle)
     multi('cleanup --apply', handle)
     multi('fixture verify-clean', handle)
     assert [(op,k) for op,k,h in changes if h == handle] == (
         [('create', k) for k in order] + [('delete', k) for k in reversed(order)])
     assert json.dumps(resources, sort_keys=True) == snapshot
+    fault = 'worker-at-end'
+    assert multi('cleanup --apply', neighbor, 3)['cleanup'] == 'unresolved'
+    assert not any(resources.values()) and multi('fixture pending')['pending'] == [neighbor]
+    fault = None
+    before = len(requests)
     multi('cleanup --apply', neighbor)
+    assert all(method == 'GET' for method, _ in requests[before:])
     assert not any(resources.values()) and not multi('fixture pending')['pending']
     interrupt('fixture prepare', 'unconfirmed')
     lost, = multi('fixture pending')['pending']
@@ -361,7 +419,7 @@ def test_resources():
     multi('fixture prepare', lost, 2)
     multi('cleanup --apply', lost, 3)
     assert len(requests) == before and lost in resources['membership']
-    print('PASS: multi-resource cycles, prerequisite drift, recovery, quarantine and borrowed team')
+    print('PASS: paginated resource cycles, worker checks, drift, recovery, quarantine and borrowed team')
 
 
 wire = []

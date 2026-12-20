@@ -66,9 +66,15 @@ class LoopbackResources implements FixtureResources {
     if (kind == FixtureResource.dependent) 'primaryId': id,
   };
 
-  String _validate(FixtureResource kind, String id, Map item) {
+  String _rowId(FixtureSlot slot, String handle) =>
+      slot.kind == FixtureResource.dependent
+      ? 'd${slot.index}${handle.substring(3)}'
+      : handle;
+
+  String _validate(FixtureSlot slot, String id, Map item) {
+    final kind = slot.kind;
     final created = item[r'$createdAt'];
-    if (item[r'$id'] != id ||
+    if (item[r'$id'] != _rowId(slot, id) ||
         created is! String ||
         DateTime.tryParse(created)?.isUtc != true)
       _reject();
@@ -99,8 +105,54 @@ class LoopbackResources implements FixtureResources {
     return created;
   }
 
+  List<Map> _pages(List<String> args, String key, int maximum) =>
+      fixtureInventory(
+        key: key,
+        maximum: maximum,
+        pageSize: 2,
+        fetch: (after) => _read([
+          ...args,
+          '--queries',
+          jsonEncode({'method': 'orderAsc', 'attribute': r'$id'}),
+          '--queries',
+          jsonEncode({
+            'method': 'limit',
+            'values': [2],
+          }),
+          if (after != null) ...[
+            '--queries',
+            jsonEncode({
+              'method': 'cursorAfter',
+              'values': [after],
+            }),
+          ],
+        ]),
+      );
+
   @override
-  String? inspect(FixtureResource kind, String handle) {
+  void checkWorkerIdle() {
+    const worker = 'fixture-worker';
+    const deployment = 'fixture-build';
+    final meta = _read(['functions', 'get', '--function-id', worker]);
+    if (meta[r'$id'] != worker ||
+        meta['deploymentId'] != deployment ||
+        meta['logging'] != true)
+      _reject();
+    final executions = _pages(
+      ['functions', 'list-executions', '--function-id', worker],
+      'executions',
+      32,
+    );
+    for (final job in executions) {
+      if (job['functionId'] != worker ||
+          job['deploymentId'] != deployment ||
+          job['status'] != 'completed')
+        _reject();
+    }
+  }
+
+  @override
+  List<String?> inspect(FixtureResource kind, String handle) {
     final (args, key, field) = switch (kind) {
       FixtureResource.actor => (['users', 'list'], 'users', r'$id'),
       FixtureResource.membership => (
@@ -121,35 +173,45 @@ class LoopbackResources implements FixtureResources {
         'runId',
       ),
     };
-    String? stamp;
-    for (final attribute in {field, r'$id'}) {
-      final page = _read([
+    final ids = [
+      for (var i = 0; i < kind.count; i++)
+        _rowId((kind: kind, index: i), handle),
+    ];
+    List<String?>? previous;
+    for (final attribute in {
+      field,
+      if (kind == FixtureResource.dependent) 'primaryId',
+      r'$id',
+    }) {
+      final query = [
         ...args,
         '--queries',
         jsonEncode({
           'method': 'equal',
           'attribute': attribute,
-          'values': [handle],
+          'values': attribute == r'$id' ? ids : [handle],
         }),
-      ]);
-      final items = page[key];
-      if (items is! List ||
-          items.length > 1 ||
-          page['total'] is! int ||
-          page['total'] != items.length)
-        _reject();
-      if (items.isNotEmpty && items.single is! Map) _reject();
-      final current = items.isEmpty
-          ? null
-          : _validate(kind, handle, items.single);
-      if (attribute != field && current != stamp) _reject();
-      stamp = current;
+      ];
+      final items = _pages(query, key, kind.count);
+      final current = List<String?>.filled(kind.count, null);
+      for (final item in items) {
+        final index = ids.indexOf(item[r'$id']);
+        if (index < 0) _reject();
+        current[index] = _validate((kind: kind, index: index), handle, item);
+      }
+      if (previous != null) {
+        for (var i = 0; i < kind.count; i++) {
+          if (previous[i] != current[i]) _reject();
+        }
+      }
+      previous = current;
     }
-    return stamp;
+    return previous!;
   }
 
   @override
-  String create(FixtureResource kind, String handle) {
+  String create(FixtureSlot slot, String handle) {
+    final kind = slot.kind;
     final args = switch (kind) {
       FixtureResource.actor => [
         'users',
@@ -179,18 +241,19 @@ class LoopbackResources implements FixtureResources {
         '--table-id',
         kind.name,
         '--row-id',
-        handle,
+        _rowId(slot, handle),
         '--data',
         jsonEncode(_data(kind, handle)),
         '--permissions',
         'read("user:$handle")',
       ],
     };
-    return _validate(kind, handle, _read(args));
+    return _validate(slot, handle, _read(args));
   }
 
   @override
-  void delete(FixtureResource kind, String handle) {
+  void delete(FixtureSlot slot, String handle) {
+    final kind = slot.kind;
     final args = switch (kind) {
       FixtureResource.actor => ['users', 'delete', '--user-id', handle],
       FixtureResource.membership => [
@@ -209,7 +272,7 @@ class LoopbackResources implements FixtureResources {
         '--table-id',
         kind.name,
         '--row-id',
-        handle,
+        _rowId(slot, handle),
       ],
     };
     // The lifecycle verifies absence even when the CLI reports an error.

@@ -322,6 +322,7 @@ void fixtureCommand(
       if (flags.contains('--todo') || configPath != null)
         block('Unexpected resource target');
       resources.checkContext();
+      resources.checkWorkerIdle();
       report['profile'] = 'offline-appwrite-cli';
       return;
     }

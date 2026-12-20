@@ -2,25 +2,83 @@ part of 'fixtures.dart';
 
 /// Dependency order for the offline multi-resource contract. The team is
 /// borrowed: there is deliberately no team allocation or deletion operation.
-enum FixtureResource { actor, membership, primary, dependent }
+enum FixtureResource {
+  actor,
+  membership,
+  primary,
+  dependent(3);
+
+  const FixtureResource([this.count = 1]);
+  final int count;
+}
+
+typedef FixtureSlot = ({FixtureResource kind, int index});
+
+/// Read a bounded inventory in ascending ID order before acting on any item.
+/// Never reuse a cursor after deletion. A changing total or stalled cursor is
+/// not evidence of absence. Require an empty terminal page for nonempty scans.
+List<Map> fixtureInventory({
+  required Map Function(String? after) fetch,
+  required String key,
+  required int pageSize,
+  required int maximum,
+}) {
+  final items = <Map>[];
+  String? after;
+  int? total;
+  while (true) {
+    final page = fetch(after);
+    final batch = page[key];
+    final size = page['total'];
+    if (size is! int ||
+        size < 0 ||
+        size > maximum ||
+        total != null && total != size ||
+        batch is! List ||
+        batch.length > pageSize ||
+        items.length + batch.length > size) {
+      block('Inconsistent fixture inventory');
+    }
+    total = size;
+    if (batch.isEmpty) {
+      if (items.length != total) block('Incomplete fixture inventory');
+      return items;
+    }
+    for (final item in batch) {
+      if (item is! Map) block('Invalid fixture inventory item');
+      final id = item[r'$id'];
+      if (id is! String ||
+          !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$').hasMatch(id) ||
+          after != null && id.compareTo(after) <= 0) {
+        block('Invalid fixture cursor');
+      }
+      after = id;
+      items.add(item);
+    }
+  }
+}
 
 /// Trusted adapter, not a manifest or a command supplied by a checkout.
 /// Reads validate scope, relations, access and data, returning a stable
-/// incarnation stamp. Only an authoritative empty inventory may return null.
+/// incarnation stamp per slot, or null only for verified absence.
 abstract interface class FixtureResources {
   void checkContext();
-  String? inspect(FixtureResource kind, String handle);
-  String create(FixtureResource kind, String handle);
-  void delete(FixtureResource kind, String handle);
+  void checkWorkerIdle();
+  List<String?> inspect(FixtureResource kind, String handle);
+  String create(FixtureSlot slot, String handle);
+  void delete(FixtureSlot slot, String handle);
 }
 
 class _ResourceFixture implements FixtureAdapter {
   static const store = 'offline-resource-fixtures';
-  static const kinds = FixtureResource.values;
+  static final slots = [
+    for (final kind in FixtureResource.values)
+      for (var i = 0; i < kind.count; i++) (kind: kind, index: i),
+  ];
   static final blueprint = <String, Object>{
-    'owned': [for (final kind in kinds) kind.name],
-    'borrowed': ['team'],
-    'cleanupOrder': [for (final kind in kinds.reversed) kind.name],
+    'owned': [for (final slot in slots) slot.kind.name],
+    'borrowed': ['team', 'worker'],
+    'cleanupOrder': [for (final slot in slots.reversed) slot.kind.name],
   };
   final String id;
   final File file;
@@ -45,10 +103,10 @@ class _ResourceFixture implements FixtureAdapter {
       'stamps',
     });
     final saved = state['stamps'];
-    if (state['version'] != 1 ||
+    if (state['version'] != 2 ||
         state['id'] != id ||
         saved is! List ||
-        saved.length > kinds.length ||
+        saved.length > slots.length ||
         saved.any(
           (s) => s is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(s),
         )) {
@@ -56,8 +114,8 @@ class _ResourceFixture implements FixtureAdapter {
     }
     final valid = switch (state['phase']) {
       'preparing' => true,
-      'allocating' => saved.length < kinds.length,
-      'ready' => saved.length == kinds.length,
+      'allocating' => saved.length < slots.length,
+      'ready' => saved.length == slots.length,
       'deleting' => saved.isNotEmpty,
       'cleaning' => true,
       'checking' || 'clean' => saved.isEmpty,
@@ -69,7 +127,7 @@ class _ResourceFixture implements FixtureAdapter {
 
   void _save(String next) {
     _commit(file, id, {
-      'version': 1,
+      'version': 2,
       'id': id,
       'phase': next,
       'stamps': stamps,
@@ -77,10 +135,12 @@ class _ResourceFixture implements FixtureAdapter {
     phase = next;
   }
 
-  String _digest(FixtureResource kind, String stamp) {
+  String _digest(FixtureSlot slot, String stamp) {
     if (stamp.isEmpty) block('Missing resource identity');
     return sha256
-        .convert(utf8.encode(jsonEncode([id, kind.name, stamp])))
+        .convert(
+          utf8.encode(jsonEncode([id, slot.kind.name, slot.index, stamp])),
+        )
         .toString();
   }
 
@@ -89,19 +149,28 @@ class _ResourceFixture implements FixtureAdapter {
   int _inventory() {
     resources.checkContext();
     var count = stamps.length;
-    for (final kind in kinds) {
-      final stamp = resources.inspect(kind, id);
-      if (kind.index >= stamps.length) {
+    final inventory = {
+      for (final kind in FixtureResource.values) kind: _inspect(kind),
+    };
+    for (var i = 0; i < slots.length; i++) {
+      final slot = slots[i];
+      final stamp = inventory[slot.kind]![slot.index];
+      if (i >= stamps.length) {
         if (stamp != null) block('Unexpected fixture resource');
-      } else if (stamp == null &&
-          phase == 'deleting' &&
-          kind.index == count - 1) {
+      } else if (stamp == null && phase == 'deleting' && i == count - 1) {
         count--;
-      } else if (stamp == null || _digest(kind, stamp) != stamps[kind.index]) {
+      } else if (stamp == null || _digest(slot, stamp) != stamps[i]) {
         block('Fixture resource missing or replaced');
       }
     }
+    resources.checkWorkerIdle();
     return count;
+  }
+
+  List<String?> _inspect(FixtureResource kind) {
+    final result = resources.inspect(kind, id);
+    if (result.length != kind.count) block('Incomplete resource inspection');
+    return result;
   }
 
   @override
@@ -111,13 +180,13 @@ class _ResourceFixture implements FixtureAdapter {
   void prepare() {
     if (phase == 'ready') return verify();
     if (phase != 'preparing') block('Cannot resume resource allocation');
-    while (stamps.length < kinds.length) {
+    while (stamps.length < slots.length) {
       _inventory();
-      final kind = kinds[stamps.length];
+      final slot = slots[stamps.length];
       _save('allocating');
-      final stamp = _digest(kind, resources.create(kind, id));
-      final observed = resources.inspect(kind, id);
-      if (observed == null || _digest(kind, observed) != stamp) {
+      final stamp = _digest(slot, resources.create(slot, id));
+      final observed = _inspect(slot.kind)[slot.index];
+      if (observed == null || _digest(slot, observed) != stamp) {
         block('Resource allocation unconfirmed');
       }
       stamps.add(stamp);
@@ -144,11 +213,11 @@ class _ResourceFixture implements FixtureAdapter {
       return;
     }
     while (stamps.isNotEmpty) {
-      final kind = kinds[stamps.length - 1];
+      final slot = slots[stamps.length - 1];
       if (count == stamps.length) {
         _save('deleting');
-        resources.delete(kind, id);
-        if (resources.inspect(kind, id) != null) block('Resource remains');
+        resources.delete(slot, id);
+        if (_inspect(slot.kind)[slot.index] != null) block('Resource remains');
       }
       stamps.removeLast();
       _save('cleaning');
@@ -175,7 +244,8 @@ class _ResourceFixture implements FixtureAdapter {
         'remaining': count,
       'cleanupOrder': [
         if (phase != 'allocating')
-          for (final kind in kinds.sublist(0, count).reversed) kind.name,
+          for (final slot in slots.take(count).toList().reversed)
+            slot.kind.name,
       ],
     };
   }

@@ -7,6 +7,86 @@ void check(bool ok, String message) {
   if (!ok) throw StateError(message);
 }
 
+void checkInventory() {
+  Map page(int total, List<String> ids) => {
+    'total': total,
+    'rows': [
+      for (final id in ids) {r'$id': id},
+    ],
+  };
+
+  final cursors = <String?>[];
+  List<Map> scan(List<Map> pages) {
+    cursors.clear();
+    return fixtureInventory(
+      key: 'rows',
+      pageSize: 2,
+      maximum: 4,
+      fetch: (after) {
+        cursors.add(after);
+        return pages[cursors.length - 1];
+      },
+    );
+  }
+
+  final valid = scan([
+    page(3, ['a']),
+    page(3, ['b', 'c']),
+    page(3, []),
+  ]);
+  check(valid.length == 3 && cursors.join(',') == 'null,a,c', 'Cursor chain');
+  check(scan([page(0, [])]).isEmpty, 'Empty inventory');
+  for (final malformed in <List<Map>>[
+    [{}],
+    [
+      {'total': '0', 'rows': []},
+    ],
+    [
+      {
+        'total': 1,
+        'rows': [null],
+      },
+    ],
+    [page(-1, [])],
+    [
+      page(5, ['a']),
+    ],
+    [
+      page(3, ['a', 'b', 'c']),
+    ],
+    [
+      page(1, ['../a']),
+    ],
+    [
+      page(2, ['b', 'a']),
+    ],
+    [
+      page(2, ['a']),
+      page(2, ['a']),
+    ],
+    [
+      page(2, ['a']),
+      page(2, []),
+    ],
+    [
+      page(2, ['a']),
+      page(1, []),
+    ],
+    [
+      page(1, ['a']),
+      page(1, ['b']),
+    ],
+  ]) {
+    try {
+      scan(malformed);
+      throw StateError('Malformed inventory accepted');
+    } on FormatException {
+      // Reject the bad page without following another cursor.
+      check(cursors.length == malformed.length, 'Unexpected page count');
+    }
+  }
+}
+
 Future<void> main(List<String> args) async {
   // Interrupt a real process after a committed allocation or retirement, not
   // before entering the adapter. There is no fault injection flag on the CLI.
@@ -21,6 +101,7 @@ Future<void> main(List<String> args) async {
     );
     throw StateError('Expected interruption');
   }
+  checkInventory();
   final cli = File(args.single).absolute.path;
   final home = Directory.systemTemp.createTempSync('appweval-fixture-');
   final env = {'HOME': home.path, 'DART_SUPPRESS_ANALYTICS': 'true'};
