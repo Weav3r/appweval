@@ -192,7 +192,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Build the isolated RFG Linux debug app and confirm its window opens offline.
 - [x] Verify offline Linux navigation from phone to email sign-in with evaluator-only fallback fonts.
 - [x] Upload the full RFG `awr_func` and independently verify the initially inactive Dart 3.5 build with no execution grants or service scopes.
-- [ ] Verify the deployed caller mapping before the approved Linux journey. Retire run-owned fixtures and credentials after testing. See `PROGRESS.md` for the activation history.
+- [x] Verify the deployed caller mapping before the approved Linux journey. Retire run-owned fixtures and credentials after testing. See `PROGRESS.md` for the activation history.
 - [ ] Review full-router logging and permissions, configure synthetic caller mapping and verify controlled activation.
 - [ ] Verify the authenticated Linux journey and both runtime targets. Android is not a prerequisite for Linux testing.
 - [ ] Verify the existing swipe-based present/absent vote flow. Do not assume an open-window rule. Test vote persistence, duplicate submissions, self-vote and assembly eligibility, five-vote UTC daily cap, and independent storage assertions.
@@ -205,7 +205,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ### RFG: crowdsourced attendance vote
 
-- [ ] Use synthetic same-assembly members and candidate data; inspect the real `POST /votes` implementation and test the swipe-right present and swipe-left absent paths.
+- [x] Use synthetic same-assembly members and candidate data; inspect the real `POST /votes` implementation and test the swipe-right present and swipe-left absent paths. Both required a disposable controller fix (see `PROGRESS.md`).
+- [ ] Land and regression-test the suggestion parsing fix in the isolated RFG checkout and repeat without the disposable patch.
 - [ ] Submit through Flutter, independently verify the deterministic persisted vote, retry and confirm exactly one vote. Test self-vote, cross-assembly and weighted eligibility refusals, duplicate behavior and the five-vote UTC-day cap.
 - [ ] Check UTC date filtering and visible errors for refused votes. Do not send real notifications.
 
