@@ -206,7 +206,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 ### RFG: crowdsourced attendance vote
 
 - [x] Use synthetic same-assembly members and candidate data; inspect the real `POST /votes` implementation and test the swipe-right present and swipe-left absent paths. Both required a disposable controller fix (see `PROGRESS.md`).
-- [ ] Land and regression-test the suggestion parsing fix in the isolated RFG checkout and repeat without the disposable patch.
+- [ ] Repeat the Linux journey without a disposable patch once RFG resolves the [SDK parsing issue](docs/pilots.md#deferred-rfg-issue-attendance-suggestions-after-the-flutter-sdk-upgrade). Controller changes are outside appweval scope.
 - [ ] Submit through Flutter, independently verify the deterministic persisted vote, retry and confirm exactly one vote. Test self-vote, cross-assembly and weighted eligibility refusals, duplicate behavior and the five-vote UTC-day cap.
 - [ ] Check UTC date filtering and visible errors for refused votes. Do not send real notifications.
 

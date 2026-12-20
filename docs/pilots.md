@@ -37,6 +37,14 @@ Review `scripts/build_dev_apk.sh`, `.handoff/care-dev-sample-fixtures.md` and `a
 
 **Proposed acceptance:** confirm attendance through Flutter for an eligible member in an open window. Independently verify one stored confirmation, reopen and retry, then verify the count is still one. Deny access from a second assembly. Show a visible rejection for a closed window or ineligible member and verify no write. Existing filtering, submission-gate and router tests do not prove this journey.
 
+### Deferred RFG issue: attendance suggestions after the Flutter SDK upgrade
+
+The Linux pilot exercised swipe voting, not the proposed confirmation window above. The function returned five valid candidates, but the unmodified screen showed no cards. In `lib/features/dashboard/presentation/attendance/`, `repository/attendance_repo.dart` returns `document.data`. `AttendanceVotingNotifier.build()` in `controller/attendance_controller.dart` then reads `item['data']` again and throws `AttendanceRequestException` because the profile fields are already at the top level.
+
+RFG commit `50d764f` upgraded the Flutter `appwrite` package from 13.0.0 to 20.3.3. In `lib/src/models/document.dart`, `Document.fromMap()` changed from `data: map` to `data: map["data"] ?? map`. For the same wrapped input, the newer SDK removes the wrapper. This explains the observed failure without establishing any change in Appwrite Server 1.8.x versus 1.9.x.
+
+A disposable build accepted the unwrapped profiles and submitted five independently verified votes. The unmodified client remains blocked. Audit and fix affected controllers in RFG separately. Only attendance was confirmed. Do not add response normalization to appweval or count the patched run as an unmodified pass.
+
 ## Shared release gate
 
 For each journey, prove an intentionally wrong expectation fails at the intended step, restore it and rerun. Require two clean runs and one in another worktree with independently verified teardown, no cross-run data and no manual intervention after provisioning. No pilot is approved for live execution.
