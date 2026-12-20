@@ -191,7 +191,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Add and test a dedicated Flutter target in the isolated RFG worktree (`7dfb55f`, `RFG_APPWEVAL=true`).
 - [x] Build the isolated RFG Linux debug app and confirm its window opens offline.
 - [x] Verify offline Linux navigation from phone to email sign-in with evaluator-only fallback fonts.
-- [x] Upload the full RFG `awr_func` and independently verify the inactive Dart 3.5 build with no execution grants or service scopes.
+- [x] Upload the full RFG `awr_func` and independently verify the initially inactive Dart 3.5 build with no execution grants or service scopes.
+- [ ] Verify the deployed caller mapping before the approved Linux journey. Retire run-owned fixtures and credentials after testing. See `PROGRESS.md` for the activation history.
 - [ ] Review full-router logging and permissions, configure synthetic caller mapping and verify controlled activation.
 - [ ] Verify the authenticated Linux journey and both runtime targets. Android is not a prerequisite for Linux testing.
 - [ ] Verify the existing swipe-based present/absent vote flow. Do not assume an open-window rule. Test vote persistence, duplicate submissions, self-vote and assembly eligibility, five-vote UTC daily cap, and independent storage assertions.
