@@ -48,6 +48,9 @@ resource_paths = {
 resources = {kind: {} for kind, _, _ in resource_paths.values()}
 changes = []
 worker_path = '/v1/functions/fixture-worker/executions'
+# CLI wire-format probe only. No client session is issued by this fake.
+dummy_token = 'syntheticprobe01'
+actor_sessions = [{'$id': sid, 'userId': 'session-probe'} for sid in ('unrelated', 'owned')]
 
 
 def children(handle):
@@ -229,6 +232,18 @@ class Tables(BaseHTTPRequestHandler):
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else selected_project,
                                     'teamId': 'wrong' if fault == 'team' else expected_team})
         assert selected_project == project
+        if url.path == '/v1/users/session-probe/tokens':
+            assert self.command == 'POST'
+            body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            assert body == {'expire': 60, 'length': len(dummy_token)}
+            return self.reply(201, {'$id': 'probe-token', 'userId': 'session-probe', 'secret': dummy_token})
+        if url.path == '/v1/users/session-probe/sessions':
+            assert self.command == 'GET'
+            return self.reply(200, {'total': len(actor_sessions), 'sessions': actor_sessions})
+        if url.path == '/v1/users/session-probe/sessions/owned':
+            assert self.command == 'DELETE' and actor_sessions[-1]['$id'] == 'owned'
+            actor_sessions.pop()
+            return self.reply(204)
         if url.path.startswith(('/v1/users', team_path, resource_db, '/v1/functions/fixture-worker')):
             return self.resource_request(url)
         if self.command == 'POST' and url.path.startswith('/v1/databases/'):
@@ -353,7 +368,8 @@ def invoke(args, expected=0, env=None):
     assert result.returncode == expected, (args[:3], result.returncode, expected, len(created), len(deleted))
     # `logout` prints the account email. Keep all CLI output private and only
     # expose the sanitized fixture command report to the surrounding tests.
-    assert all(value.encode() not in result.stdout + result.stderr for value in (password, 'dummy-test-session'))
+    assert all(value.encode() not in result.stdout + result.stderr
+               for value in (password, 'dummy-test-session', dummy_token))
     if args[0] == '/fixtures':
         assert email.encode() not in result.stdout + result.stderr
     return result.stdout
@@ -368,6 +384,27 @@ def fixture(command, handle=None, expected=0):
     report = json.loads(output)
     assert report['profile'] == 'offline-appwrite-cli' and not report['liveAllowed']
     return report
+
+
+def test_session_commands(config):
+    # Match the fixture harness: never inherit project or endpoint selectors.
+    clean = {k: cli_env[k] for k in ('HOME', 'PATH', 'NO_COLOR', 'APPWRITE_NO_UPDATE_CHECK')}
+
+    def users(action, *options):
+        return invoke([*sys.argv[1:], 'users', action, '--user-id', 'session-probe',
+                       *options, '--config-file', str(config), '--raw'], env=clean)
+
+    token = json.loads(users('create-token', '--expire', '60', '--length', str(len(dummy_token))))
+    assert token['userId'] == 'session-probe' and token['$id'] == 'probe-token'
+    assert token.get('secret') != dummy_token
+    print('PASS: CLI raw output does not return the dummy login secret')
+    for expected in (['unrelated', 'owned'], ['unrelated']):
+        page = json.loads(users('list-sessions', '--total=true'))
+        assert page['total'] == len(expected) and [s['$id'] for s in page['sessions']] == expected
+        assert all(s['userId'] == 'session-probe' for s in page['sessions'])
+        if 'owned' in expected:
+            users('delete-session', '--session-id', 'owned', '--force')
+    print('PASS: scoped session deletion preserves unrelated session on loopback')
 
 
 def test_resources():
@@ -600,6 +637,7 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
         assert not created and not fixture('fixture pending')['pending']
     fault = None
     assert fixture('fixture plan')['owned'] == ['task'] and not created
+    test_session_commands(dev)
     test_resources()
     fault = 'inactive'
     assert 'cleanup' not in fixture('fixture cycle', expected=2)

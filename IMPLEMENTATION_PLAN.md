@@ -159,6 +159,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 - [x] Define an adapter lifecycle: plan, prepare, verify prerequisites, describe, cleanup and verify cleanup. Return opaque handles, not credentials. Give each run a unique namespace. Journal resources as they are allocated.
 - [ ] Distinguish borrowed read-only fixtures from disposable owned fixtures. Never clean up borrowed data. Validate roles, memberships, policy and derived state before driving the UI. Invalid prerequisites are blocked checks, not product failures.
+- [x] [Review pilot fixture workflows](docs/pilots.md#phase-4-fixture-review) and check token output and exact-session retirement against the isolated CLI peer. Neither pilot workflow is approved for automated mutation.
 - [ ] Extend Phoenix seed primitives and run tagging. Wrap reviewed RFG development seeders and verifiers rather than duplicating business logic. Require proof of the actual target and resource ownership before writes.
 - [ ] Use least-privilege synthetic actors with short-lived sessions. Keep privileged assertions separate from the application actor. Include a second org or assembly for negative authorization tests.
 - [ ] Implement dry-run cleanup, idempotent targeted deletion of owned test records and crash recovery. Drain or fence jobs first. Clean derived data, dependents, core records and operational markers in order. Use cursor pagination. Never delete schema resources. Quarantine uncertain ownership rather than guessing.

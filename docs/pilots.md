@@ -1,6 +1,6 @@
 # Pilot baseline
 
-Read-only inventory. Paths are relative to `~/Projects` unless noted. These are candidate focused checks after verifying the checkout, local SDK and restored dependencies. None ran here. Do not invoke FVM to download a missing SDK. Both `.fvm/flutter_sdk` links now resolve. The Flutter Git tags and bundled Dart versions were verified directly.
+Historical baseline. For newer revisions and integration blockers, see the [fixture review](#phase-4-fixture-review). Paths are relative to `~/Projects` unless noted. These are candidate focused checks after verifying the checkout, local SDK and restored dependencies. None ran here. Do not invoke FVM to download a missing SDK. Both `.fvm/flutter_sdk` links now resolve. The Flutter Git tags and bundled Dart versions were verified directly.
 
 ## School Report
 
@@ -44,6 +44,28 @@ The Linux pilot exercised swipe voting, not the proposed confirmation window abo
 RFG commit `50d764f` upgraded the Flutter `appwrite` package from 13.0.0 to 20.3.3. In `lib/src/models/document.dart`, `Document.fromMap()` changed from `data: map` to `data: map["data"] ?? map`. For the same wrapped input, the newer SDK removes the wrapper. This explains the observed failure without establishing any change in Appwrite Server 1.8.x versus 1.9.x.
 
 A disposable build accepted the unwrapped profiles and submitted five independently verified votes. The unmodified client remains blocked. Audit and fix affected controllers in RFG separately. Only attendance was confirmed. Do not add response normalization to appweval or count the patched run as an unmodified pass.
+
+## Phase 4 fixture review
+
+Read-only review of School Report `7970eb1`, linked School Functions `7fd6d55` plus the staged student changes, the isolated Phoenix safety worktree `5c19462`, and isolated RFG `bd6d778`. No consumer seeder or teardown was run. Neither pilot has an approved automated fixture adapter.
+
+### RFG attendance
+
+- `api_config/dev_verification/seed_dev_app_fixtures.py` is fixed to `rfg-dev/care-app-test`. It reuses three specific Care accounts, membership data and persistent sample rows. Its profile and ACL checks are useful references, but it does not create run-owned weighted candidates or retire attendance votes. Do not retarget the script, import its credentials or use its sample grants.
+- `bootstrap_care_app_test.py` demonstrates intent/confirmation journaling and independent label and membership reads. It also provisions schema. `verify_care_dev.py` checks cleanup against owned IDs but uses a separate verification target and temporary elevated access. Neither is a normal verification command.
+- For a future reviewed attendance workflow, borrow the verified schema, function and assembly. Bind each synthetic caller's account, unique label, profile, confirmed membership and exact role to its run. Keep candidate profiles image-free. Track immutable resource identities separately from expected weight changes. A run that can touch another run's candidate pool must not overlap it. Prove isolation with a second assembly before claiming cross-assembly denial.
+- Stop the client, revoke and verify the owned sessions, and establish that no writer can still submit or finish a vote. Reconcile both vote and weight writes, including a saved vote with a failed weight update. Verify exact IDs, scope, links and permissions before removing owned memberships, votes, weights, profiles and accounts. Never delete the borrowed assembly. The [controller regression](#deferred-rfg-issue-attendance-suggestions-after-the-flutter-sdk-upgrade) still blocks an unmodified journey.
+
+### School Report and Phoenix
+
+- Select an approved development project and source revision first. The linked checkout's student-number allocator and changes in `phoenix/lib/schema_v2/handlers/create_student_handler.dart` were staged, not part of `7fd6d55`. Neither that commit nor the older safety worktree establishes what is deployed. Preserve the staged work.
+- The linked `phoenix/test/integration/run/run_suite_harness.dart` can patch schema, verify a fixed account and reset a shared organization allowance. `seed/seed_primitives.dart` can update an account even after a create conflict. The isolated safety harness validates prerequisites instead. Do not assume those changes are present in the linked checkout. Neither harness establishes a Flutter caller session: the integration HTTP client supplies an admin key and an execution-user header.
+- Reuse `x-test-run-id` for correlation, not ownership. The reviewed organization handler applies integration tags, but the student handler does not apply that helper. The gateway and pipeline suites create organizations, not student journeys. Account for Teams, memberships, allowances, class access, student rows, yearly counters and derived records. Never reset a borrowed counter or allowance. Require a disposable organization and independent ownership evidence for each resource.
+- `cleanup/teardown_by_run_id.dart` scans tables by tag. Team cleanup and the harness fallback can delete by organization ID and skip errors. Do not wrap those deletions as verified cleanup. Require a fixed resource list, complete scoped inventory, worker guarantees and independent absence checks. Unknown or untagged writes stay pending.
+
+### Short-lived identity decision
+
+The [CLI session probe](fixtures.md#short-lived-actor-probe) ruled out passing a token from CLI 28.19.0 raw output directly to a client. For review: test client-side synthetic account registration and login using an in-memory random password in a trusted disposable runner, then verify the returned account independently with the CLI before assigning any membership. Do not enable registration, use shared login secrets or infer email verification. Confirm the selected pilot permits this flow first. Bind the session ID to the run, enforce a deadline, verify revocation independently and quarantine unknown sessions. Token expiry alone does not end an established session. This proposal is not authorization to create accounts.
 
 ## Shared release gate
 
