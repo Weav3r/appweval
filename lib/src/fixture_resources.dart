@@ -14,6 +14,10 @@ enum FixtureResource {
 
 typedef FixtureSlot = ({FixtureResource kind, int index});
 
+// Only the primary carries the mutable worker gate. It is not part of the
+// stable identity stamp: recovery must recognize the same row after closure.
+typedef FixtureObservation = ({String stamp, bool? workerOpen});
+
 /// Read a bounded inventory in ascending ID order before acting on any item.
 /// Never reuse a cursor after deletion. A changing total or stalled cursor is
 /// not evidence of absence. Require an empty terminal page for nonempty scans.
@@ -64,7 +68,8 @@ List<Map> fixtureInventory({
 abstract interface class FixtureResources {
   void checkContext();
   void checkWorkerIdle();
-  List<String?> inspect(FixtureResource kind, String handle);
+  List<FixtureObservation?> inspect(FixtureResource kind, String handle);
+  void closeWorkerGate(String handle);
   String create(FixtureSlot slot, String handle);
   void delete(FixtureSlot slot, String handle);
 }
@@ -85,7 +90,7 @@ class _ResourceFixture implements FixtureAdapter {
   final FixtureResources resources;
   final stamps = <String>[];
   String phase = 'preparing';
-  int? _previewCount;
+  ({int count, bool workerOpen})? _preview;
 
   _ResourceFixture(this.id, this.file, this.resources, bool create) {
     if (!create) {
@@ -103,7 +108,7 @@ class _ResourceFixture implements FixtureAdapter {
       'stamps',
     });
     final saved = state['stamps'];
-    if (state['version'] != 2 ||
+    if (state['version'] != 3 ||
         state['id'] != id ||
         saved is! List ||
         saved.length > slots.length ||
@@ -116,6 +121,8 @@ class _ResourceFixture implements FixtureAdapter {
       'preparing' => true,
       'allocating' => saved.length < slots.length,
       'ready' => saved.length == slots.length,
+      'fencing' =>
+        slots.take(saved.length).any((s) => s.kind == FixtureResource.primary),
       'deleting' => saved.isNotEmpty,
       'cleaning' => true,
       'checking' || 'clean' => saved.isEmpty,
@@ -127,7 +134,7 @@ class _ResourceFixture implements FixtureAdapter {
 
   void _save(String next) {
     _commit(file, id, {
-      'version': 2,
+      'version': 3,
       'id': id,
       'phase': next,
       'stamps': stamps,
@@ -146,7 +153,7 @@ class _ResourceFixture implements FixtureAdapter {
 
   // Validate the whole graph before any mutation. Only an interrupted delete
   // permits a missing tail. Never infer ownership from a matching ID alone.
-  int _inventory() {
+  ({int count, bool workerOpen}) _inventory() {
     resources.checkContext();
     var count = stamps.length;
     final inventory = {
@@ -154,7 +161,7 @@ class _ResourceFixture implements FixtureAdapter {
     };
     for (var i = 0; i < slots.length; i++) {
       final slot = slots[i];
-      final stamp = inventory[slot.kind]![slot.index];
+      final stamp = inventory[slot.kind]![slot.index]?.stamp;
       if (i >= stamps.length) {
         if (stamp != null) block('Unexpected fixture resource');
       } else if (stamp == null && phase == 'deleting' && i == count - 1) {
@@ -163,11 +170,19 @@ class _ResourceFixture implements FixtureAdapter {
         block('Fixture resource missing or replaced');
       }
     }
+    final primary = inventory[FixtureResource.primary]!.single;
+    final open = primary?.workerOpen;
+    if (primary != null &&
+        (open == null ||
+            phase != 'fencing' &&
+                open != (phase == 'ready' || phase == 'preparing'))) {
+      block('Unexpected fixture worker gate');
+    }
     resources.checkWorkerIdle();
-    return count;
+    return (count: count, workerOpen: open == true);
   }
 
-  List<String?> _inspect(FixtureResource kind) {
+  List<FixtureObservation?> _inspect(FixtureResource kind) {
     final result = resources.inspect(kind, id);
     if (result.length != kind.count) block('Incomplete resource inspection');
     return result;
@@ -185,7 +200,7 @@ class _ResourceFixture implements FixtureAdapter {
       final slot = slots[stamps.length];
       _save('allocating');
       final stamp = _digest(slot, resources.create(slot, id));
-      final observed = _inspect(slot.kind)[slot.index];
+      final observed = _inspect(slot.kind)[slot.index]?.stamp;
       if (observed == null || _digest(slot, observed) != stamp) {
         block('Resource allocation unconfirmed');
       }
@@ -204,24 +219,34 @@ class _ResourceFixture implements FixtureAdapter {
 
   @override
   void cleanup({required bool dryRun}) {
-    _previewCount = null;
+    _preview = null;
     if (phase == 'allocating') block('Unconfirmed resource allocation');
     if (phase == 'clean') return verifyClean();
-    var count = _inventory();
+    var inventory = _inventory();
     if (dryRun) {
-      _previewCount = count;
+      _preview = inventory;
       return;
     }
+    // The worker must check this gate atomically with each dependent write.
+    // Missing primary means deny. Only 'fencing' permits either gate state
+    // after an interruption. Never reopen a gate or retry a confirmed close.
+    if (inventory.workerOpen) {
+      _save('fencing');
+      resources.closeWorkerGate(id);
+      inventory = _inventory();
+      if (inventory.workerOpen) block('Worker fence unconfirmed');
+    }
+    if (phase == 'fencing') _save('cleaning');
     while (stamps.isNotEmpty) {
       final slot = slots[stamps.length - 1];
-      if (count == stamps.length) {
+      if (inventory.count == stamps.length) {
         _save('deleting');
         resources.delete(slot, id);
         if (_inspect(slot.kind)[slot.index] != null) block('Resource remains');
       }
       stamps.removeLast();
       _save('cleaning');
-      count = _inventory();
+      inventory = _inventory();
     }
     _save('checking');
     _inventory();
@@ -236,11 +261,11 @@ class _ResourceFixture implements FixtureAdapter {
 
   @override
   Map<String, Object> describe() {
-    final count = _previewCount ?? stamps.length;
+    final count = _preview?.count ?? stamps.length;
     return {
       'phase': phase,
-      if (phase != 'allocating' &&
-          (phase != 'deleting' || _previewCount != null))
+      if (_preview != null) 'wouldCloseWorkerGate': _preview!.workerOpen,
+      if (phase != 'allocating' && (phase != 'deleting' || _preview != null))
         'remaining': count,
       'cleanupOrder': [
         if (phase != 'allocating')

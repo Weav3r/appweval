@@ -152,7 +152,7 @@ class LoopbackResources implements FixtureResources {
   }
 
   @override
-  List<String?> inspect(FixtureResource kind, String handle) {
+  List<FixtureObservation?> inspect(FixtureResource kind, String handle) {
     final (args, key, field) = switch (kind) {
       FixtureResource.actor => (['users', 'list'], 'users', r'$id'),
       FixtureResource.membership => (
@@ -177,7 +177,7 @@ class LoopbackResources implements FixtureResources {
       for (var i = 0; i < kind.count; i++)
         _rowId((kind: kind, index: i), handle),
     ];
-    List<String?>? previous;
+    List<FixtureObservation?>? previous;
     for (final attribute in {
       field,
       if (kind == FixtureResource.dependent) 'primaryId',
@@ -193,11 +193,16 @@ class LoopbackResources implements FixtureResources {
         }),
       ];
       final items = _pages(query, key, kind.count);
-      final current = List<String?>.filled(kind.count, null);
+      final current = List<FixtureObservation?>.filled(kind.count, null);
       for (final item in items) {
         final index = ids.indexOf(item[r'$id']);
         if (index < 0) _reject();
-        current[index] = _validate((kind: kind, index: index), handle, item);
+        final gate = item['workerOpen'];
+        if (kind == FixtureResource.primary && gate is! bool) _reject();
+        current[index] = (
+          stamp: _validate((kind: kind, index: index), handle, item),
+          workerOpen: kind == FixtureResource.primary ? gate as bool : null,
+        );
       }
       if (previous != null) {
         for (var i = 0; i < kind.count; i++) {
@@ -243,12 +248,33 @@ class LoopbackResources implements FixtureResources {
         '--row-id',
         _rowId(slot, handle),
         '--data',
-        jsonEncode(_data(kind, handle)),
+        jsonEncode({
+          ..._data(kind, handle),
+          if (kind == FixtureResource.primary) 'workerOpen': true,
+        }),
         '--permissions',
         'read("user:$handle")',
       ],
     };
     return _validate(slot, handle, _read(args));
+  }
+
+  @override
+  void closeWorkerGate(String handle) {
+    // A lost acknowledgement is resolved by the lifecycle's full readback.
+    cli([
+      'tablesdb',
+      'update-row',
+      '--database-id',
+      database,
+      '--table-id',
+      'primary',
+      '--row-id',
+      handle,
+      '--data',
+      jsonEncode({'workerOpen': false}),
+      '--raw',
+    ]);
   }
 
   @override

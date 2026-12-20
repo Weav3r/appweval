@@ -150,6 +150,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Interrupt offline CLI cycles after confirmed allocation, remote deletion and the first absence checkpoint. Recover from pending handles without duplicate deletion and preserve a concurrent fixture.
 - [x] Run two multi-resource cycles through the installed CLI against a loopback fake. Preserve a borrowed team and another run, resume a confirmed prefix, quarantine ambiguous creation and reconcile interrupted deletion in reverse dependency order.
 - [x] Exercise cursor scans across dependent rows and worker executions on the isolated CLI peer. Refuse inconsistent pages and active work, including work appearing after the final delete. Live worker fencing remains unverified.
+- [x] Fence per-run worker commits on the loopback peer. Verify read-only previews, late delivery denial, interruption recovery and isolation from another active run. This is not a live Appwrite fence.
 - [x] Test fresh interactive CLI login, explicit project selection, actor and organization checks, rejection of conflicting targets and logout against a disposable fake. Do not infer live privileges from this test.
 - [x] Check the real Todo CLI query shapes with fresh random IDs, read-only. Exercise table policy drift and unexpected receipts before and after deletion against the isolated fake.
 - [x] Validate an explicitly selected development base and Appwrite resource includes offline. Reject mismatches, unsafe paths and ambiguous resource definitions.

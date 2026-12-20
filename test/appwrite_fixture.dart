@@ -67,6 +67,7 @@ void main(List<String> args) {
         if (stop == 'unconfirmed') exit(77);
       }
       if (arguments.first == 'tablesdb' && result.exitCode == 0) {
+        if (arguments[1] == 'update-row' && stop == 'fenced') exit(77);
         if (arguments[1] == 'create-row') created = true;
         if (arguments[1] == 'delete-row') {
           deleted = true;

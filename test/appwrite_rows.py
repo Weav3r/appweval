@@ -54,6 +54,18 @@ def children(handle):
     return ['d' + str(i) + handle[3:] for i in range(3)]
 
 
+def worker_commit(queued):
+    # The single-threaded fake serializes the gate check and dependent write
+    # with PATCH. Queued work carries no authority to bypass the current gate.
+    handle = queued['primaryId']
+    primary = resources['primary'].get(handle)
+    if not primary or primary.get('workerOpen') is not True:
+        return False
+    assert queued['runId'] == handle and queued['$id'] in children(handle)
+    resources['dependent'][queued['$id']] = queued.copy()
+    return True
+
+
 class Tables(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -116,14 +128,31 @@ class Tables(BaseHTTPRequestHandler):
             if url.path in (resource_db + '/tables/primary', resource_db + '/tables/dependent'):
                 return self.reply(200, {'$id': url.path.split('/')[-1], 'databaseId': 'lifecycle',
                                         'enabled': True, 'rowSecurity': True, '$permissions': []})
-        path = url.path.rsplit('/', 1)[0] if self.command == 'DELETE' else url.path
+        path = url.path.rsplit('/', 1)[0] if self.command in ('DELETE', 'PATCH') else url.path
         kind, key, param = resource_paths[path]
         records = resources[kind]
         if self.command == 'GET':
             return self.inventory(url, key, records.values())
+        if self.command == 'PATCH':
+            handle = url.path.split('/')[-1]
+            assert kind == 'primary' and records[handle]['workerOpen'] is True
+            body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            assert body == {'data': {'workerOpen': False}}
+            if fault == 'refuse-fence':
+                return self.reply(403, {'message': 'refused'})
+            if fault == 'write-before-close':
+                child = resources['dependent'][children(handle)[0]]
+                assert worker_commit({**child, '$sequence': '999999'})
+            records[handle]['workerOpen'] = False
+            changes.append(('fence', kind, handle))
+            if fault == 'lost-fence':
+                return self.reply(503, {'message': 'lost acknowledgement'})
+            return self.reply(200, records[handle])
         if self.command == 'DELETE':
             record_id = url.path.split('/')[-1]
             handle = records[record_id]['runId'] if kind == 'dependent' else record_id
+            primary = resources['primary'].get(handle)
+            assert primary is None or primary['workerOpen'] is False
             pending = [i for i in children(handle) if i in resources['dependent']]
             if pending:
                 assert kind == 'dependent' and record_id == pending[-1]
@@ -131,7 +160,9 @@ class Tables(BaseHTTPRequestHandler):
                 assert kind == next(k for k in reversed(resources) if handle in resources[k])
             if fault == 'refuse-primary' and kind == 'primary':
                 return self.reply(403, {'message': 'refused'})
-            del records[record_id]
+            retired = records.pop(record_id)
+            if kind == 'dependent':
+                assert not worker_commit(retired)
             if fault == 'worker-starts' or (fault == 'worker-at-end' and kind == 'actor'):
                 fault = 'processing'
             changes.append(('delete', kind, handle))
@@ -155,6 +186,8 @@ class Tables(BaseHTTPRequestHandler):
             data = dict(runId=handle, actorId=handle, teamId='borrowed-team')
             if kind == 'dependent':
                 data['primaryId'] = handle
+            else:
+                data['workerOpen'] = True
             assert body == dict(rowId=record_id, data=data, permissions=[f'read("user:{handle}")'])
             row.update(data)
             row.update({'$databaseId': 'lifecycle', '$tableId': kind, '$sequence': str(len(changes)+1),
@@ -278,7 +311,7 @@ class Tables(BaseHTTPRequestHandler):
             errors.append((self.command, trace.tb_lineno))
             self.reply(400, {'message': 'Unexpected fixture request'})
 
-    do_POST = do_GET = do_DELETE = dispatch
+    do_POST = do_GET = do_DELETE = do_PATCH = dispatch
 
 
 def login():
@@ -311,7 +344,9 @@ def login():
 
 
 def invoke(args, expected=0, env=None):
-    result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=20,
+    # Multi-resource cycles launch hundreds of separately bounded CLI reads.
+    deadline = 60 if args[:2] == ['/fixtures', 'multi'] else 20
+    result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=deadline,
                             env=cli_env if env is None else env,
                             cwd='/work' if args[0] == '/fixtures' else '/tmp/rows-work')
     assert not errors, errors
@@ -353,12 +388,26 @@ def test_resources():
         multi('fixture cycle', expected=2)
         assert not changes and not multi('fixture pending')['pending']
     fault = None
-    for _ in range(2):
+    for fault in ('lost-fence', None):
         result = multi('fixture cycle')
+        assert changes.count(('fence', 'primary', result['fixture'])) == 1
         assert result['verification'] == 'passed' and result['cleanup'] == 'verified'
         assert result['cleanupPreview'] == order[::-1] and result['remaining'] == 0
         assert not any(resources.values())
         multi('fixture verify-clean', result['fixture'])
+    # A job that won the race before the close must be detected by readback.
+    raced = multi('fixture prepare')['fixture']
+    first = children(raced)[0]
+    original = resources['dependent'][first].copy()
+    fault = 'write-before-close'
+    before = len(requests)
+    assert multi('cleanup --apply', raced, 3)['cleanup'] == 'unresolved'
+    assert not any(method == 'DELETE' for method, _ in requests[before:])
+    assert not resources['primary'][raced]['workerOpen']
+    resources['dependent'][first] = original  # external reconciliation in fake
+    fault = None
+    multi('cleanup --apply', raced)
+    assert changes.count(('fence', 'primary', raced)) == 1 and not any(resources.values())
     neighbor = multi('fixture prepare')['fixture']
     snapshot = json.dumps(resources, sort_keys=True)
     interrupt('fixture prepare', 'partial')
@@ -383,8 +432,30 @@ def test_resources():
         multi('cleanup --apply', handle, 3)
         item[field] = old
     assert all(method == 'GET' for method, _ in requests[before:])
-    dependent = resources['dependent'][last_child].copy()
+    dependent = resources['dependent'].pop(last_child)
+    assert worker_commit(dependent)  # positive control while open
+    before = len(requests)
+    preview = multi('cleanup --dry-run', handle)
+    assert preview['remaining'] == len(order) and preview['wouldCloseWorkerGate'] is True
+    assert all(method == 'GET' for method, _ in requests[before:])
+    fault = 'refuse-fence'
+    assert multi('cleanup --apply', handle, 3)['cleanup'] == 'unresolved'
+    assert resources['primary'][handle]['workerOpen'] and not any(
+        method == 'DELETE' for method, _ in requests[before:])
+    fault = None
+    interrupt('cleanup --apply', 'fenced', handle)
+    preview = multi('cleanup --dry-run', handle)
+    assert preview['phase'] == 'fencing' and preview['wouldCloseWorkerGate'] is False
+    multi('fixture prepare', handle, 2)
+    assert not worker_commit(dependent)
+    assert worker_commit(resources['dependent'][children(neighbor)[0]])
     interrupt('cleanup --apply', 'deleted', handle)
+    assert not worker_commit(dependent) and last_child not in resources['dependent']
+    resources['primary'][handle]['workerOpen'] = True  # simulated gate drift
+    before = len(requests)
+    multi('cleanup --apply', handle, 3)
+    assert all(method == 'GET' for method, _ in requests[before:])
+    resources['primary'][handle]['workerOpen'] = False
     preview = multi('cleanup --dry-run', handle)
     assert preview['phase'] == 'deleting' and preview['cleanupOrder'] == order[-2::-1]
     fault = 'worker-starts'
@@ -403,7 +474,9 @@ def test_resources():
     multi('cleanup --apply', handle)
     multi('fixture verify-clean', handle)
     assert [(op,k) for op,k,h in changes if h == handle] == (
-        [('create', k) for k in order] + [('delete', k) for k in reversed(order)])
+        [('create', k) for k in order] + [('fence', 'primary')] +
+        [('delete', k) for k in reversed(order)])
+    assert not worker_commit(dependent)  # missing primary denies delayed delivery
     assert json.dumps(resources, sort_keys=True) == snapshot
     fault = 'worker-at-end'
     assert multi('cleanup --apply', neighbor, 3)['cleanup'] == 'unresolved'
@@ -419,7 +492,7 @@ def test_resources():
     multi('fixture prepare', lost, 2)
     multi('cleanup --apply', lost, 3)
     assert len(requests) == before and lost in resources['membership']
-    print('PASS: paginated resource cycles, worker checks, drift, recovery, quarantine and borrowed team')
+    print('PASS: paginated cycles, per-run worker fence, drift, recovery, quarantine and borrowed team')
 
 
 wire = []
