@@ -183,7 +183,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 ## Phase 6. Prove both pilot journeys
 
 - [x] Create dedicated project `appweval-rfg` under Test Org and its enabled, empty legacy Databases resource `6468a7756a8261eb8f57` using Appwrite CLI 28.19.0. Independently verify project organization, database ID and empty collections. No other resources changed.
-- [ ] Review and prepare the RFG schema for `appweval-rfg`; the existing `care-app-test` runner is bound to another project/database. Do not deploy schema or seed data until the target manifest is reviewed.
+- [x] Adapt the 20 active tables to a plan-only CLI 28.19.0 workflow with the shared operator identity check, without using the CLI 12 migration helper.
+- [ ] Test the generated `appweval-rfg` plan offline and review the exact schema, including generated inverses, indexes, defaults and security. Do not apply schema or seed data without separate approval.
 - [ ] Verify the existing swipe-based present/absent vote flow. Do not assume an open-window rule. Test vote persistence, duplicate submissions, self-vote and assembly eligibility, five-vote UTC daily cap, and independent storage assertions.
 ### School Report: student ID policy
 

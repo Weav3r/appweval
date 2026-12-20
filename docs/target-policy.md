@@ -44,6 +44,21 @@ Pass the same absolute `--config-file` path to every project-scoped Appwrite CLI
 
 Deployment, provisioning and destructive operations require explicit approval. None are side effects of discovery or verification. Automated live writes are not enabled by this change.
 
+## Structural schema planning
+
+From a trusted appweval checkout, supply the root of a separate RFG checkout. No consumer dependencies, migration modules or credentials are needed to generate the proposal:
+
+```bash
+.dart_tool/appweval operator schema-plan --config examples/rfg.yaml \
+  --source "$RFG_CHECKOUT" | jq '.schema | {database, counts, applyEnabled}'
+```
+
+Without `jq`, the JSON includes `schema.stages`: ordered CLI 28.19.0 argument arrays, not shell scripts. The plan reads only `api_config/dev_app_schema/legacy_app_tables.structural.json` from the source tree. Its exact digest is pinned to the catalog at RFG `4fbe4d5`. Changes require review. The trusted project link selects `appweval-rfg`, database `6468a7756a8261eb8f57`, not the old migration target. Never run the CLI 12 session-copy helper.
+
+The plan uses `databases` to match the consumer API. It proposes private collections with document security, then scalar attributes, parent relationships and indexes. Appwrite generates inverse attributes. Repeated values use individual flags. The command never invokes these proposed operations. Adding `--actor ID` checks project identity only through the shared isolated login. It does not inventory the database. Neither mode accepts `--apply` or `--approve`.
+
+This proposal assumes an empty database. Do not replay it as a migration. Before any separately approved deployment, verify the exact database and emptiness, check each stage for readiness and drift (including generated inverses and empty grants), and stop on uncertain responses. A plan is not a resume or cleanup procedure.
+
 ## Pilot fixture preflight
 
 `fixture preflight` without `--todo` remains blocked. RFG has an approved project link for identity checks only, not a fixture adapter. School Report has no approved project link. Do not use a production link, an arbitrary project override or RFG's legacy manifest as a substitute. The synthetic identity and expiry tests do not require an operator YAML file.

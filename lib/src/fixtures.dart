@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'config.dart';
 import 'evidence.dart';
 import 'target_policy.dart';
+import 'schema_plan.dart';
 
 part 'cli_fixture.dart';
 part 'operator.dart';

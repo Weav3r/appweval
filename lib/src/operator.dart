@@ -140,10 +140,16 @@ Future<void> operatorCommand(
     report['operation'] = args.first;
     return _session(action: args.first, root: root);
   }
+  final planning = args.elementAtOrNull(1) == 'schema-plan';
+  final allowed = {
+    '--actor',
+    '--config',
+    if (planning) '--source' else ...['--run', '--approve'],
+  };
   final options = <String, String>{};
   for (var i = 2; i < args.length; i++) {
     final key = args[i];
-    if (!['--actor', '--config', '--run', '--approve'].contains(key) ||
+    if (!allowed.contains(key) ||
         options.containsKey(key) ||
         ++i == args.length ||
         args[i].startsWith('-'))
@@ -158,6 +164,18 @@ Future<void> operatorCommand(
   final canonical = File(source).resolveSymbolicLinksSync();
   DevelopmentLink? selection;
   loadConfig(canonical, onDevelopment: (value) => selection = value);
+  if (planning) {
+    final sourceRoot = options['--source'] ?? block('Supply --source CHECKOUT');
+    return supervisedProject(
+      canonical,
+      selection,
+      options['--actor'],
+      report,
+      root: root,
+      operation: 'schema-plan',
+      schemaSource: sourceRoot,
+    );
+  }
   final run = options['--run'];
   final command = switch ((
     args.elementAtOrNull(1),
@@ -204,10 +222,10 @@ Future<void> supervisedProject(
   required String root,
   List<String>? command,
   String operation = 'identity',
+  String? schemaSource,
 }) async {
-  if (actor == null ||
-      !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,35}$').hasMatch(actor))
-    block('Supply --actor ACCOUNT_ID');
+  final offlinePlan = schemaSource != null && actor == null;
+  if (offlinePlan) report['profile'] = 'offline';
   if (selection == null) block('No Appwrite development configuration');
   final project = selection.project;
   final organization =
@@ -220,13 +238,27 @@ Future<void> supervisedProject(
     cliEndpoint,
   );
   report.addAll({
-    'profile': 'supervised',
+    'profile': offlinePlan ? 'offline' : 'supervised',
     'operation': operation,
     'developmentProject': project,
     'liveBlocker': 'Unattended live operations remain disabled',
   });
+  final plan = schemaSource == null
+      ? null
+      : schemaPlan(schemaSource, project, link);
+  if (plan != null && actor == null) {
+    report['identity'] = 'not checked';
+    report['schema'] = plan;
+    return;
+  }
+  if (actor == null ||
+      !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,35}$').hasMatch(actor))
+    block('Supply --actor ACCOUNT_ID');
   final hasAdapter = project == 'appweval-todo';
-  if (!hasAdapter && operation != 'identity' && operation != 'preflight')
+  if (!hasAdapter &&
+      plan == null &&
+      operation != 'identity' &&
+      operation != 'preflight')
     block('No approved fixture adapter for this project');
   if (operation == 'pending') {
     report['pending'] = _pending(_cliStore(actor), _CliFixture.read);
@@ -247,6 +279,7 @@ Future<void> supervisedProject(
         );
         report['identity'] = 'verified project access only';
         report['fixtureAccess'] = 'not verified';
+        if (plan != null) report['schema'] = plan;
         return;
       }
       fixtureCommand(command, report, operatorId: actor, cli: cli);

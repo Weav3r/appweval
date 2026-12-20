@@ -52,6 +52,8 @@ cli=.dart_tool/appweval
 
 `doctor` stays offline unless you pass `--authenticated --actor ID`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. RFG allows project identity reads only. School Report has no approved target yet. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
 
+`operator schema-plan --config examples/rfg.yaml --source CHECKOUT` translates the pinned active RFG table catalog to a [CLI 28 proposal](docs/target-policy.md#structural-schema-planning). It is offline by default and cannot apply changes.
+
 To check a [multi-file development base](docs/target-policy.md#development-configuration-selection) offline, run `.dart_tool/appweval fixture preflight --todo --appwrite-config appwrite/dev.config.json` from the worktree root. Supply an existing relative path. This validates the link and resource includes without logging in or switching the active project.
 
 Optional: `bash test/appwrite_cli.sh` compiles the [offline fixture command harness](docs/fixtures.md#appwrite-cli-contract-offline) with Dart and exercises the installed npm Appwrite CLI 28.19.0 on Linux x64 with Node, Python 3 and Bubblewrap. It exercises interactive login, target checks, TablesDB operations and logout in a private network with an empty home and a fake backend. No real credentials, deployment or project are used. For a real, explicitly approved one-task cycle, see [Supervised Todo operations](docs/fixtures.md#supervised-todo-operations). This separate command requires a private Appwrite CLI login; ordinary `fixture` commands stay offline.

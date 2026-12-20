@@ -40,7 +40,7 @@ target=(--actor "${ACTOR:?expected account ID}" --config examples/task-board.yam
 "$cli" operator pending "${target[@]}"
 ```
 
-`preflight` is read-only. Check the active account, Test Org, project, database, both table policies and reviewed deployment of `todo-completion` before proceeding. A changed worker requires review, not an automatic update. `pending` reads only local journals for the supplied actor. An expired login requires `appweval login` again. The same login works for `operator preflight --actor "$ACTOR" --config examples/rfg.yaml` if the account can read `rfg-dev`. That check stops at project identity and does not authorize fixture operations.
+`preflight` is read-only. Check the active account, Test Org, project, database, both table policies and reviewed deployment of `todo-completion` before proceeding. A changed worker requires review, not an automatic update. `pending` reads only local journals for the supplied actor. An expired login requires `appweval login` again. The same login works for `operator preflight --actor "$ACTOR" --config examples/rfg.yaml` if the account can read `appweval-rfg`. That check stops at project identity and does not authorize fixture operations.
 
 Only with explicit approval to **create and delete one incomplete task**:
 

@@ -108,6 +108,32 @@ Future<void> main(List<String> args) async {
       'Expected local operator inventory',
     );
     const pilot = '--actor test-user --config examples/rfg.yaml';
+    const schema = 'operator schema-plan --config examples/rfg.yaml';
+    await run(schema, 2);
+    await run('$schema --source . --approve create-and-delete', 2);
+    await run('$schema --source . --apply', 2);
+    final wrongTarget = await run(
+      'operator schema-plan $operator --source .',
+      2,
+    );
+    check(
+      wrongTarget['reason'] == 'No reviewed schema for this project',
+      'Reject unrelated target before session access',
+    );
+    final catalog =
+        File(
+            '${home.path}/api_config/dev_app_schema/legacy_app_tables.structural.json',
+          )
+          ..createSync(recursive: true)
+          ..writeAsStringSync('{}');
+    final changed = await run('$schema --source ${home.path}', 2);
+    check(
+      changed['profile'] == 'offline' &&
+          changed['reason'] == 'Schema catalog changed; review required' &&
+          !changed.containsKey('schema'),
+      'Refuse unreviewed structural input',
+    );
+    check(catalog.readAsStringSync() == '{}', 'Catalog must stay read-only');
     for (final action in [
       'cycle --approve create-and-delete',
       'pending',
