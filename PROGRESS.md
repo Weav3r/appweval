@@ -306,6 +306,12 @@ Authenticated planning verified the expected project and counts. The operator ap
 
 The matcher now accepts canonical decimal strings for matching integer constraints and defaults. Fake tests reject rounded and padded bounds. Locked restore, formatting, analysis, compilation, source/compiled self-tests, execution, fixture and schema tests and both cancellation probes (`-15`) passed. The fixed binary has not issued DDL.
 
+## RFG schema complete and independently verified
+
+- The operator approved the remaining 69 creates only. The supervised CLI checked endpoint, account, project, organization, enabled database and the exact private journal. Before writing, it verified all 20 private collections, 63 available scalar attributes through `numericId`, no additional attributes and no indexes. No operation was replayed.
+- Created 27 remaining scalars, 13 parent relationships and 29 indexes in order. Stage readiness and final readback passed. A separate read-only CLI process verified `appweval-rfg/6468a7756a8261eb8f57` and all 20 collection definitions, document security, empty collection grants, 90 available scalar attributes, 13 parent and four generated child attributes and 29 available indexes. The journal is complete and blocks reuse. No fixtures, accounts, functions or production changes.
+- All README offline checks passed, including locked restore, formatting, analysis, compilation, source/compiled self-tests, execution, fixtures, schema fakes and both cancellation probes (`-15`). Fakes rejected prefix drift and a second continuation and checked no replay.
+
 ## Next gate
 
-Do not rerun apply or remove the journal. Obtain approval for a guarded continuation after rechecking exact prefix and missing resources: 27 scalar attributes, 13 parent relationships and 29 indexes. Verify full schema before functions or fixtures. Verify actual client and `awr_func` targets before authenticated journeys. The concurrent-preflight refusal and School Report target remain open. Phase 4 still requires two residue-free fixture lifecycles per pilot.
+Review the required function entrypoints, permissions and deployment plan for separate approval, then prepare synthetic fixtures. Do not replay the schema bootstrap. Verify actual client and `awr_func` targets before authenticated journeys. The concurrent-preflight refusal and School Report target remain open. Phase 4 still requires two residue-free fixture lifecycles per pilot.

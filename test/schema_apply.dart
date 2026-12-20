@@ -210,9 +210,11 @@ class Fake {
         (t) => t['id'] == args[args.indexOf('--collection-id') + 1],
       );
       result = {
-        'indexes': (table['indexes'] as List)
-            .map((x) => {...x, 'status': 'available'})
-            .toList(),
+        'indexes': relationshipCreates == 0
+            ? []
+            : (table['indexes'] as List)
+                  .map((x) => {...x, 'status': 'available'})
+                  .toList(),
       };
     } else {
       throw StateError('Unexpected fake command $args');
@@ -379,6 +381,37 @@ void main() {
         check(fake.mutations == fault.value, 'wrong stop point ${fault.key}');
       }
     }
+    // The rounded acknowledgement left numericId on the fake server.
+    final interrupted = '${dir.path}/rounded.json';
+    void resume(Fake server) => applyReviewedSchema(
+      database: 'db',
+      catalogSha256: 'abc',
+      tables: tables,
+      arguments: args,
+      cli: server.invoke,
+      journalPath: interrupted,
+      reconciledScalars: 3,
+    );
+    final drift = Fake('noncanonical')..mutations = 5;
+    try {
+      resume(drift);
+      throw StateError('accepted prefix drift');
+    } on FormatException {}
+    check(drift.mutationsWire.isEmpty, 'prefix drift caused write');
+    final resumed = Fake('success')..mutations = 5;
+    resume(resumed);
+    check(
+      resumed.mutationsWire.length == 2 &&
+          resumed.mutationsWire.first[1] == 'create-relationship-attribute' &&
+          resumed.mutationsWire.last[1] == 'create-index',
+      'replayed prefix',
+    );
+    final callsBefore = resumed.calls;
+    try {
+      resume(resumed);
+      throw StateError('accepted stale continuation');
+    } on FormatException {}
+    check(resumed.calls == callsBefore, 'completed continuation contacted CLI');
     final lost = Fake('lost');
     final path = '${dir.path}/lost.json';
     try {

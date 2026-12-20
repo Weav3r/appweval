@@ -99,10 +99,13 @@ Map<String, Object> applyReviewedSchema({
   required List<String> Function(List<String>) arguments,
   required FixtureCli cli,
   required String journalPath,
+  int? reconciledScalars,
 }) {
   Map request(List<String> command) {
     final result = cli(arguments(command));
-    if (result.exit == 0 && result.output.length <= 65536) {
+    // Collection inventory includes nested attributes and indexes.
+    final limit = command[1] == 'list-collections' ? 524288 : 65536;
+    if (result.exit == 0 && result.output.length <= limit) {
       try {
         final value = jsonDecode(result.output);
         if (value is Map) return value;
@@ -140,14 +143,12 @@ Map<String, Object> applyReviewedSchema({
   }
 
   final journal = File(journalPath);
-  if (FileSystemEntity.typeSync(journalPath, followLinks: false) !=
-      FileSystemEntityType.notFound) {
+  final kind = FileSystemEntity.typeSync(journalPath, followLinks: false);
+  if (reconciledScalars == null && kind != FileSystemEntityType.notFound) {
     block('Schema journal exists; reconcile manually, never rerun apply');
   }
   // Bind once, immediately before each request, to detect changed links.
   final stages = schemaStages(tables, database, (args) => args);
-  checkDatabase();
-  inventory(<String>{});
   final byId = {for (final table in tables) table['id'] as String: table};
   void verify(String stage) {
     for (final entry in byId.entries) {
@@ -174,20 +175,69 @@ Map<String, Object> applyReviewedSchema({
 
   var next = 0;
   final total = stages.values.expand((commands) => commands).length;
+  String event(String state, int next) =>
+      jsonEncode({
+        'version': 1,
+        'database': database,
+        'catalogSha256': catalogSha256,
+        'state': state,
+        'next': next,
+        'total': total,
+      }) +
+      '\n';
   void record(String state) => journal.writeAsStringSync(
-    jsonEncode({
-          'version': 1,
-          'database': database,
-          'catalogSha256': catalogSha256,
-          'state': state,
-          'next': next,
-          'total': total,
-        }) +
-        '\n',
+    event(state, next),
     mode: FileMode.append,
     flush: true,
   );
-  journal.createSync(exclusive: true);
+  if (reconciledScalars == null) {
+    checkDatabase();
+    inventory(<String>{});
+    journal.createSync(exclusive: true);
+  } else {
+    // One explicitly reconciled interruption, not a general retry mechanism.
+    final attrs = stages['attributes']!;
+    if (kind != FileSystemEntityType.file ||
+        journal.statSync().mode & 0x1ff != 0x180 ||
+        reconciledScalars < 1 ||
+        reconciledScalars > attrs.length ||
+        attrs[reconciledScalars -
+                1][attrs[reconciledScalars - 1].indexOf('--key') + 1] !=
+            'numericId')
+      block('Unexpected continuation boundary');
+    next = tables.length + reconciledScalars;
+    final expected = StringBuffer();
+    for (var i = 0; i < next; i++) {
+      expected.write(event('unresolved', i));
+      if (i + 1 < next) expected.write(event('acknowledged', i + 1));
+    }
+    void checkJournal() {
+      if (journal.lengthSync() != expected.length ||
+          journal.readAsStringSync() != expected.toString())
+        block('Continuation journal mismatch');
+    }
+
+    checkJournal();
+    checkDatabase();
+    inventory(byId.keys.toSet());
+    verify('collections');
+    var remaining = reconciledScalars;
+    for (final entry in byId.entries) {
+      final columns = (entry.value['columns'] as List).take(remaining).toList();
+      remaining -= columns.length;
+      _waitForDefinitions(
+        () => read('list-attributes', entry.key),
+        'attributes',
+        columns,
+      );
+      _waitForDefinitions(
+        () => read('list-indexes', entry.key),
+        'indexes',
+        const [],
+      );
+    }
+    checkJournal();
+  }
   try {
     if (Process.runSync('/usr/bin/chmod', [
           '600',
@@ -195,8 +245,11 @@ Map<String, Object> applyReviewedSchema({
         ], includeParentEnvironment: false).exitCode !=
         0)
       block('Cannot protect schema journal');
+    if (reconciledScalars != null) record('reconciled');
     for (final stage in stages.entries) {
-      for (final command in stage.value) {
+      if (reconciledScalars != null && stage.key == 'collections') continue;
+      final skip = stage.key == 'attributes' ? reconciledScalars ?? 0 : 0;
+      for (final command in stage.value.skip(skip)) {
         final table = byId[command[command.indexOf('--collection-id') + 1]]!;
         record('unresolved');
         final ack = request(command);

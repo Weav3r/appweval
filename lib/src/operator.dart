@@ -171,7 +171,9 @@ Future<void> operatorCommand(
     final sourceRoot = options['--source'] ?? block('Supply --source CHECKOUT');
     if (applying && options['--actor'] == null)
       block('Supply --actor ACCOUNT_ID');
-    if (applying && options['--approve'] != 'apply-schema')
+    final continuing =
+        applying && options['--approve'] == 'continue-after-numericId';
+    if (applying && !continuing && options['--approve'] != 'apply-schema')
       block('Schema apply requires --approve apply-schema');
     if (planning && options.containsKey('--approve'))
       block('schema-plan does not accept approval');
@@ -184,6 +186,7 @@ Future<void> operatorCommand(
       operation: applying ? 'schema-apply' : 'schema-plan',
       schemaSource: sourceRoot,
       applySchema: applying,
+      continueAfterNumericId: continuing,
     );
   }
   final run = options['--run'];
@@ -234,6 +237,7 @@ Future<void> supervisedProject(
   String operation = 'identity',
   String? schemaSource,
   bool applySchema = false,
+  bool continueAfterNumericId = false,
 }) async {
   final offlinePlan = schemaSource != null && actor == null;
   if (offlinePlan) report['profile'] = 'offline';
@@ -305,6 +309,7 @@ Future<void> supervisedProject(
             arguments: link.arguments,
             cli: invoke,
             journalPath: local(journalDir, 'apply.json'),
+            reconciledScalars: continueAfterNumericId ? 63 : null,
           );
           report['identity'] = 'verified exact actor, project and organization';
         } else if (plan != null) {
