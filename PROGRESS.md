@@ -295,6 +295,11 @@ GPT-6 Luna ran all 11 README offline Dart checks successfully, including compila
 
 Linux is the first test platform. `flutter build linux --debug --no-pub --dart-define=RFG_APPWEVAL=true` passed at `7dfb55f` with networking disabled and an ephemeral overlay for Flutter cache stamps. The initial read-only cache blocked the build. A fresh-home, network-isolated X11 launch with software rendering showed one visible `rfg_app` window for the owned process at eight seconds. Stopped the process. Startup logged accessibility warnings, an OpenGL frame timeout and unhandled Inter font download failures. This is not a passing UI journey. No tracked RFG changes, live calls or schema changes. The prior README suite passed; this launch used the existing toolkit unchanged.
 
+## RFG Linux sign-in navigation
+
+- Isolated branch `appweval/isolated-rfg` commit `9d3c8f3` uses platform fonts only for evaluator builds. Linux debug build and six tests passed offline with `--no-pub --dart-define=RFG_APPWEVAL=true` (`widget_test.dart`, `dev_build_configuration_test.dart`, `attendance_vote_submission_gate_test.dart`). Focused Dart analysis reported 17 informational notices, no errors. All toolkit README offline checks passed, including both cancellation probes (`-15`).
+- Ran the native binary with disposable HOME, private D-Bus, no network and software rendering. OCR of its X11 window confirmed the phone prompt, then a click on the email sign-in link displayed email and password fields. No font failures, unhandled exceptions or Flutter errors. One OpenGL frame timeout remained. The pointer restore operation failed after the click. No credentials entered, screenshots retained, schema changes, live requests or deployments.
+
 ## Next gate
 
-Resolve offline font loading, verify Linux rendering and test the actual client and `awr_func` runtime targets. Authenticated planning, server readiness and final readback are untested. Schema apply requires separate approval; do not run it yet. The concurrent-preflight refusal and School Report target remain open. Phase 4 still requires two residue-free fixture lifecycles per pilot.
+Verify the actual client and `awr_func` runtime targets before authenticated journeys. Authenticated planning, server readiness and final readback are untested. Schema apply requires separate approval; do not run it yet. The concurrent-preflight refusal and School Report target remain open. Phase 4 still requires two residue-free fixture lifecycles per pilot.

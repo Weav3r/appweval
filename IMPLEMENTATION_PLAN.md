@@ -188,7 +188,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Check the pinned 20-table plan offline against CLI 28.19.0 loopback requests, including reciprocal inverse definitions, indexes, defaults and private collection settings.
 - [x] Add and test a dedicated Flutter target in the isolated RFG worktree (`7dfb55f`, `RFG_APPWEVAL=true`).
 - [x] Build the isolated RFG Linux debug app and confirm its window opens offline.
-- [ ] Verify the Linux journey and both runtime targets. Android is not a prerequisite for Linux testing.
+- [x] Verify offline Linux navigation from phone to email sign-in with evaluator-only fallback fonts.
+- [ ] Verify the authenticated Linux journey and both runtime targets. Android is not a prerequisite for Linux testing.
 - [ ] Verify the existing swipe-based present/absent vote flow. Do not assume an open-window rule. Test vote persistence, duplicate submissions, self-vote and assembly eligibility, five-vote UTC daily cap, and independent storage assertions.
 ### School Report: student ID policy
 
