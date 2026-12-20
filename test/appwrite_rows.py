@@ -85,6 +85,9 @@ class Tables(BaseHTTPRequestHandler):
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else selected_project,
                                     'teamId': 'wrong' if fault == 'team' else expected_team})
         assert selected_project == project
+        if self.command == 'POST' and url.path.startswith('/v1/databases/'):
+            wire.append((url.path, json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
+            return self.reply(201, {'key': 'test'})
         if self.command == 'GET' and url.path == '/v1/functions/todo-completion':
             return self.reply(200, {'$id': 'todo-completion', 'enabled': True, 'runtime': 'dart-3.5',
                                     'deploymentId': 'other' if fault == 'worker' else '6b1eab29d591c2a43238',
@@ -215,6 +218,46 @@ def fixture(command, handle=None, expected=0):
     return report
 
 
+wire = []
+
+def check_schema(plan, config):
+    assert plan['counts'] == dict(collections=20, attributes=90, relationships=13, indexes=29, generatedInverses=4)
+    base = '/v1/databases/6468a7756a8261eb8f57/collections'
+    expected = {stage: [] for stage in plan['stages']}
+    by_id = {table['id']: table for table in plan['tables']}
+    for table in plan['tables']:
+        path = base + '/' + table['id']
+        assert table['permissions'] == [] and table['rowSecurity'] is True and table['enabled'] is True
+        expected['collections'].append((base, dict(collectionId=table['id'], name=table['name'], documentSecurity=True, enabled=True)))
+        for col in table['columns']:
+            body = {k: v for k, v in col.items() if k not in ('type', 'kind', 'format') and v is not None}
+            if body.get('max') == 2**63 - 1:
+                del body['max']
+            if body.get('min') == -2**63:
+                del body['min']
+            expected['attributes'].append((path + '/attributes/' + col['kind'], body))
+        for rel in table['relationships']:
+            assert rel['side'] == 'parent' and rel in table['relationshipExpectations']
+            if rel['twoWay']:
+                inverse = dict(rel, side='child', key=rel['twoWayKey'], twoWayKey=rel['key'], relatedCollection=table['id'])
+                assert inverse in by_id[rel['relatedCollection']]['relationshipExpectations']
+            body = {k: rel[k] for k in ('key', 'twoWay', 'twoWayKey', 'onDelete') if rel[k] is not None}
+            body.update(relatedCollectionId=rel['relatedCollection'], type=rel['relationType'])
+            expected['relationships'].append((path + '/attributes/relationship', body))
+        for index in table['indexes']:
+            expected['indexes'].append((path + '/indexes', {k: index[k] for k in ('key', 'type', 'attributes', 'orders')}))
+    for stage, commands in plan['stages'].items():
+        for args, (path, body) in zip(commands, expected[stage], strict=True):
+            assert args[0] == 'databases' and args[1].startswith('create-') and args[-2] == '--config-file'
+            invoke([*sys.argv[1:], *args[:-1], str(config)])
+            assert len(wire) == 1
+            actual_path, actual = wire.pop()
+            if actual.get('permissions') == []:
+                del actual['permissions']
+            assert actual_path == path and json.dumps(actual, sort_keys=True) == json.dumps(body, sort_keys=True), (stage, args[1], 'schema request mismatch')
+    print('PASS: 152 planned Databases requests against loopback')
+
+
 Path('/tmp/rows-home').mkdir(mode=0o700)
 Path('/tmp/rows-work').mkdir(mode=0o700)
 with HTTPServer(('127.0.0.1', 32721), Tables) as server:
@@ -245,6 +288,8 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     fixture('fixture prepare', expected=2)
     assert len(requests) == before
     dev.write_text(json.dumps(config))
+    if Path('/schema-wire.json').exists():
+        check_schema(json.loads(Path('/schema-wire.json').read_text())['schema'], dev)
     second.write_text(json.dumps({'projectId': second_project, 'endpoint': endpoint}))
     originals = {file: file.read_bytes() for file in (dev, second, prod, shared, Path('/work/appwrite.config.json'))}
     cli_env.update(APPWRITE_PROJECT_ID='wrong-project', APPWRITE_ENVIRONMENT_ID='wrong-environment',

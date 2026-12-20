@@ -185,7 +185,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Create dedicated project `appweval-rfg` under Test Org and its enabled, empty legacy Databases resource `6468a7756a8261eb8f57` using Appwrite CLI 28.19.0. Independently verify project organization, database ID and empty collections. No other resources changed.
 - [x] Adapt the 20 active tables to a CLI 28.19.0 workflow with shared operator identity checks, without using the CLI 12 migration helper. `schema-plan` remains offline/read-only.
 - [x] Implement a separate `operator schema-apply --config examples/rfg.yaml --source CHECKOUT --actor ID --approve apply-schema` adapter with empty-database preflight, strict phase order, readiness/readback, private no-retry journaling and fake CLI coverage. It has not been run against Appwrite.
-- [ ] Test the real generated `appweval-rfg` plan offline and review the exact schema, including generated inverses, indexes, defaults and security. Independently verify the target/runtime before any separately supervised apply.
+- [x] Check the pinned 20-table plan offline against CLI 28.19.0 loopback requests, including reciprocal inverse definitions, indexes, defaults and private collection settings.
+- [ ] Independently verify the target/runtime before any separately supervised apply. Flutter's current dev flag selects another project and database.
 - [ ] Verify the existing swipe-based present/absent vote flow. Do not assume an open-window rule. Test vote persistence, duplicate submissions, self-vote and assembly eligibility, five-vote UTC daily cap, and independent storage assertions.
 ### School Report: student ID policy
 

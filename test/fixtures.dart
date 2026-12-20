@@ -110,6 +110,18 @@ Future<void> main(List<String> args) async {
     const pilot = '--actor test-user --config examples/rfg.yaml';
     const schema = 'operator schema-plan --config examples/rfg.yaml';
     await run(schema, 2);
+    const apply = 'operator schema-apply --config examples/rfg.yaml --source .';
+    final missingActor = await run('$apply --approve apply-schema', 2);
+    check(
+      missingActor['reason'] == 'Supply --actor ACCOUNT_ID',
+      'apply needs actor',
+    );
+    final missingApproval = await run('$apply --actor test', 2);
+    check(
+      missingApproval['reason'] ==
+          'Schema apply requires --approve apply-schema',
+      'apply needs approval',
+    );
     await run('$schema --source . --approve create-and-delete', 2);
     await run('$schema --source . --apply', 2);
     final wrongTarget = await run(

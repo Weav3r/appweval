@@ -11,6 +11,9 @@ const tables = <Map>[
   {
     'id': 'one',
     'name': 'One',
+    'enabled': true,
+    'rowSecurity': true,
+    'permissions': [],
     'columns': [
       {
         'kind': 'enum',
@@ -54,6 +57,9 @@ const tables = <Map>[
   {
     'id': 'two',
     'name': 'Two',
+    'enabled': true,
+    'rowSecurity': true,
+    'permissions': [],
     'columns': [
       {'kind': 'url', 'key': 'link', 'required': false, 'array': false},
     ],
@@ -87,6 +93,20 @@ class Fake {
     final action = args[i + 1];
     actions.add(action);
     Map result;
+    Map collection() {
+      final id = args[args.indexOf('--collection-id') + 1];
+      return {
+        r'$id': id,
+        'name': id == 'one' ? 'One' : 'Two',
+        'databaseId': 'db',
+        'enabled': true,
+        'documentSecurity': true,
+        r'$permissions': fault == 'grants' && action == 'get-collection'
+            ? ['public']
+            : [],
+      };
+    }
+
     if (action == 'get') {
       result = {
         r'$id': fault == 'wrong-db' ? 'wrong' : 'db',
@@ -109,20 +129,41 @@ class Fake {
           'total': 2,
         };
     } else if (action == 'get-collection') {
-      result = {
-        r'$id': args[args.indexOf('--collection-id') + 1],
-        'databaseId': 'db',
-        'enabled': true,
-        'documentSecurity': true,
-        r'$permissions': [],
-      };
+      result = collection();
     } else if (action.startsWith('create-')) {
       mutations++;
       mutationsWire.add(List.of(args));
       if (action == 'create-relationship-attribute') relationshipCreates++;
       if (fault == 'lost' && mutations == 1)
         return (exit: 1, output: 'private raw error');
-      result = {r'$id': 'ack'};
+      if (fault == 'ambiguous') return (exit: 0, output: '{}');
+      if (action == 'create-collection') {
+        result = collection();
+      } else {
+        final key = args[args.indexOf('--key') + 1];
+        final index = action == 'create-index';
+        final relation = action == 'create-relationship-attribute';
+        final spec = tables
+            .expand(
+              (t) =>
+                  t[index
+                          ? 'indexes'
+                          : relation
+                          ? 'relationships'
+                          : 'columns']
+                      as List,
+            )
+            .singleWhere((s) => s['key'] == key);
+        result = {
+          ...spec,
+          'status': 'processing',
+          if (relation) 'type': 'relationship',
+          if (!index && !relation) ...{
+            'type': 'string',
+            'format': spec['kind'],
+          },
+        };
+      }
     } else if (action == 'list-attributes') {
       final table = tables.firstWhere(
         (t) => t['id'] == args[args.indexOf('--collection-id') + 1],
@@ -158,6 +199,16 @@ class Fake {
       };
     } else {
       throw StateError('Unexpected fake command $args');
+    }
+    if (result['attributes'] case final List rows) {
+      result['total'] = rows.length;
+      if (fault == 'default') rows.first['default'] = 'wrong';
+      if (fault == 'side' && relationshipCreates > 0)
+        rows.last['side'] = 'wrong';
+    }
+    if (result['indexes'] case final List rows) {
+      result['total'] = rows.length;
+      if (fault == 'prefix' && rows.isNotEmpty) rows.first['lengths'] = [2];
     }
     return (exit: 0, output: jsonEncode(result));
   }
@@ -251,7 +302,8 @@ void main() {
     );
     check(
       rel.toSet().containsAll([
-        '--related-collection-id=two',
+        '--related-collection-id',
+        'two',
         '--type=oneToOne',
         '--two-way=true',
         '--two-way-key=one',
@@ -286,6 +338,28 @@ void main() {
               ),
       'DDL stage ordering incorrect',
     );
+    for (final fault in {
+      'ambiguous': 1,
+      'grants': 2,
+      'default': 4,
+      'side': 5,
+      'prefix': 6,
+    }.entries) {
+      final fake = Fake(fault.key);
+      try {
+        applyReviewedSchema(
+          database: 'db',
+          catalogSha256: 'abc',
+          tables: tables,
+          arguments: args,
+          cli: fake.invoke,
+          journalPath: '${dir.path}/${fault.key}.json',
+        );
+        throw StateError('accepted ${fault.key}');
+      } on RunnerFault {
+        check(fake.mutations == fault.value, 'wrong stop point ${fault.key}');
+      }
+    }
     final lost = Fake('lost');
     final path = '${dir.path}/lost.json';
     try {

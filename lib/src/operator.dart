@@ -169,6 +169,8 @@ Future<void> operatorCommand(
   loadConfig(canonical, onDevelopment: (value) => selection = value);
   if (planning || applying) {
     final sourceRoot = options['--source'] ?? block('Supply --source CHECKOUT');
+    if (applying && options['--actor'] == null)
+      block('Supply --actor ACCOUNT_ID');
     if (applying && options['--approve'] != 'apply-schema')
       block('Schema apply requires --approve apply-schema');
     if (planning && options.containsKey('--approve'))
@@ -291,7 +293,7 @@ Future<void> supervisedProject(
         if (applySchema) {
           final verifiedPlan = plan!;
           final key =
-              'schema-${digest(jsonEncode([project, actor, verifiedPlan['catalogSha256']]))}';
+              'schema-${digest(jsonEncode([project, verifiedPlan['database']]))}';
           final journalDir = privateState(key, [
             root,
             Directory.current.resolveSymbolicLinksSync(),
@@ -300,10 +302,8 @@ Future<void> supervisedProject(
             database: verifiedPlan['database'] as String,
             catalogSha256: verifiedPlan['catalogSha256'] as String,
             tables: (verifiedPlan['tables'] as List).cast<Map>(),
-            // `cli` above already pins every request through link.arguments.
-            // Do not apply ProjectLink a second time inside the schema adapter.
-            arguments: (arguments) => arguments,
-            cli: cli,
+            arguments: link.arguments,
+            cli: invoke,
             journalPath: local(journalDir, 'apply.json'),
           );
           report['identity'] = 'verified exact actor, project and organization';

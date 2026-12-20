@@ -39,11 +39,38 @@ Map<String, Object> schemaPlan(
     block('Unexpected structural catalog');
   }
 
+  final stages = schemaStages(tables, spec.database, link.arguments);
+  return {
+    'database': spec.database,
+    'catalogSha256': spec.sha256,
+    'cliVersion': '28.19.0',
+    'requiresEmptyDatabase': true,
+    'tables': tables,
+    'databaseVerified': false,
+    'applyEnabled': false,
+    'counts': {
+      for (final entry in stages.entries) entry.key: entry.value.length,
+      'generatedInverses': generatedInverses(tables),
+    },
+    'stages': stages,
+  };
+}
+
+int generatedInverses(List<Map> tables) => tables
+    .expand((table) => table['relationshipExpectations'] as List)
+    .where((row) => row['side'] == 'child')
+    .length;
+
+Map<String, List<List<String>>> schemaStages(
+  List<Map> tables,
+  String database,
+  List<String> Function(List<String>) bind,
+) {
+  final ids = tables.map((t) => t['id']).toSet();
   final collections = <List<String>>[];
   final attributes = <List<String>>[];
   final relationships = <List<String>>[];
   final indexes = <List<String>>[];
-  var inverseCount = 0;
   for (final table in tables) {
     if (table['enabled'] != true ||
         table['rowSecurity'] != true ||
@@ -51,11 +78,11 @@ Map<String, Object> schemaPlan(
         table['permissions'].isNotEmpty) {
       block('Expected private row-secured tables');
     }
-    List<String> command(String action, List<String> flags) => link.arguments([
+    List<String> command(String action, List<String> flags) => bind([
       'databases',
       action,
       '--database-id',
-      spec.database,
+      database,
       '--collection-id',
       table['id'] as String,
       ...flags,
@@ -125,7 +152,6 @@ Map<String, Object> schemaPlan(
     }
     // The server creates inverse attributes. They belong in readback only.
     final expected = table['relationshipExpectations'] as List;
-    inverseCount += expected.where((r) => r['side'] == 'child').length;
     final fields = {
       for (final field in [...table['columns'], ...expected]) field['key'],
       r'$id',
@@ -146,24 +172,10 @@ Map<String, Object> schemaPlan(
       );
     }
   }
-  final stages = {
+  return {
     'collections': collections,
     'attributes': attributes,
     'relationships': relationships,
     'indexes': indexes,
-  };
-  return {
-    'database': spec.database,
-    'catalogSha256': spec.sha256,
-    'cliVersion': '28.19.0',
-    'requiresEmptyDatabase': true,
-    'tables': tables,
-    'databaseVerified': false,
-    'applyEnabled': false,
-    'counts': {
-      for (final entry in stages.entries) entry.key: entry.value.length,
-      'generatedInverses': inverseCount,
-    },
-    'stages': stages,
   };
 }

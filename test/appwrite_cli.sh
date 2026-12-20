@@ -32,6 +32,13 @@ for path in "$node" "$run_js" "$package/bin/appwrite" "$rows"; do
   fi
 done
 
+schema_mount=()
+if [[ $# == 1 ]]; then
+  dart bin/appweval.dart operator schema-plan --config examples/rfg.yaml --source "$1" > .dart_tool/schema-wire.json
+  schema_mount=(--ro-bind "$PWD/.dart_tool/schema-wire.json" /schema-wire.json)
+elif [[ $# != 0 ]]; then
+  exit 2
+fi
 dart compile exe test/appwrite_fixture.dart -o .dart_tool/appwrite-fixture
 /usr/bin/bwrap \
   --unshare-all --die-with-parent --new-session --clearenv \
@@ -49,7 +56,7 @@ dart compile exe test/appwrite_fixture.dart -o .dart_tool/appwrite-fixture
   --dir /opt/node_modules/appwrite-cli/node_modules/appwrite-cli-linux-x64/bin \
   --ro-bind "$package/package.json" /opt/node_modules/appwrite-cli/node_modules/appwrite-cli-linux-x64/package.json \
   --ro-bind "$package/bin/appwrite" /opt/node_modules/appwrite-cli/node_modules/appwrite-cli-linux-x64/bin/appwrite \
-  --ro-bind "$rows" /rows.py \
+  "${schema_mount[@]}" --ro-bind "$rows" /rows.py \
   --ro-bind "$PWD/.dart_tool/appwrite-fixture" /fixtures \
   --chdir /work -- /usr/bin/bash -euo pipefail -c '
     appwrite() { /opt/node /opt/node_modules/appwrite-cli/run.js "$@"; }
