@@ -10,6 +10,7 @@ import 'appwlocal.dart' show RunnerFault;
 part 'schema_apply.dart';
 
 part 'cli_fixture.dart';
+part 'fixture_resources.dart';
 part 'operator.dart';
 
 // No paths, record IDs or targets are accepted from a fixture manifest. The
@@ -237,9 +238,16 @@ void _withRun(
   void Function()? afterCommit,
   FixtureCli? cli,
   String? operatorId,
+  FixtureResources? resources,
 }) {
   if (!_handle.hasMatch(id)) block('Invalid fixture handle');
-  final base = _store(cli == null ? 'fixtures' : _cliStore(operatorId));
+  final base = _store(
+    resources != null
+        ? _ResourceFixture.store
+        : cli == null
+        ? 'fixtures'
+        : _cliStore(operatorId),
+  );
   final file = File(local(base, '$id.json'));
   if (!create && !file.existsSync()) block('Unknown fixture handle');
   final lock = File(local(base, '$id.lock')).openSync(mode: FileMode.append);
@@ -251,7 +259,9 @@ void _withRun(
     }
     if (create && file.existsSync()) block('Fixture handle already allocated');
     use(
-      cli == null
+      resources != null
+          ? _ResourceFixture(id, file, resources, create)
+          : cli == null
           ? SyntheticFixture._open(id, file, create, afterCommit)
           : _CliFixture(id, file, cli, create, operatorId),
     );
@@ -275,7 +285,11 @@ void fixtureCommand(
   void Function()? afterCommit,
   FixtureCli? cli,
   String? operatorId,
+  FixtureResources? resources,
 }) {
+  if (resources != null && (operatorId != null || cli != null)) {
+    block('Ambiguous fixture adapter');
+  }
   final cleanup = args.first == 'cleanup';
   final action = cleanup ? 'cleanup' : args.elementAtOrNull(1);
   if (!cleanup && !_actions.contains(action))
@@ -304,6 +318,13 @@ void fixtureCommand(
     block('Specify either --dry-run or --apply');
   if (action == 'preflight') {
     if (handle != null) block('Unexpected fixture handle');
+    if (resources != null) {
+      if (flags.contains('--todo') || configPath != null)
+        block('Unexpected resource target');
+      resources.checkContext();
+      report['profile'] = 'offline-appwrite-cli';
+      return;
+    }
     if (cli != null) {
       if (flags.contains('--todo') || configPath != null)
         block('Unexpected sandbox target');
@@ -331,13 +352,22 @@ void fixtureCommand(
     return;
   }
   if (operatorId == null) {
-    report['profile'] = cli == null
+    report['profile'] = cli == null && resources == null
         ? 'synthetic-fixtures'
         : 'offline-appwrite-cli';
   }
   if (action == 'plan' || action == 'pending') {
     if (handle != null) block('Unexpected fixture handle');
-    if (action == 'plan') {
+    if (resources != null) {
+      if (action == 'plan') {
+        report.addAll(_ResourceFixture.blueprint);
+      } else {
+        report['pending'] = _pending(
+          _ResourceFixture.store,
+          _ResourceFixture.read,
+        );
+      }
+    } else if (action == 'plan') {
       report.addAll(
         cli == null ? SyntheticFixture.blueprint : _CliFixture.blueprint,
       );
@@ -364,7 +394,7 @@ void fixtureCommand(
         try {
           switch (action) {
             case 'cycle':
-              // Both adapters verify before prepare returns. A failed read
+              // Adapters verify before prepare returns. A failed read
               // after confirmed creation still requires scoped retirement.
               report['verification'] = 'failed';
               try {
@@ -382,8 +412,11 @@ void fixtureCommand(
                   requiredCleanup = false;
                 } else {
                   // A context refusal before intent has nothing to retire.
-                  requiredCleanup =
-                      fixture is! _CliFixture || fixture.file.existsSync();
+                  requiredCleanup = switch (fixture) {
+                    _CliFixture f => f.file.existsSync(),
+                    _ResourceFixture f => f.file.existsSync(),
+                    _ => true,
+                  };
                 }
               }
             case 'prepare':
@@ -403,6 +436,7 @@ void fixtureCommand(
       afterCommit: afterCommit,
       cli: cli,
       operatorId: operatorId,
+      resources: resources,
     );
     if (requiredCleanup) report['cleanup'] = 'verified';
   } on FormatException {

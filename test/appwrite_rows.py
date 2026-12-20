@@ -37,6 +37,18 @@ errors, created, deleted = [], [], []
 fault = None
 
 
+team_path = '/v1/teams/borrowed-team'
+resource_db = '/v1/tablesdb/lifecycle'
+resource_paths = {
+    '/v1/users': ('actor', 'users', 'userId'),
+    team_path + '/memberships': ('membership', 'memberships', 'membershipId'),
+    resource_db + '/tables/primary/rows': ('primary', 'rows', 'rowId'),
+    resource_db + '/tables/dependent/rows': ('dependent', 'rows', 'rowId'),
+}
+resources = {kind: {} for kind, _, _ in resource_paths.values()}
+changes = []
+
+
 class Tables(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -51,6 +63,59 @@ class Tables(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def resource_request(self, url):
+        if self.command == 'GET':
+            if url.path == team_path:
+                return self.reply(200, {'$id': 'borrowed-team', 'name': 'Synthetic team',
+                                        '$createdAt': '2025-01-01T00:00:00Z' if fault != 'replaced-team' else '2026-01-01T00:00:00Z'})
+            if url.path == resource_db:
+                return self.reply(200, {'$id': 'lifecycle', 'enabled': True})
+            if url.path in (resource_db + '/tables/primary', resource_db + '/tables/dependent'):
+                return self.reply(200, {'$id': url.path.split('/')[-1], 'databaseId': 'lifecycle',
+                                        'enabled': True, 'rowSecurity': True, '$permissions': []})
+        path = url.path.rsplit('/', 1)[0] if self.command == 'DELETE' else url.path
+        kind, key, param = resource_paths[path]
+        records = resources[kind]
+        if self.command == 'GET':
+            query = parse_qs(url.query)
+            assert list(query) == ['queries[0]']
+            q = json.loads(query['queries[0]'][0])
+            assert q['method'] == 'equal' and q['attribute'] in ('$id', 'userId', 'runId')
+            handle, = q['values']
+            matches = [r for r in records.values() if r[q['attribute']] == handle]
+            return self.reply(200, {'total': len(matches), key: matches})
+        if self.command == 'DELETE':
+            handle = url.path.split('/')[-1]
+            assert kind == next(k for k in reversed(resources) if handle in resources[k])
+            if fault == 'refuse-primary' and kind == 'primary':
+                return self.reply(403, {'message': 'refused'})
+            del records[handle]
+            changes.append(('delete', kind, handle))
+            return self.reply(204)
+        assert self.command == 'POST'
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        handle = body[param]
+        assert re.fullmatch('fx-[a-f0-9]{32}', handle)
+        assert kind == next(k for k in resources if handle not in resources[k])
+        row = {'$id': handle, '$createdAt': '2026-01-01T12:00:00Z'}
+        if kind == 'actor':
+            assert body == {'userId': handle, 'name': handle}
+            row.update(name=handle, status=True, labels=[])
+        elif kind == 'membership':
+            assert body == {'membershipId': handle, 'userId': handle, 'roles': ['member']}
+            row.update(teamId='borrowed-team', userId=handle, roles=['member'], confirm=True)
+        else:
+            data = dict(runId=handle, actorId=handle, teamId='borrowed-team')
+            if kind == 'dependent':
+                data['primaryId'] = handle
+            assert body == dict(rowId=handle, data=data, permissions=[f'read("user:{handle}")'])
+            row.update(data)
+            row.update({'$databaseId': 'lifecycle', '$tableId': kind, '$sequence': str(len(changes)+1),
+                        '$permissions': body['permissions']})
+        records[handle] = row
+        changes.append(('create', kind, handle))
+        return self.reply(201, row)
 
     def handle_request(self):
         global signed_in, fault, last_deleted
@@ -85,6 +150,8 @@ class Tables(BaseHTTPRequestHandler):
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else selected_project,
                                     'teamId': 'wrong' if fault == 'team' else expected_team})
         assert selected_project == project
+        if url.path.startswith(('/v1/users', team_path, resource_db)):
+            return self.resource_request(url)
         if self.command == 'POST' and url.path.startswith('/v1/databases/'):
             wire.append((url.path, json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
             return self.reply(201, {'key': 'test'})
@@ -159,7 +226,10 @@ class Tables(BaseHTTPRequestHandler):
         try:
             self.handle_request()
         except Exception as exc:
-            errors.append((self.command, exc.__traceback__.tb_next.tb_lineno))
+            trace = exc.__traceback__
+            while trace.tb_next:
+                trace = trace.tb_next
+            errors.append((self.command, trace.tb_lineno))
             self.reply(400, {'message': 'Unexpected fixture request'})
 
     do_POST = do_GET = do_DELETE = dispatch
@@ -217,6 +287,81 @@ def fixture(command, handle=None, expected=0):
     report = json.loads(output)
     assert report['profile'] == 'offline-appwrite-cli' and not report['liveAllowed']
     return report
+
+
+def test_resources():
+    global fault
+    def multi(command, handle=None, expected=0):
+        return fixture('multi ' + command, handle, expected)
+
+    def interrupt(command, stop, handle=None):
+        args = ['/fixtures', 'multi', *command.split()]
+        if handle:
+            args.extend(['--run', handle])
+        invoke(args, 77, dict(cli_env, FIXTURE_TEST_STOP=stop))
+
+    order = list(resources)
+    assert multi('fixture plan')['borrowed'] == ['team']
+    for fault in ('replaced-team', 'expired', 'project'):
+        multi('fixture preflight', expected=2)
+        multi('fixture cycle', expected=2)
+        assert not changes and not multi('fixture pending')['pending']
+    fault = None
+    for _ in range(2):
+        result = multi('fixture cycle')
+        assert result['verification'] == 'passed' and result['cleanup'] == 'verified'
+        assert result['cleanupPreview'] == order[::-1] and result['remaining'] == 0
+        assert not any(resources.values())
+        multi('fixture verify-clean', result['fixture'])
+    neighbor = multi('fixture prepare')['fixture']
+    snapshot = json.dumps(resources, sort_keys=True)
+    interrupt('fixture prepare', 'partial')
+    handle, = set(multi('fixture pending')['pending']) - {neighbor}
+    assert multi('cleanup --dry-run', handle)['cleanupOrder'] == ['membership', 'actor']
+    multi('fixture prepare', handle)
+    multi('fixture verify', handle)
+    before = len(requests)
+    fault = 'replaced-team'
+    multi('cleanup --apply', handle, 3)
+    fault = None
+    for kind, field, value in [('actor', 'status', False), ('membership', 'confirm', False),
+                               ('membership', 'roles', ['owner']), ('primary', '$sequence', '99999'),
+                               ('dependent', 'primaryId', neighbor), ('primary', '$permissions', [])]:
+        item = resources[kind][handle]
+        old = item[field]
+        item[field] = value
+        multi('fixture verify', handle, 2)
+        multi('cleanup --dry-run', handle, 2)
+        multi('cleanup --apply', handle, 3)
+        item[field] = old
+    assert all(method == 'GET' for method, _ in requests[before:])
+    dependent = resources['dependent'][handle].copy()
+    interrupt('cleanup --apply', 'deleted', handle)
+    preview = multi('cleanup --dry-run', handle)
+    assert preview['phase'] == 'deleting' and preview['cleanupOrder'] == order[-2::-1]
+    fault = 'refuse-primary'
+    assert multi('cleanup --apply', handle, 3)['cleanup'] == 'unresolved'
+    fault = None
+    resources['dependent'][handle] = dependent
+    before = len(requests)
+    multi('cleanup --apply', handle, 3)
+    assert all(method == 'GET' for method, _ in requests[before:])
+    del resources['dependent'][handle]  # external resolution of late residue
+    multi('cleanup --apply', handle)
+    multi('cleanup --apply', handle)
+    multi('fixture verify-clean', handle)
+    assert [(op,k) for op,k,h in changes if h == handle] == (
+        [('create', k) for k in order] + [('delete', k) for k in reversed(order)])
+    assert json.dumps(resources, sort_keys=True) == snapshot
+    multi('cleanup --apply', neighbor)
+    assert not any(resources.values()) and not multi('fixture pending')['pending']
+    interrupt('fixture prepare', 'unconfirmed')
+    lost, = multi('fixture pending')['pending']
+    before = len(requests)
+    multi('fixture prepare', lost, 2)
+    multi('cleanup --apply', lost, 3)
+    assert len(requests) == before and lost in resources['membership']
+    print('PASS: multi-resource cycles, prerequisite drift, recovery, quarantine and borrowed team')
 
 
 wire = []
@@ -324,6 +469,7 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
         assert not created and not fixture('fixture pending')['pending']
     fault = None
     assert fixture('fixture plan')['owned'] == ['task'] and not created
+    test_resources()
     fault = 'inactive'
     assert 'cleanup' not in fixture('fixture cycle', expected=2)
     assert not created

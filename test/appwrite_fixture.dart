@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'fixture_resources.dart';
 import 'package:appweval/src/fixtures.dart';
 import 'package:appweval/src/target_policy.dart';
 
@@ -28,6 +29,7 @@ void main(List<String> args) {
     );
     // Only this sandbox executable accepts process interruption points.
     final stop = Platform.environment['FIXTURE_TEST_STOP'];
+    var membershipCreated = false;
     var created = false;
     var deleted = false;
     ({int exit, String output}) invoke(
@@ -35,7 +37,9 @@ void main(List<String> args) {
       ProjectLink selectedLink,
     ) {
       if (arguments.first == 'whoami' &&
-          (stop == 'ready' && created || stop == 'checking' && deleted)) {
+          (stop == 'ready' && created ||
+              stop == 'checking' && deleted ||
+              stop == 'partial' && membershipCreated)) {
         exit(77);
       }
       final result = Process.runSync(
@@ -56,6 +60,12 @@ void main(List<String> args) {
           'APPWRITE_NO_UPDATE_CHECK': '1',
         },
       );
+      if (arguments.first == 'teams' &&
+          arguments[1] == 'create-membership' &&
+          result.exitCode == 0) {
+        membershipCreated = true;
+        if (stop == 'unconfirmed') exit(77);
+      }
       if (arguments.first == 'tablesdb' && result.exitCode == 0) {
         if (arguments[1] == 'create-row') created = true;
         if (arguments[1] == 'delete-row') {
@@ -66,7 +76,13 @@ void main(List<String> args) {
       return (exit: result.exitCode, output: result.stdout as String);
     }
 
-    if (args.firstOrNull == 'identity-second') {
+    if (args.firstOrNull == 'multi') {
+      fixtureCommand(
+        args.sublist(1),
+        report,
+        resources: LoopbackResources((arguments) => invoke(arguments, link)),
+      );
+    } else if (args.firstOrNull == 'identity-second') {
       checkCliIdentity(
         (arguments) => invoke(arguments, secondLink),
         endpoint: 'http://127.0.0.1:32721/v1',
