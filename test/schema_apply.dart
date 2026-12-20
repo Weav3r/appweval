@@ -62,6 +62,14 @@ const tables = <Map>[
     'permissions': [],
     'columns': [
       {'kind': 'url', 'key': 'link', 'required': false, 'array': false},
+      {
+        'kind': 'integer',
+        'key': 'numericId',
+        'required': true,
+        'array': false,
+        'min': 1,
+        'max': 9223372036854775807,
+      },
     ],
     'relationships': [],
     'relationshipExpectations': [
@@ -158,7 +166,12 @@ class Fake {
           ...spec,
           'status': 'processing',
           if (relation) 'type': 'relationship',
-          if (!index && !relation) ...{
+          if (spec['kind'] == 'integer') ...{
+            'type': 'integer',
+            'max': fault == 'rounded'
+                ? '9223372036854775808'
+                : '9223372036854775807',
+          } else if (!index && !relation) ...{
             'type': 'string',
             'format': spec['kind'],
           },
@@ -174,6 +187,10 @@ class Fake {
             (c) => {
               ...c,
               'key': c['key'],
+              if (c['kind'] == 'integer')
+                'max': fault == 'noncanonical'
+                    ? '09223372036854775807'
+                    : '9223372036854775807',
               'type': c['kind'] == 'enum' || c['kind'] == 'url'
                   ? 'string'
                   : c['kind'],
@@ -271,7 +288,7 @@ void main() {
     );
     check(
       result['collections'] == 2 &&
-          result['attributes'] == 2 &&
+          result['attributes'] == 3 &&
           result['generatedInverses'] == 1 &&
           result['relationships'] == 1 &&
           result['indexes'] == 1,
@@ -341,9 +358,11 @@ void main() {
     for (final fault in {
       'ambiguous': 1,
       'grants': 2,
-      'default': 4,
-      'side': 5,
-      'prefix': 6,
+      'default': 5,
+      'rounded': 5,
+      'noncanonical': 5,
+      'side': 6,
+      'prefix': 7,
     }.entries) {
       final fake = Fake(fault.key);
       try {

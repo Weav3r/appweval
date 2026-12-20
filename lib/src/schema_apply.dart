@@ -49,6 +49,13 @@ bool _matchesDefinition(Map row, Map spec, bool index) {
     'elements',
   ]) {
     if (key != 'default' && !spec.containsKey(key)) continue;
+    // CLI 28 serializes large integer bounds as decimal strings. Compare
+    // canonical digits directly; converting through double would lose bits.
+    if (spec['kind'] == 'integer' &&
+        const {'min', 'max', 'default'}.contains(key) &&
+        spec[key] is int &&
+        row[key] == spec[key].toString())
+      continue;
     if (jsonEncode(row[key]) != jsonEncode(spec[key])) return false;
   }
   return true;
