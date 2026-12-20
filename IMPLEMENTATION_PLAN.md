@@ -187,7 +187,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Implement a separate `operator schema-apply --config examples/rfg.yaml --source CHECKOUT --actor ID --approve apply-schema` adapter with empty-database preflight, strict phase order, readiness/readback, private no-retry journaling and fake CLI coverage. It has not been run against Appwrite.
 - [x] Check the pinned 20-table plan offline against CLI 28.19.0 loopback requests, including reciprocal inverse definitions, indexes, defaults and private collection settings.
 - [x] Add and test a dedicated Flutter target in the isolated RFG worktree (`7dfb55f`, `RFG_APPWEVAL=true`).
-- [ ] Independently verify Android isolation and both runtime targets before any separately supervised apply.
+- [x] Build the isolated RFG Linux debug app and confirm its window opens offline.
+- [ ] Verify the Linux journey and both runtime targets. Android is not a prerequisite for Linux testing.
 - [ ] Verify the existing swipe-based present/absent vote flow. Do not assume an open-window rule. Test vote persistence, duplicate submissions, self-vote and assembly eligibility, five-vote UTC daily cap, and independent storage assertions.
 ### School Report: student ID policy
 
