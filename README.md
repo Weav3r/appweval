@@ -52,7 +52,7 @@ cli=.dart_tool/appweval
 
 `doctor` stays offline unless you pass `--authenticated --actor ID`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. RFG allows project identity reads only. School Report has no approved target yet. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
 
-`operator schema-plan --config examples/rfg.yaml --source CHECKOUT` translates the pinned active RFG table catalog to a [CLI 28 proposal](docs/target-policy.md#structural-schema-planning). It is offline by default and cannot apply changes.
+`operator schema-plan --config examples/rfg.yaml --source CHECKOUT` translates the pinned active RFG table catalog to a [CLI 28 proposal](docs/target-policy.md#structural-schema-planning). It is offline by default and cannot apply changes. A separate supervised `operator schema-apply --config examples/rfg.yaml --source CHECKOUT --actor ID --approve apply-schema` exists; it requires the isolated operator login and exact preflight, refuses a nonempty database, and stops unresolved without retry after any ambiguous mutation. It has only fake/offline coverage and has **not** been run against Appwrite; the real target schema and runtime remain unverified.
 
 To check a [multi-file development base](docs/target-policy.md#development-configuration-selection) offline, run `.dart_tool/appweval fixture preflight --todo --appwrite-config appwrite/dev.config.json` from the worktree root. Supply an existing relative path. This validates the link and resource includes without logging in or switching the active project.
 
@@ -70,6 +70,7 @@ dart compile exe bin/appweval.dart -o .dart_tool/appweval
 dart test/self_test.dart .dart_tool/appweval
 dart test/execution.dart .dart_tool/appweval  # requires /usr/bin/bwrap
 dart test/fixtures.dart .dart_tool/appweval   # disposable project links and fixture recovery
+dart test/schema_apply.dart                  # fake reviewed-schema preflight/apply path
 dart compile exe test/cancel_probe.dart -o .dart_tool/cancel
 .dart_tool/cancel
 ```

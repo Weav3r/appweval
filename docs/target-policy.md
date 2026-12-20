@@ -55,10 +55,19 @@ From a trusted appweval checkout, supply the root of a separate RFG checkout. No
 
 Without `jq`, the JSON includes `schema.stages`: ordered CLI 28.19.0 argument arrays, not shell scripts. The plan reads only `api_config/dev_app_schema/legacy_app_tables.structural.json` from the source tree. Its exact digest is pinned to the catalog at RFG `4fbe4d5`. Changes require review. The trusted project link selects `appweval-rfg`, database `6468a7756a8261eb8f57`, not the old migration target. Never run the CLI 12 session-copy helper.
 
-The plan uses `databases` to match the consumer API. It proposes private collections with document security, then scalar attributes, parent relationships and indexes. Appwrite generates inverse attributes. Repeated values use individual flags. The command never invokes these proposed operations. Adding `--actor ID` checks project identity only through the shared isolated login. It does not inventory the database. Neither mode accepts `--apply` or `--approve`.
+The plan uses `databases` to match the consumer API. It proposes private collections with document security, then scalar attributes, parent relationships and indexes. Appwrite generates inverse attributes. Repeated values use individual flags. `schema-plan` never invokes the proposed operations. Adding `--actor ID` checks project identity only through the shared isolated login; it does not inventory the database. `schema-plan` does not accept `--approve`.
 
-This proposal assumes an empty database. Do not replay it as a migration. Before any separately approved deployment, verify the exact database and emptiness, check each stage for readiness and drift (including generated inverses and empty grants), and stop on uncertain responses. A plan is not a resume or cleanup procedure.
+A separate, supervised apply command is available only with the exact approval token:
+
+```bash
+.dart_tool/appweval operator schema-apply --config examples/rfg.yaml \
+  --source "$RFG_CHECKOUT" --actor "$ACTOR" --approve apply-schema
+```
+
+This is a schema-only path, not a fixture, verify or deployment side effect. It rechecks the exact CLI actor, project and organization, then requires the pinned database ID to be enabled and its collection inventory to be empty with consistent totals before the first DDL request. It creates all collections, scalar attributes, parent relationship sides and indexes in that order, with bounded readiness checks and final collection/attribute/index readback including generated inverses and empty collection grants. Before the first mutation it writes a sanitized private journal outside the checkout and updates it before/after acknowledgements. Any failed or ambiguous mutation/readback stops with unresolved exit 3; every existing journal refuses rerun. There is no automatic retry, delete, cleanup or resume. Operators must reconcile a journal manually.
+
+The adapter and CLI argument serialization have fake/offline tests only. **It has not been run against Appwrite.** The real 20-table plan still needs review, and the consumer Flutter/function runtime target remains unverified. An explicit command and approval token do not prove target isolation. Do not replay the proposal as a migration or apply without independently reviewing the exact real plan and target. Never run the CLI 12 session-copy helper.
 
 ## Pilot fixture preflight
 
-`fixture preflight` without `--todo` remains blocked. RFG has an approved project link for identity checks only, not a fixture adapter. School Report has no approved project link. Do not use a production link, an arbitrary project override or RFG's legacy manifest as a substitute. The synthetic identity and expiry tests do not require an operator YAML file.
+`fixture preflight` without `--todo` remains blocked. RFG has an approved project link for identity checks and a separate supervised schema-only apply path, but no fixture adapter. Schema apply remains unrun and does not prove the consumer runtime target. School Report has no approved project link. Do not use a production link, an arbitrary project override or RFG's legacy manifest as a substitute. The synthetic identity and expiry tests do not require an operator YAML file.

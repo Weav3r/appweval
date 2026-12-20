@@ -4,14 +4,24 @@
 set -euo pipefail
 
 # Use the installed npm distribution, not a version-specific Node directory.
-command -v node >/dev/null && command -v appwrite >/dev/null || {
-  echo 'This optional check requires Node and the installed Appwrite CLI.' >&2
+# Resolve native inputs directly; shell shims may invoke mise and read its
+# global runtime selector, which is deliberately not available in the fake.
+node=''
+run_js=''
+for candidate in "$HOME"/.local/share/mise/installs/node/*/bin/node; do
+  [[ -x $candidate ]] || continue
+  root=${candidate%/bin/node}/lib/node_modules/appwrite-cli
+  if [[ -f $root/run.js && -f $root/node_modules/appwrite-cli-linux-x64/bin/appwrite ]]; then
+    node=$(realpath "$candidate")
+    run_js=$(realpath "$root/run.js")
+    break
+  fi
+done
+[[ -n $node && -n $run_js && $run_js == */appwrite-cli/run.js ]] || {
+  echo 'This optional check requires native Node and the installed npm Appwrite CLI.' >&2
   exit 2
 }
-node=$(realpath "$(command -v node)")
-run_js=$(realpath "$(command -v appwrite)")
 cli_root=$(dirname "$run_js")
-[[ $run_js == */appwrite-cli/run.js ]] || { echo 'Expected the npm Appwrite CLI.' >&2; exit 2; }
 package="$cli_root/node_modules/appwrite-cli-linux-x64"
 rows="$PWD/test/appwrite_rows.py"
 
@@ -48,6 +58,24 @@ dart compile exe test/appwrite_fixture.dart -o .dart_tool/appwrite-fixture
       printf "unexpected Appwrite CLI version: %s\\n" "$version" >&2; exit 1;
     }
     appwrite --help > /tmp/appwrite-help
+    appwrite databases --help > /tmp/databases-help
+    for command in create-collection create-enum-attribute create-url-attribute create-string-attribute create-integer-attribute create-boolean-attribute create-datetime-attribute create-relationship-attribute create-index get-collection list-collections list-attributes list-indexes; do
+      appwrite databases "$command" --help > "/tmp/$command-help"
+    done
+    require_flag() { grep -q -- "$2" "/tmp/$1-help" || { printf "Database CLI flag missing: %s %s\\n" "$1" "$2" >&2; exit 1; }; }
+    for flag in --database-id --collection-id --name --document-security --enabled; do require_flag create-collection "$flag"; done
+    for command in create-enum-attribute create-url-attribute create-string-attribute create-integer-attribute create-boolean-attribute create-datetime-attribute; do
+      for flag in --database-id --collection-id --key --required --array --xdefault; do require_flag "$command" "$flag"; done
+    done
+    for flag in --elements; do require_flag create-enum-attribute "$flag"; done
+    for flag in --size --encrypt; do require_flag create-string-attribute "$flag"; done
+    for flag in --min --max; do require_flag create-integer-attribute "$flag"; done
+    for flag in --database-id --collection-id --key --related-collection-id --type --two-way --two-way-key --on-delete; do require_flag create-relationship-attribute "$flag"; done
+    for flag in --database-id --collection-id --key --type --attributes --orders; do require_flag create-index "$flag"; done
+    require_flag get-collection --database-id
+    require_flag list-collections --database-id
+    require_flag list-attributes --database-id
+    require_flag list-indexes --database-id
     appwrite tablesdb --help > /tmp/tablesdb-help
     appwrite functions --help > /tmp/functions-help
     appwrite push --help > /tmp/push-help
@@ -63,6 +91,6 @@ dart compile exe test/appwrite_fixture.dart -o .dart_tool/appwrite-fixture
     grep -qw -- --raw /tmp/appwrite-help
     grep -qw create-deployment /tmp/functions-help
     grep -qw functions /tmp/push-help
-    printf "%s\\n" "$version" "PASS: TablesDB commands, JSON options and deployment help (no push)"
+    printf "%s\\n" "$version" "PASS: Databases command/flag help, TablesDB commands, JSON options and deployment help (no push)"
     /usr/bin/python3 -I -B /rows.py /opt/node /opt/node_modules/appwrite-cli/run.js
   '

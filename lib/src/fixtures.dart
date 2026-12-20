@@ -6,6 +6,8 @@ import 'config.dart';
 import 'evidence.dart';
 import 'target_policy.dart';
 import 'schema_plan.dart';
+import 'appwlocal.dart' show RunnerFault;
+part 'schema_apply.dart';
 
 part 'cli_fixture.dart';
 part 'operator.dart';

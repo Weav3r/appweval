@@ -157,6 +157,7 @@ Map<String, Object> schemaPlan(
     'catalogSha256': spec.sha256,
     'cliVersion': '28.19.0',
     'requiresEmptyDatabase': true,
+    'tables': tables,
     'databaseVerified': false,
     'applyEnabled': false,
     'counts': {

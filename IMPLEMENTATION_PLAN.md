@@ -166,7 +166,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Journal offline Todo allocation intents and confirmed sequences before teardown. Test lost task and receipt responses, quarantine, recovery before close and refusal of concurrent recovery.
 - [x] Verify the [offline Todo SDK cleanup](examples/task_board/APPWRITE.md#offline-sdk-cleanup-and-recovery): synthetic guest expiry, cursor pagination, dry-run, ordered deletion, recovery after lost delete acknowledgements and protection of other runs.
 
-**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. Neither the bounded fixture store nor the simulated SDK proves pilot ownership, real guest expiry, worker fencing or live cursor behavior. [Pilot preflight](docs/target-policy.md#pilot-fixture-preflight) checks configuration only. Only Task board has an approved mutation adapter. RFG permits project identity reads only. Both pilots still need fixture approval; no machine policy installation is required.
+**Checkpoint:** [Local synthetic fixtures](docs/fixtures.md) cover the lifecycle, read-only policy, prerequisite failures, concurrent namespaces, dry-run and repeated cleanup after interruption. Neither the bounded fixture store nor the simulated SDK proves pilot ownership, real guest expiry, worker fencing or live cursor behavior. [Pilot preflight](docs/target-policy.md#pilot-fixture-preflight) checks configuration only. Only Task board has an approved fixture mutation adapter. RFG preflight permits project identity reads; a separate supervised schema-only apply adapter is implemented but has not been run. Both pilots still need fixture approval; no machine policy installation is required.
 
 ## Phase 5. Flutter UI and scenario execution
 
@@ -183,8 +183,9 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 ## Phase 6. Prove both pilot journeys
 
 - [x] Create dedicated project `appweval-rfg` under Test Org and its enabled, empty legacy Databases resource `6468a7756a8261eb8f57` using Appwrite CLI 28.19.0. Independently verify project organization, database ID and empty collections. No other resources changed.
-- [x] Adapt the 20 active tables to a plan-only CLI 28.19.0 workflow with the shared operator identity check, without using the CLI 12 migration helper.
-- [ ] Test the generated `appweval-rfg` plan offline and review the exact schema, including generated inverses, indexes, defaults and security. Do not apply schema or seed data without separate approval.
+- [x] Adapt the 20 active tables to a CLI 28.19.0 workflow with shared operator identity checks, without using the CLI 12 migration helper. `schema-plan` remains offline/read-only.
+- [x] Implement a separate `operator schema-apply --config examples/rfg.yaml --source CHECKOUT --actor ID --approve apply-schema` adapter with empty-database preflight, strict phase order, readiness/readback, private no-retry journaling and fake CLI coverage. It has not been run against Appwrite.
+- [ ] Test the real generated `appweval-rfg` plan offline and review the exact schema, including generated inverses, indexes, defaults and security. Independently verify the target/runtime before any separately supervised apply.
 - [ ] Verify the existing swipe-based present/absent vote flow. Do not assume an open-window rule. Test vote persistence, duplicate submissions, self-vote and assembly eligibility, five-vote UTC daily cap, and independent storage assertions.
 ### School Report: student ID policy
 

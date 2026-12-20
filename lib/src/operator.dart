@@ -141,10 +141,13 @@ Future<void> operatorCommand(
     return _session(action: args.first, root: root);
   }
   final planning = args.elementAtOrNull(1) == 'schema-plan';
+  final applying = args.elementAtOrNull(1) == 'schema-apply';
+  final schemaOperation = planning || applying;
   final allowed = {
     '--actor',
     '--config',
-    if (planning) '--source' else ...['--run', '--approve'],
+    if (schemaOperation) '--source' else ...['--run', '--approve'],
+    if (applying) '--approve',
   };
   final options = <String, String>{};
   for (var i = 2; i < args.length; i++) {
@@ -164,16 +167,21 @@ Future<void> operatorCommand(
   final canonical = File(source).resolveSymbolicLinksSync();
   DevelopmentLink? selection;
   loadConfig(canonical, onDevelopment: (value) => selection = value);
-  if (planning) {
+  if (planning || applying) {
     final sourceRoot = options['--source'] ?? block('Supply --source CHECKOUT');
+    if (applying && options['--approve'] != 'apply-schema')
+      block('Schema apply requires --approve apply-schema');
+    if (planning && options.containsKey('--approve'))
+      block('schema-plan does not accept approval');
     return supervisedProject(
       canonical,
       selection,
       options['--actor'],
       report,
       root: root,
-      operation: 'schema-plan',
+      operation: applying ? 'schema-apply' : 'schema-plan',
       schemaSource: sourceRoot,
+      applySchema: applying,
     );
   }
   final run = options['--run'];
@@ -223,6 +231,7 @@ Future<void> supervisedProject(
   List<String>? command,
   String operation = 'identity',
   String? schemaSource,
+  bool applySchema = false,
 }) async {
   final offlinePlan = schemaSource != null && actor == null;
   if (offlinePlan) report['profile'] = 'offline';
@@ -269,7 +278,7 @@ Future<void> supervisedProject(
     use: (invoke) {
       ({int exit, String output}) cli(List<String> args) =>
           invoke(link.arguments(args));
-      if (command == null || !hasAdapter) {
+      if (command == null || !hasAdapter || applySchema) {
         checkCliIdentity(
           cli,
           endpoint: cliEndpoint,
@@ -279,7 +288,28 @@ Future<void> supervisedProject(
         );
         report['identity'] = 'verified project access only';
         report['fixtureAccess'] = 'not verified';
-        if (plan != null) report['schema'] = plan;
+        if (applySchema) {
+          final verifiedPlan = plan!;
+          final key =
+              'schema-${digest(jsonEncode([project, actor, verifiedPlan['catalogSha256']]))}';
+          final journalDir = privateState(key, [
+            root,
+            Directory.current.resolveSymbolicLinksSync(),
+          ]);
+          report['schema'] = applyReviewedSchema(
+            database: verifiedPlan['database'] as String,
+            catalogSha256: verifiedPlan['catalogSha256'] as String,
+            tables: (verifiedPlan['tables'] as List).cast<Map>(),
+            // `cli` above already pins every request through link.arguments.
+            // Do not apply ProjectLink a second time inside the schema adapter.
+            arguments: (arguments) => arguments,
+            cli: cli,
+            journalPath: local(journalDir, 'apply.json'),
+          );
+          report['identity'] = 'verified exact actor, project and organization';
+        } else if (plan != null) {
+          report['schema'] = plan;
+        }
         return;
       }
       fixtureCommand(command, report, operatorId: actor, cli: cli);
