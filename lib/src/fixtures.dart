@@ -79,6 +79,7 @@ class SyntheticFixture implements FixtureAdapter {
         jobs < 0 ||
         rows is! List ||
         rows.length > _order.length ||
+        (state['phase'] == 'ready' && rows.length != _order.length) ||
         (state['phase'] == 'clean' && (rows.isNotEmpty || jobs != 0)))
       block('Invalid fixture journal');
     for (var i = 0; i < rows.length; i++) {
@@ -184,7 +185,7 @@ class SyntheticFixture implements FixtureAdapter {
 
   @override
   void cleanup({required bool dryRun}) {
-    if (_jobs != 0) block('Fixture jobs outstanding');
+    _prerequisites();
     if (dryRun) return;
     if (_phase != 'clean') {
       // Fence preparation before removing the first dependent. This adapter
@@ -374,6 +375,8 @@ void fixtureCommand(
                 if (phase == 'ready') {
                   requiredCleanup = true;
                   fixture.cleanup(dryRun: true);
+                  final preview = fixture.describe();
+                  report['cleanupPreview'] = preview['cleanupOrder']!;
                   fixture.cleanup(dryRun: false);
                   report['cleanup'] = 'verified';
                   requiredCleanup = false;

@@ -53,7 +53,7 @@ class Tables(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def handle_request(self):
-        global signed_in, fault
+        global signed_in, fault, last_deleted
         url = urlsplit(self.path)
         requests.append((self.command, url.path))
         assert not self.headers.get('X-Appwrite-Key')
@@ -146,6 +146,7 @@ class Tables(BaseHTTPRequestHandler):
                 return self.reply(403, {'message': 'unavailable'})
             return self.reply(200, rows[row_id])
         assert self.command == 'DELETE' and rows[row_id]['runId'] == 'fx-' + row_id
+        last_deleted = rows[row_id].copy()
         deleted.append(row_id)
         if fault == 'failed-delete':
             return self.reply(403, {'message': 'refused'})
@@ -330,6 +331,7 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
         mode = fault
         result = fixture('fixture cycle', expected={None: 0, 'verification-read': 2, 'failed-delete': 3}[mode])
         assert result['verification'] == ('failed' if mode == 'verification-read' else 'passed')
+        assert result['cleanupPreview'] == ['task']
         assert result['cleanup'] == ('unresolved' if mode == 'failed-delete' else 'verified')
         if mode == 'failed-delete':
             fault = None
@@ -356,6 +358,38 @@ with HTTPServer(('127.0.0.1', 32721), Tables) as server:
         assert deleted.count(row_id) == (2 if mode == 'failed-delete' else 1)
         assert rows == {'other': foreign}
     assert not fixture('fixture pending')['pending']
+    # Interrupt a cycle after allocation, after the remote delete and after
+    # the first absence checkpoint. No report/handle survives the exit.
+    neighbor = fixture('fixture prepare')['fixture']
+    snapshot = json.dumps(rows[neighbor[3:]], sort_keys=True)
+    for stop, phase, remaining in [('ready', 'ready', 1), ('deleted', 'cleaning', 0),
+                                   ('checking', 'checking', 0)]:
+        invoke(['/fixtures', 'fixture', 'cycle', '--json'], 77,
+               dict(cli_env, FIXTURE_TEST_STOP=stop))
+        handle, = set(fixture('fixture pending')['pending']) - {neighbor}
+        row_id = handle[3:]
+        assert created.count(row_id) == 1 and deleted.count(row_id) == 1 - remaining
+        before = len(requests)
+        preview = fixture('cleanup --dry-run', handle)
+        assert preview['phase'] == phase and preview['remaining'] == remaining
+        assert preview['cleanupOrder'] == ['task'] * remaining
+        assert 'cleanup' not in preview and fixture('fixture pending')['pending'] == sorted([neighbor, handle])
+        assert all(method == 'GET' for method, _ in requests[before:])
+        if stop == 'checking':
+            # Even an exact replay of the original row is not ours to delete
+            # once the journal records its absence.
+            rows[row_id] = last_deleted.copy()
+            fixture('cleanup --dry-run', handle, 2)
+            fixture('cleanup --apply', handle, 3)
+            assert deleted.count(row_id) == 1 and rows.pop(row_id) == last_deleted
+        assert fixture('cleanup --apply', handle)['cleanup'] == 'verified'
+        fixture('fixture verify-clean', handle)
+        assert deleted.count(row_id) == 1 and row_id not in rows and rows['other'] == foreign
+        assert fixture('fixture pending')['pending'] == [neighbor]
+        assert json.dumps(rows[neighbor[3:]], sort_keys=True) == snapshot
+    fixture('fixture verify', neighbor)
+    fixture('cleanup --apply', neighbor)
+    assert rows == {'other': foreign} and not fixture('fixture pending')['pending']
     handle = fixture('fixture prepare')['fixture']
     row = rows[handle[3:]]
     other = fixture('fixture prepare')['fixture']

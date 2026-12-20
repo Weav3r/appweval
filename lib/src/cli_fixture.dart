@@ -85,6 +85,7 @@ class _CliFixture implements FixtureAdapter {
   final FixtureCli cli;
   String phase = 'allocating';
   bool? deleteAcknowledged;
+  bool? _previewPresent;
   // CLI 28.19 expects a decimal string, not the Dart SDK model's int.
   static final _sequence = RegExp(r'^[1-9][0-9]{0,19}$');
   String? sequence;
@@ -138,6 +139,7 @@ class _CliFixture implements FixtureAdapter {
           'allocating',
           'ready',
           'cleaning',
+          'checking',
           'clean',
         ].contains(state['phase']) ||
         (state['phase'] == 'allocating'
@@ -285,19 +287,25 @@ class _CliFixture implements FixtureAdapter {
 
   @override
   void cleanup({required bool dryRun}) {
+    _previewPresent = null;
     if (phase == 'allocating') block('Unconfirmed CLI allocation');
     if (phase == 'clean') return verifyClean();
     _checkContext();
     final present = _present();
     if (!present && phase == 'ready') block('Missing CLI allocation');
-    if (dryRun) return;
-    _save('cleaning');
+    if (present && phase == 'checking') block('CLI fixture reappeared');
+    if (dryRun) {
+      _previewPresent = present;
+      return;
+    }
     if (present) {
       _get();
+      _save('cleaning');
       _request('delete-row', ['--row-id', rowId, '--force']);
+      if (_present()) block('CLI fixture remains');
     }
-    if (_present()) block('CLI fixture remains');
-    // Keep the journal pending through the second independent inventory.
+    // Once absence is observed, recovery may only verify, never delete again.
+    if (phase != 'checking') _save('checking');
     _checkContext();
     if (_present()) block('Late CLI fixture residue');
     _save('clean');
@@ -310,10 +318,16 @@ class _CliFixture implements FixtureAdapter {
   }
 
   @override
-  Map<String, Object> describe() => {
-    'phase': phase,
-    if (deleteAcknowledged != null) 'deleteAcknowledged': deleteAcknowledged!,
-    if (phase != 'allocating') 'remaining': phase == 'clean' ? 0 : 1,
-    'cleanupOrder': phase == 'clean' ? <String>[] : ['task'],
-  };
+  Map<String, Object> describe() {
+    final absent = phase == 'clean' || _previewPresent == false;
+    return {
+      'phase': phase,
+      if (deleteAcknowledged != null) 'deleteAcknowledged': deleteAcknowledged!,
+      if (absent || phase == 'ready' || _previewPresent == true)
+        'remaining': absent ? 0 : 1,
+      'cleanupOrder': absent || phase == 'checking' || phase == 'allocating'
+          ? <String>[]
+          : ['task'],
+    };
+  }
 }

@@ -147,6 +147,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 - [x] Exercise the installed Appwrite CLI against a disposable loopback fake with a fresh home: two create/read/list/delete cycles, a failed delete acknowledgement and an untouched foreign run. Check deployment help only.
 - [x] Connect the shared `fixture` and `cleanup` command handler to the installed CLI in a sandbox-only test harness. Verify journal recovery, dry-run, scoped reads, explicit retry, changed ownership, overlapping runs and quarantine after an uncertain create.
+- [x] Interrupt offline CLI cycles after confirmed allocation, remote deletion and the first absence checkpoint. Recover from pending handles without duplicate deletion and preserve a concurrent fixture.
 - [x] Test fresh interactive CLI login, explicit project selection, actor and organization checks, rejection of conflicting targets and logout against a disposable fake. Do not infer live privileges from this test.
 - [x] Check the real Todo CLI query shapes with fresh random IDs, read-only. Exercise table policy drift and unexpected receipts before and after deletion against the isolated fake.
 - [x] Validate an explicitly selected development base and Appwrite resource includes offline. Reject mismatches, unsafe paths and ambiguous resource definitions.

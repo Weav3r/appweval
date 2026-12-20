@@ -294,6 +294,9 @@ Future<void> main(List<String> args) async {
     check(
       cycle['verification'] == 'passed' &&
           cycle['cleanup'] == 'verified' &&
+          cycle['cleanupPreview'].join(',') ==
+              'receipt,task,membership,actor,marker' &&
+          cycle['cleanupOrder'].isEmpty &&
           cycle['remaining'] == 0 &&
           cycle['phase'] == 'clean',
       'Synthetic cycle',
@@ -350,14 +353,7 @@ Future<void> main(List<String> args) async {
       (s) => s['rows'][2]['active'] = false,
       (s) => s['rows'][2]['access'] = 'all',
       (s) => s['rows'][4]['count'] = 2,
-    ]) {
-      final state = jsonDecode(original) as Map;
-      change(state);
-      file.writeAsStringSync(jsonEncode(state));
-      await run('fixture verify --run $id', 2);
-      await run('fixture prepare --run $id', 2);
-    }
-    for (final change in <void Function(Map)>[
+      (s) => s['rows'].removeLast(),
       (s) => s['jobs'] = 1,
       (s) => s['rows'][0]['owner'] = ids.first,
       (s) => s['rows'][0]['tenant'] = 'tenant-${ids.first}',
@@ -369,6 +365,8 @@ Future<void> main(List<String> args) async {
       final changed = jsonEncode(state);
       file.writeAsStringSync(changed);
       await run('fixture verify --run $id', 2);
+      await run('fixture prepare --run $id', 2);
+      await run('cleanup --run $id --dry-run', 2);
       await run('cleanup --run $id --apply', 3);
       check(file.readAsStringSync() == changed, 'Unverified rows changed');
       check(

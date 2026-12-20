@@ -356,3 +356,9 @@ The operator approved continued testing with the existing fixtures, necessary fu
 ## RFG controller work deferred
 
 Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-attendance-suggestions-after-the-flutter-sdk-upgrade) and the confirmed attendance failure. Controller audits and fixes belong to RFG, not appweval. No server response change was established. Resume the unpatched Linux journey after RFG addresses the issue. No consumer changes or live operations in this checkpoint. README offline checks passed, including both cancellation probes (-15).
+
+## Phase 4: interrupted CLI fixture cycles
+
+- Cycles now retain the cleanup preview separately from the final inventory. Synthetic preview and deletion both refuse prerequisite drift and truncated ready journals. The CLI journal records `checking` after observing absence. Recovery from that phase cannot issue a second delete, even if an identical row reappears.
+- Installed Appwrite CLI 28.19.0 against the Bubblewrap loopback fake: two normal cycles passed. Interrupted the fixture process after confirmed creation, after deletion and after the first absence checkpoint. Fresh processes discovered the handles, previewed without writes, recovered and verified cleanup. Each task was deleted once. A concurrent fixture and foreign row survived. A replayed row blocked both preview and deletion until the fake removed it. Unacknowledged creation remains quarantined in the disposable sandbox.
+- README locked offline restore, formatting, analysis, compilation, source and compiled self-tests, execution, fixtures, schema fakes and both cancellation probes (-15) passed. No live operations or consumer changes. Phase 4 remains open: next exercise multi-resource recovery against the offline CLI peer before connecting reviewed pilot workflows. Neither pilot has passed two automated lifecycles.

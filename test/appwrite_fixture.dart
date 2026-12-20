@@ -26,10 +26,18 @@ void main(List<String> args) {
       'fixture-second-test',
       'http://127.0.0.1:32721/v1',
     );
+    // Only this sandbox executable accepts process interruption points.
+    final stop = Platform.environment['FIXTURE_TEST_STOP'];
+    var created = false;
+    var deleted = false;
     ({int exit, String output}) invoke(
       List<String> arguments,
       ProjectLink selectedLink,
     ) {
+      if (arguments.first == 'whoami' &&
+          (stop == 'ready' && created || stop == 'checking' && deleted)) {
+        exit(77);
+      }
       final result = Process.runSync(
         '/usr/bin/timeout',
         [
@@ -48,6 +56,13 @@ void main(List<String> args) {
           'APPWRITE_NO_UPDATE_CHECK': '1',
         },
       );
+      if (arguments.first == 'tablesdb' && result.exitCode == 0) {
+        if (arguments[1] == 'create-row') created = true;
+        if (arguments[1] == 'delete-row') {
+          deleted = true;
+          if (stop == 'deleted') exit(77);
+        }
+      }
       return (exit: result.exitCode, output: result.stdout as String);
     }
 
