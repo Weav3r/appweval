@@ -225,8 +225,8 @@ class Tables(BaseHTTPRequestHandler):
             assert self.headers['X-Appwrite-Project'] == 'console'
             if fault == 'expired':
                 return self.reply(401, {'message': 'Session expired', 'code': 401, 'type': 'user_unauthorized'})
-            actor = 'wrong' if fault == 'actor' else 'fixture-operator'
-            return self.reply(200, {'$id': actor, 'status': fault != 'inactive', 'email': email, 'name': 'Test operator'})
+            operator_id = 'wrong' if fault == 'actor' else 'fixture-operator'
+            return self.reply(200, {'$id': operator_id, 'status': fault != 'inactive', 'email': email, 'name': 'Test operator'})
         selected_project = self.headers.get('X-Appwrite-Project')
         assert selected_project in (project, second_project)
         assert self.headers.get('X-Appwrite-Mode') == 'admin'
@@ -433,7 +433,7 @@ def test_session_commands(config):
         queries = [{'method': 'equal', 'attribute': '$id', 'values': [actor.uid]},
                    {'method': 'orderAsc', 'attribute': '$id'}, {'method': 'limit', 'values': [2]}]
         options = [arg for q in queries for arg in ('--queries', json.dumps(q))]
-        return json.loads(admin('list', '--total=true', *options))
+        return json.loads(admin('list', *options))
 
     def revoke(sid):
         admin('delete-session', '--user-id', actor.uid, '--session-id', sid, '--force')
