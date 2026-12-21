@@ -164,6 +164,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Rehearse registration, login, deadline enforcement and scoped retirement with an in-memory synthetic client. Verified independent CLI inventory and retirement against the simulated client inside Bubblewrap.
 - [x] Simulate interruption before and after both actor retirement deletes. Verify exactly one CLI deletion per owned resource and read-only replay of clean state.
 - [x] Kill and restart the offline retirement worker at three checkpoint boundaries and after each CLI delete. Verify recovery from the private checkpoint and fresh inventories.
+- [x] Exercise interrupted session handoff in the sandbox multi-resource adapter, including missing or conflicting receipts, denied revocation, late sessions and account-last teardown.
 - [ ] Use least-privilege synthetic actors with short-lived sessions. Keep privileged assertions separate from the application actor. Include a second org or assembly for negative authorization tests.
 - [ ] Implement dry-run cleanup, idempotent targeted deletion of owned test records and crash recovery. Drain or fence jobs first. Clean derived data, dependents, core records and operational markers in order. Use cursor pagination. Never delete schema resources. Quarantine uncertain ownership rather than guessing.
 

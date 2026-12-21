@@ -3,6 +3,7 @@ import json
 import os
 import pty
 import select
+import secrets
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -47,6 +48,7 @@ resource_paths = {
     resource_db + '/tables/dependent/rows': ('dependent', 'rows', 'rowId'),
 }
 resources = {kind: {} for kind, _, _ in resource_paths.values()}
+resource_sessions = {}
 changes = []
 worker_path = '/v1/functions/fixture-worker/executions'
 # CLI wire-format probe only. No client session is issued by this fake.
@@ -167,6 +169,7 @@ class Tables(BaseHTTPRequestHandler):
                 assert kind == next(k for k in reversed(resources) if handle in resources[k])
             if fault == 'refuse-primary' and kind == 'primary':
                 return self.reply(403, {'message': 'refused'})
+            assert not resource_sessions.get(handle)
             retired = records.pop(record_id)
             if kind == 'dependent':
                 assert not worker_commit(retired)
@@ -236,6 +239,21 @@ class Tables(BaseHTTPRequestHandler):
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else selected_project,
                                     'teamId': 'wrong' if fault == 'team' else expected_team})
         assert selected_project == project
+        match = re.fullmatch(r'/v1/users/(fx-[a-f0-9]{32})/sessions(?:/([a-f0-9]{24}))?', url.path)
+        if match:
+            handle, sid = match.groups()
+            assert handle in resources['actor']
+            sessions = resource_sessions.get(handle, [])
+            if self.command == 'GET':
+                assert sid is None
+                return self.reply(200, {'total': len(sessions), 'sessions': sessions})
+            assert self.command == 'DELETE' and sessions == [{'$id': sid, 'userId': handle}]
+            assert resources['primary'][handle]['workerOpen'] and handle in resources['membership']
+            assert all(row in resources['dependent'] for row in children(handle))
+            if fault == 'deny-revoke':
+                return self.reply(403, {'message': 'refused'})
+            del resource_sessions[handle]
+            return self.reply(204)
         if url.path == '/v1/users' and actor.uid in parse_qs(url.query).get('queries[0]', [''])[0]:
             assert self.command == 'GET'
             return self.inventory(url, 'users', actor.users)
@@ -555,6 +573,47 @@ def test_resources():
         assert result['cleanupPreview'] == order[::-1] and result['remaining'] == 0
         assert not any(resources.values())
         multi('fixture verify-clean', result['fixture'])
+    # Simulate a client login after preparation. Only its independent receipt
+    # authorizes revocation; a missing handoff cannot be reconstructed by list.
+    handle = multi('fixture prepare')['fixture']
+    sid = secrets.token_hex(12)
+    resource_sessions[handle] = [{'$id': sid, 'userId': handle}]
+    receipt = Path('/work') / (handle + '.session')
+    record = {'actor': handle, 'created': resources['actor'][handle]['$createdAt'], 'sid': sid}
+    before = len(requests)
+    for drift in (None, {'actor': 'other'}, {'created': 'replaced'}, {'sid': 'wrong'}):
+        if drift is not None:
+            receipt.write_text(json.dumps({**record, **drift}))
+        multi('cleanup --apply', handle, 3)
+    receipt.write_text(json.dumps(record))  # external handoff from the simulated client
+    resource_sessions[handle].append({'$id': secrets.token_hex(12), 'userId': handle})
+    multi('cleanup --apply', handle, 3)
+    resource_sessions[handle].pop()
+    preview = multi('cleanup --dry-run', handle)
+    assert preview['wouldCloseWorkerGate'] is True and preview['wouldRevokeSession'] is True
+    assert sid not in json.dumps(preview)
+    assert all(method == 'GET' for method, _ in requests[before:])
+    fault = 'deny-revoke'
+    multi('cleanup --apply', handle, 3)
+    assert resources['primary'][handle]['workerOpen'] and resource_sessions[handle]
+    fault = None
+    before = len(requests)
+    interrupt('cleanup --apply', 'revoked', handle)
+    assert handle not in resource_sessions and resources['primary'][handle]['workerOpen']
+    preview = multi('cleanup --dry-run', handle)
+    assert preview['phase'] == 'fencing' and preview['wouldRevokeSession'] is False
+    interrupt('cleanup --apply', 'fenced', handle)
+    resource_sessions[handle] = [{'$id': sid, 'userId': handle}]
+    late = len(requests)
+    multi('cleanup --apply', handle, 3)
+    assert all(method == 'GET' for method, _ in requests[late:])
+    del resource_sessions[handle]  # independent reconciliation of the injected late session
+    multi('cleanup --apply', handle)
+    multi('fixture verify-clean', handle)
+    deletes = [path for method, path in requests[before:] if method == 'DELETE']
+    assert deletes[0] == f'/v1/users/{handle}/sessions/{sid}' and deletes[-1] == f'/v1/users/{handle}'
+    assert len(deletes) == len(order) + 1 and not any(resources.values()) and not resource_sessions
+    print('PASS: interrupted session handoff, late session refusal and account-last cleanup')
     # A job that won the race before the close must be detected by readback.
     raced = multi('fixture prepare')['fixture']
     first = children(raced)[0]

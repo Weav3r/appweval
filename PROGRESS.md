@@ -404,4 +404,10 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 
 - `bash test/appwrite_cli.sh` passed with Appwrite CLI 28.19.0. In one loopback lifecycle the harness killed five successive workers: after saving revoking, deleting and clean, and after both CLI deletes before acknowledgement. Fresh processes recovered from a mode-0600 checkpoint on sandbox tmpfs. Observed exactly one session DELETE, one account DELETE and only an account inventory GET on final replay.
 - `python3 -IB test/actor_rehearsal.py` and all README offline checks passed, including both cancellation probes (-15). No live operations or consumer changes. This test covers worker death after handoff, not host or sandbox loss.
-- Next gate: exercise interrupted actor handoff alongside the offline multi-resource lifecycle. Do not adopt an unconfirmed session or retire its account while dependent resources remain. Both pilot lifecycle exit criteria remain open.
+- Next gate at this checkpoint: exercise interrupted actor handoff alongside the offline multi-resource lifecycle.
+
+## Phase 4: session handoff and multi-resource teardown
+
+- Appwrite CLI 28.19.0 loopback suite passed. Missing or mismatched receipts and multiple sessions blocked mutation. The preview indicated revocation without reporting a session ID. Denied revocation left the worker gate open and the graph intact. After interruption just after successful revocation, recovery skipped that delete. A simulated late session after gate closure blocked cleanup until externally reconciled. Verified account deletion last and zero remaining resources.
+- All README offline checks and `python3 -IB test/actor_rehearsal.py` passed, including both cancellation probes (-15). Test-only changes, no live operations or consumer edits.
+- Next gate: verify that a second simultaneous actor cannot authorize or interfere with the first run’s handoff. The sandbox injects sessions and receipts; it does not prove live login exclusion, least privilege or either pilot’s lifecycle exit criteria.

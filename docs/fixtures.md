@@ -43,6 +43,12 @@ A preview reports `wouldCloseWorkerGate` without writing. Before the first delet
 
 Retirement proceeds dependent rows in reverse slot order → primary → membership → actor. A `deleting` intent allows only the last confirmed resource to be missing. A preview skips that missing resource without changing the journal. Applying cleanup reconciles its absence before continuing. A reappearing dependent blocks further deletion. Two final inventories must find no owned resources. This bounded fake does not test live session expiry, atomic worker fencing in Appwrite, concurrent remote writers or paginated pilot inventories. A live adapter needs a reviewed worker-side guarantee. A separate read followed by a write is insufficient.
 
+### Session handoff during multi-resource cleanup
+
+The sandbox injects a session on a prepared actor. The adapter requires a separate simulated client receipt matching the actor ID, creation time and exact session ID. A missing or mismatched receipt, multiple sessions or a session after gate closure blocks cleanup. A dry run reports `wouldRevokeSession` without disclosing the ID. After recording `fencing` intent, the adapter revokes the confirmed session and checks absence before closing the worker gate. Recovery repeats inventory, not a completed revocation. The account is deleted last, after another identity and session check.
+
+This test uses a trusted sandbox receipt, not a live credential or login flow. Session polling cannot prevent a new login between requests. Live integration still needs a way to prevent new sessions and drain in-flight writes.
+
 ### Offline actor rehearsal
 
 Run `python3 -IB test/actor_rehearsal.py` for an in-memory registration, login and teardown. The simulated client generates a fresh synthetic identity and password per run. It checks the account before login and matches the sole session before use. At 60 seconds it refuses use but still retires the session. The deadline is a client rule, not server expiry. Unknown sessions, incomplete inventories and identity drift stop cleanup. No password goes through CLI arguments, files or environment variables.

@@ -60,6 +60,12 @@ void main(List<String> args) {
           'APPWRITE_NO_UPDATE_CHECK': '1',
         },
       );
+      if (stop == 'revoked' &&
+          arguments.first == 'users' &&
+          arguments[1] == 'delete-session' &&
+          result.exitCode == 0) {
+        exit(77);
+      }
       if (arguments.first == 'teams' &&
           arguments[1] == 'create-membership' &&
           result.exitCode == 0) {
@@ -78,11 +84,13 @@ void main(List<String> args) {
     }
 
     if (args.firstOrNull == 'multi') {
-      fixtureCommand(
-        args.sublist(1),
-        report,
-        resources: LoopbackResources((arguments) => invoke(arguments, link)),
+      final resources = LoopbackResources(
+        (arguments) => invoke(arguments, link),
       );
+      fixtureCommand(args.sublist(1), report, resources: resources);
+      if (report['dryRun'] == true && report.containsKey('cleanupOrder')) {
+        report['wouldRevokeSession'] = resources.wouldRevokeSession;
+      }
     } else if (args.firstOrNull == 'identity-second') {
       checkCliIdentity(
         (arguments) => invoke(arguments, secondLink),

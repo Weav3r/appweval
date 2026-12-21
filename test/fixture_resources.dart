@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:appweval/src/fixtures.dart';
 
 // Only test/appwrite_fixture.dart injects this adapter, inside Bubblewrap.
@@ -151,6 +152,47 @@ class LoopbackResources implements FixtureResources {
     }
   }
 
+  // Only the sandbox client can hand off a session. Inventory alone is never
+  // proof of ownership, even when exactly one session belongs to this user.
+  String? _session(String handle, String created) {
+    final page = _read([
+      'users',
+      'list-sessions',
+      '--user-id',
+      handle,
+      '--total=true',
+    ]);
+    final sessions = page['sessions'];
+    if (sessions is! List ||
+        page['total'] is! int ||
+        page['total'] != sessions.length ||
+        sessions.length > 1)
+      _reject();
+    if (sessions.isEmpty) return null;
+    final receipt = File('/work/$handle.session');
+    if (FileSystemEntity.typeSync(receipt.path, followLinks: false) !=
+            FileSystemEntityType.file ||
+        receipt.lengthSync() > 512)
+      _reject();
+    final record = jsonDecode(receipt.readAsStringSync());
+    final row = sessions.single;
+    if (record is! Map ||
+        record.length != 3 ||
+        record['actor'] != handle ||
+        record['created'] != created ||
+        row is! Map ||
+        row['userId'] != handle ||
+        row[r'$id'] != record['sid'])
+      _reject();
+    final sid = record['sid'];
+    if (sid is! String || !RegExp(r'^[a-f0-9]{24}$').hasMatch(sid)) _reject();
+    return sid;
+  }
+
+  ({String handle, String created, String sid})? _active;
+  String? _actorStamp;
+  bool get wouldRevokeSession => _active != null;
+
   @override
   List<FixtureObservation?> inspect(FixtureResource kind, String handle) {
     final (args, key, field) = switch (kind) {
@@ -211,6 +253,19 @@ class LoopbackResources implements FixtureResources {
       }
       previous = current;
     }
+    if (kind == FixtureResource.actor) {
+      _active = null;
+      final created = previous!.single?.stamp;
+      _actorStamp = created;
+      if (created != null) {
+        final sid = _session(handle, created);
+        if (sid != null) _active = (handle: handle, created: created, sid: sid);
+      }
+    }
+    if (kind == FixtureResource.primary &&
+        _active != null &&
+        previous!.single?.workerOpen != true)
+      _reject();
     return previous!;
   }
 
@@ -261,6 +316,25 @@ class LoopbackResources implements FixtureResources {
 
   @override
   void closeWorkerGate(String handle) {
+    // The lifecycle has persisted fencing intent and checked the full graph.
+    // After interruption, a fresh inventory skips an already-revoked session.
+    final active = _active;
+    if (active != null) {
+      if (active.handle != handle ||
+          _session(handle, active.created) != active.sid)
+        _reject();
+      cli([
+        'users',
+        'delete-session',
+        '--user-id',
+        handle,
+        '--session-id',
+        active.sid,
+        '--force',
+      ]);
+      if (_session(handle, active.created) != null) _reject();
+      _active = null;
+    }
     // A lost acknowledgement is resolved by the lifecycle's full readback.
     cli([
       'tablesdb',
@@ -280,6 +354,14 @@ class LoopbackResources implements FixtureResources {
   @override
   void delete(FixtureSlot slot, String handle) {
     final kind = slot.kind;
+    if (_active != null) _reject();
+    if (kind == FixtureResource.actor) {
+      final expected = _actorStamp;
+      if (expected == null ||
+          inspect(kind, handle).single?.stamp != expected ||
+          _active != null)
+        _reject();
+    }
     final args = switch (kind) {
       FixtureResource.actor => ['users', 'delete', '--user-id', handle],
       FixtureResource.membership => [
