@@ -404,6 +404,77 @@ def fixture(command, handle=None, expected=0):
     return report
 
 
+def crash_recovery(inventory, revoke, retire):
+    checkpoint = Path('/work/retirement.json')
+    uid = actor.uid
+
+    def worker(stop, initial=None):
+        # Only the initial process receives the confirmed ownership record.
+        # Restarts get the expected actor ID, never the client or its credentials.
+        with subprocess.Popen([sys.executable, '-IB', '/actor_worker.py'], env={}, cwd='/work',
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True) as child:
+            response = [uid, initial]
+            try:
+                for _ in range(16):
+                    child.stdin.write(json.dumps(response) + '\n')
+                    child.stdin.flush()
+                    assert select.select([child.stdout], [], [], 5)[0], 'worker stalled'
+                    action, value = json.loads(child.stdout.readline())
+                    response = None
+                    if action == 'inventory':
+                        assert value in ('users', 'sessions')
+                        response = inventory(value)
+                    elif action == 'revoke':
+                        assert actor.sessions == [{'$id': value, 'userId': uid}]
+                        revoke(value)
+                    elif action == 'retire':
+                        assert not actor.sessions and len(actor.users) == 1
+                        retire()
+                    elif action == 'done':
+                        assert stop is None
+                        child.stdin.write('null\n')
+                        child.stdin.flush()
+                        assert child.wait(timeout=5) == 0
+                        return
+                    else:
+                        assert action == 'saved' and value in ('revoking', 'deleting', 'clean')
+                    # Kill before acknowledging either a checkpoint or a remote mutation.
+                    if (value if action == 'saved' else action) == stop:
+                        child.kill()
+                        assert child.wait(timeout=5) == -9
+                        return
+                raise AssertionError('worker exceeded retirement request budget')
+            finally:
+                if child.poll() is None:
+                    child.kill()
+
+    def handoff(record):
+        assert set(record) == {'uid', 'sid', 'digest', 'phase'}
+        worker('revoking', record)
+        raise actor_model['Interrupted']
+
+    start = len(requests)
+    try:
+        actor_model['rehearse'](actor, inventory, revoke, retire, save=handoff)
+    except actor_model['Interrupted']:
+        pass
+    else:
+        raise AssertionError('missed worker handoff')
+    assert checkpoint.stat().st_mode & 0o777 == 0o600
+    for stop, phase in [('revoke', 'revoking'), ('deleting', 'deleting'),
+                        ('retire', 'deleting'), ('clean', 'clean')]:
+        worker(stop)
+        assert json.loads(checkpoint.read_bytes())['phase'] == phase
+    replay = len(requests)
+    worker(None)
+    assert requests[replay:] == [('GET', '/v1/users')]
+    deletes = [path for method, path in requests[start:] if method == 'DELETE']
+    assert deletes == [actor_path + '/sessions/' + json.loads(checkpoint.read_bytes())['sid'], actor_path]
+    assert not actor.users and not actor.sessions and actor.verifier is None
+    print('PASS: five SIGKILL restarts, one delete per resource and read-only clean replay')
+
+
 def test_session_commands(config):
     global actor, actor_path
     # Match the fixture harness: never inherit project or endpoint selectors.
@@ -454,6 +525,9 @@ def test_session_commands(config):
         assert len(deletes) == 2 and deletes[0].startswith(actor_path + '/sessions/')
         assert deletes[1] == actor_path
     print('PASS: CLI retirement recovery issued exactly one delete per session and account')
+    actor = actor_model['Peer']()
+    actor_path = '/v1/users/' + actor.uid
+    crash_recovery(inventory, revoke, retire)
 
 
 def test_resources():

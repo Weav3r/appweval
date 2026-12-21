@@ -398,4 +398,10 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 
 - `python3 -IB test/actor_rehearsal.py` passed five simulated interruption points and eight recovery refusal cases, including a late session and a replaced account. Recovery uses serialized in-memory checkpoints without passwords. Replaying clean state checks absence only.
 - `bash test/appwrite_cli.sh` passed with Appwrite CLI 28.19.0. Across four interrupted loopback runs, each session and account received exactly one DELETE in that order. All README offline checks passed, including both cancellation probes (-15). No consumer changes or live operations.
-- Next gate: verify durable recovery after actual process termination in the offline sandbox. Exceptions and in-memory snapshots do not prove crash durability. Both pilot lifecycle exit criteria remain open.
+- Exceptions and in-memory snapshots alone do not prove recovery after process termination.
+
+## Phase 4: retirement worker restart
+
+- `bash test/appwrite_cli.sh` passed with Appwrite CLI 28.19.0. In one loopback lifecycle the harness killed five successive workers: after saving revoking, deleting and clean, and after both CLI deletes before acknowledgement. Fresh processes recovered from a mode-0600 checkpoint on sandbox tmpfs. Observed exactly one session DELETE, one account DELETE and only an account inventory GET on final replay.
+- `python3 -IB test/actor_rehearsal.py` and all README offline checks passed, including both cancellation probes (-15). No live operations or consumer changes. This test covers worker death after handoff, not host or sandbox loss.
+- Next gate: exercise interrupted actor handoff alongside the offline multi-resource lifecycle. Do not adopt an unconfirmed session or retire its account while dependent resources remain. Both pilot lifecycle exit criteria remain open.
