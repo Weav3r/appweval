@@ -162,6 +162,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] [Review pilot fixture workflows](docs/pilots.md#phase-4-fixture-review) and check token output and exact-session retirement against the isolated CLI peer. Neither pilot workflow is approved for automated mutation.
 - [ ] Extend Phoenix seed primitives and run tagging. Wrap reviewed RFG development seeders and verifiers rather than duplicating business logic. Require proof of the actual target and resource ownership before writes.
 - [x] Rehearse registration, login, deadline enforcement and scoped retirement with an in-memory synthetic client. Verified independent CLI inventory and retirement against the simulated client inside Bubblewrap.
+- [x] Simulate interruption before and after both actor retirement deletes. Verify exactly one CLI deletion per owned resource and read-only replay of clean state.
 - [ ] Use least-privilege synthetic actors with short-lived sessions. Keep privileged assertions separate from the application actor. Include a second org or assembly for negative authorization tests.
 - [ ] Implement dry-run cleanup, idempotent targeted deletion of owned test records and crash recovery. Drain or fence jobs first. Clean derived data, dependents, core records and operational markers in order. Use cursor pagination. Never delete schema resources. Quarantine uncertain ownership rather than guessing.
 

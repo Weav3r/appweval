@@ -405,6 +405,7 @@ def fixture(command, handle=None, expected=0):
 
 
 def test_session_commands(config):
+    global actor, actor_path
     # Match the fixture harness: never inherit project or endpoint selectors.
     clean = {k: cli_env[k] for k in ('HOME', 'PATH', 'NO_COLOR', 'APPWRITE_NO_UPDATE_CHECK')}
 
@@ -444,6 +445,15 @@ def test_session_commands(config):
     assert actor_model['rehearse'](actor, inventory, revoke, retire)
     assert not actor.users and not actor.sessions and actor.verifier is None
     print('PASS: CLI independently verified and retired the simulated client account and session')
+    for stage in ('revoking', 'revoked', 'deleting', 'deleted'):
+        actor = actor_model['Peer']()
+        actor_path = '/v1/users/' + actor.uid
+        start = len(requests)
+        actor_model['interrupted_cycle'](actor, inventory, revoke, retire, stage)
+        deletes = [path for method, path in requests[start:] if method == 'DELETE']
+        assert len(deletes) == 2 and deletes[0].startswith(actor_path + '/sessions/')
+        assert deletes[1] == actor_path
+    print('PASS: CLI retirement recovery issued exactly one delete per session and account')
 
 
 def test_resources():
