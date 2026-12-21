@@ -8,6 +8,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import threading
@@ -50,6 +51,9 @@ changes = []
 worker_path = '/v1/functions/fixture-worker/executions'
 # CLI wire-format probe only. No client session is issued by this fake.
 dummy_token = 'syntheticprobe01'
+actor_model = runpy.run_path('/actor_rehearsal.py')
+actor = actor_model['Peer']()
+actor_path = '/v1/users/' + actor.uid
 actor_sessions = [{'$id': sid, 'userId': 'session-probe'} for sid in ('unrelated', 'owned')]
 
 
@@ -232,6 +236,20 @@ class Tables(BaseHTTPRequestHandler):
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else selected_project,
                                     'teamId': 'wrong' if fault == 'team' else expected_team})
         assert selected_project == project
+        if url.path == '/v1/users' and actor.uid in parse_qs(url.query).get('queries[0]', [''])[0]:
+            assert self.command == 'GET'
+            return self.inventory(url, 'users', actor.users)
+        if url.path == actor_path + '/sessions':
+            assert self.command == 'GET'
+            return self.reply(200, actor.inventory('sessions'))
+        if url.path.startswith(actor_path + '/sessions/'):
+            assert self.command == 'DELETE'
+            actor.revoke(url.path.split('/')[-1])
+            return self.reply(204)
+        if url.path == actor_path:
+            assert self.command == 'DELETE'
+            actor.retire()
+            return self.reply(204)
         if url.path == '/v1/users/session-probe/tokens':
             assert self.command == 'POST'
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -390,9 +408,12 @@ def test_session_commands(config):
     # Match the fixture harness: never inherit project or endpoint selectors.
     clean = {k: cli_env[k] for k in ('HOME', 'PATH', 'NO_COLOR', 'APPWRITE_NO_UPDATE_CHECK')}
 
+    def admin(action, *options):
+        return invoke([*sys.argv[1:], 'users', action, *options, '--config-file', str(config),
+                       '--raw'], env=clean)
+
     def users(action, *options):
-        return invoke([*sys.argv[1:], 'users', action, '--user-id', 'session-probe',
-                       *options, '--config-file', str(config), '--raw'], env=clean)
+        return admin(action, '--user-id', 'session-probe', *options)
 
     token = json.loads(users('create-token', '--expire', '60', '--length', str(len(dummy_token))))
     assert token['userId'] == 'session-probe' and token['$id'] == 'probe-token'
@@ -405,6 +426,24 @@ def test_session_commands(config):
         if 'owned' in expected:
             users('delete-session', '--session-id', 'owned', '--force')
     print('PASS: scoped session deletion preserves unrelated session on loopback')
+
+    def inventory(kind):
+        if kind == 'sessions':
+            return json.loads(admin('list-sessions', '--user-id', actor.uid, '--total=true'))
+        queries = [{'method': 'equal', 'attribute': '$id', 'values': [actor.uid]},
+                   {'method': 'orderAsc', 'attribute': '$id'}, {'method': 'limit', 'values': [2]}]
+        options = [arg for q in queries for arg in ('--queries', json.dumps(q))]
+        return json.loads(admin('list', '--total=true', *options))
+
+    def revoke(sid):
+        admin('delete-session', '--user-id', actor.uid, '--session-id', sid, '--force')
+
+    def retire():
+        admin('delete', '--user-id', actor.uid, '--force')
+
+    assert actor_model['rehearse'](actor, inventory, revoke, retire)
+    assert not actor.users and not actor.sessions and actor.verifier is None
+    print('PASS: CLI independently verified and retired the simulated client account and session')
 
 
 def test_resources():

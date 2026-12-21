@@ -43,6 +43,12 @@ A preview reports `wouldCloseWorkerGate` without writing. Before the first delet
 
 Retirement proceeds dependent rows in reverse slot order → primary → membership → actor. A `deleting` intent allows only the last confirmed resource to be missing. A preview skips that missing resource without changing the journal. Applying cleanup reconciles its absence before continuing. A reappearing dependent blocks further deletion. Two final inventories must find no owned resources. This bounded fake does not test live session expiry, atomic worker fencing in Appwrite, concurrent remote writers or paginated pilot inventories. A live adapter needs a reviewed worker-side guarantee. A separate read followed by a write is insufficient.
 
+### Offline actor rehearsal
+
+Run `python3 -IB test/actor_rehearsal.py` for an in-memory registration, login and teardown. The simulated client generates a fresh synthetic identity and password per run. It checks the account before login and matches the sole session before use. At 60 seconds it refuses use but still retires the session. The deadline is a client rule, not server expiry. Unknown sessions, incomplete inventories and identity drift stop cleanup. No password goes through CLI arguments, files or environment variables.
+
+`bash test/appwrite_cli.sh` also wires this model to the installed CLI inside Bubblewrap. Registration and login stay simulated. The CLI reads account and session inventories, revokes the exact session and checks absence before deleting the account and checking again. This does not test Flutter, Appwrite registration policy, crash recovery or live authorization.
+
 ### Short-lived actor probe
 
 `bash test/appwrite_cli.sh` sends a dummy `users create-token` request with a 60-second expiry to the loopback peer. Appwrite CLI 28.19.0 did not return the fake secret in `--raw` output. Do not depend on that output for login or assume the CLI redacts every secret. A separate `users list-sessions` → `users delete-session` → `users list-sessions` probe verifies the wire commands and preserves an unrelated fake session. It does not create a real client session, prove expiration or authorize live revocation. See the [pilot review](pilots.md#phase-4-fixture-review).

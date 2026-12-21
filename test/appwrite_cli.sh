@@ -58,6 +58,7 @@ dart compile exe test/appwrite_fixture.dart -o .dart_tool/appwrite-fixture
   --ro-bind "$package/bin/appwrite" /opt/node_modules/appwrite-cli/node_modules/appwrite-cli-linux-x64/bin/appwrite \
   "${schema_mount[@]}" --ro-bind "$rows" /rows.py \
   --ro-bind "$PWD/.dart_tool/appwrite-fixture" /fixtures \
+  --ro-bind "$PWD/test/actor_rehearsal.py" /actor_rehearsal.py \
   --chdir /work -- /usr/bin/bash -euo pipefail -c '
     appwrite() { /opt/node /opt/node_modules/appwrite-cli/run.js "$@"; }
     version=$(appwrite --version)
