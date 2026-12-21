@@ -627,14 +627,34 @@ def test_resources():
     fault = None
     multi('cleanup --apply', raced)
     assert changes.count(('fence', 'primary', raced)) == 1 and not any(resources.values())
+    def handoff(run):
+        sid = secrets.token_hex(12)
+        resource_sessions[run] = [{'$id': sid, 'userId': run}]
+        record = {'actor': run, 'created': resources['actor'][run]['$createdAt'], 'sid': sid}
+        path = Path('/work') / (run + '.session')
+        path.write_text(json.dumps(record))
+        return path, record
+
     neighbor = multi('fixture prepare')['fixture']
+    other_path, other = handoff(neighbor)
     snapshot = json.dumps(resources, sort_keys=True)
     interrupt('fixture prepare', 'partial')
     handle, = set(multi('fixture pending')['pending']) - {neighbor}
     assert multi('cleanup --dry-run', handle)['cleanupOrder'] == ['membership', 'actor']
     multi('fixture prepare', handle)
+    own_path, own = handoff(handle)
     multi('fixture verify', handle)
-    before = len(requests)
+    concurrent = before = len(requests)
+    # Both accounts have the same creation timestamp. Neither a copied receipt
+    # nor splicing one field from a concurrent run may authorize revocation.
+    assert own['created'] == other['created'] and own['sid'] != other['sid']
+    for path, local, foreign in ((own_path, own, other), (other_path, other, own)):
+        for invalid in (foreign, {**local, 'actor': foreign['actor']}, {**local, 'sid': foreign['sid']}):
+            path.write_text(json.dumps(invalid))
+            multi('cleanup --dry-run', local['actor'], 2)
+            multi('cleanup --apply', local['actor'], 3)
+            assert multi('cleanup --dry-run', foreign['actor'])['wouldRevokeSession'] is True
+        path.write_text(json.dumps(local))
     for fault in ('replaced-team', 'short-page', 'stalled', 'count-drift', 'waiting', 'processing', 'unknown'):
         multi('cleanup --dry-run', handle, 2)
         multi('cleanup --apply', handle, 3)
@@ -657,6 +677,11 @@ def test_resources():
     preview = multi('cleanup --dry-run', handle)
     assert preview['remaining'] == len(order) and preview['wouldCloseWorkerGate'] is True
     assert all(method == 'GET' for method, _ in requests[before:])
+    interrupt('cleanup --apply', 'revoked', handle)
+    assert resource_sessions == {neighbor: [{'$id': other['sid'], 'userId': neighbor}]}
+    multi('fixture verify', neighbor)
+    assert multi('cleanup --dry-run', neighbor)['wouldRevokeSession'] is True
+    before = len(requests)
     fault = 'refuse-fence'
     assert multi('cleanup --apply', handle, 3)['cleanup'] == 'unresolved'
     assert resources['primary'][handle]['workerOpen'] and not any(
@@ -697,6 +722,9 @@ def test_resources():
         [('delete', k) for k in reversed(order)])
     assert not worker_commit(dependent)  # missing primary denies delayed delivery
     assert json.dumps(resources, sort_keys=True) == snapshot
+    assert resource_sessions == {neighbor: [{'$id': other['sid'], 'userId': neighbor}]}
+    assert json.loads(other_path.read_text()) == other
+    assert multi('cleanup --dry-run', neighbor)['wouldRevokeSession'] is True
     fault = 'worker-at-end'
     assert multi('cleanup --apply', neighbor, 3)['cleanup'] == 'unresolved'
     assert not any(resources.values()) and multi('fixture pending')['pending'] == [neighbor]
@@ -705,6 +733,10 @@ def test_resources():
     multi('cleanup --apply', neighbor)
     assert all(method == 'GET' for method, _ in requests[before:])
     assert not any(resources.values()) and not multi('fixture pending')['pending']
+    revocations = [path for method, path in requests[concurrent:] if method == 'DELETE' and '/sessions/' in path]
+    assert not resource_sessions and revocations == [
+        f"/v1/users/{record['actor']}/sessions/{record['sid']}" for record in (own, other)]
+    print('PASS: concurrent actor handoffs reject crossed receipts and preserve the other session')
     interrupt('fixture prepare', 'unconfirmed')
     lost, = multi('fixture pending')['pending']
     before = len(requests)

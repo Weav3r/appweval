@@ -410,4 +410,10 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 
 - Appwrite CLI 28.19.0 loopback suite passed. Missing or mismatched receipts and multiple sessions blocked mutation. The preview indicated revocation without reporting a session ID. Denied revocation left the worker gate open and the graph intact. After interruption just after successful revocation, recovery skipped that delete. A simulated late session after gate closure blocked cleanup until externally reconciled. Verified account deletion last and zero remaining resources.
 - All README offline checks and `python3 -IB test/actor_rehearsal.py` passed, including both cancellation probes (-15). Test-only changes, no live operations or consumer edits.
-- Next gate: verify that a second simultaneous actor cannot authorize or interfere with the first run’s handoff. The sandbox injects sessions and receipts; it does not prove live login exclusion, least privilege or either pilot’s lifecycle exit criteria.
+- The sandbox injects sessions and receipts; it does not prove live login exclusion, least privilege or either pilot’s lifecycle exit criteria.
+
+## Phase 4: overlapping actor handoffs
+
+- Appwrite CLI 28.19.0 loopback tests passed with two active actors sharing a team and creation timestamp. Swapping whole receipts, actor IDs or session IDs in either direction blocked preview and cleanup without writes. The valid neighbor remained previewable. After interrupting the first run at revocation, its recovery preserved the other session, receipt and resources. Each run revoked only its own session once. Both inventories ended empty.
+- `python3 -IB test/actor_rehearsal.py`, `bash test/appwrite_cli.sh` and all README offline checks passed, including both cancellation probes (-15). No live operations or consumer changes.
+- Next gate: exercise actor-level access denial across two synthetic teams, with a positive same-team control independent of the privileged CLI. Same-team handoff isolation does not establish tenant authorization. Both live pilot exits remain open.
