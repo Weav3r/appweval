@@ -5,6 +5,7 @@ import pty
 import select
 import secrets
 import time
+from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -49,6 +50,42 @@ resource_paths = {
 }
 resources = {kind: {} for kind, _, _ in resource_paths.values()}
 resource_sessions = {}
+# Synthetic tenant grants are separate from the shared worker team. The
+# client gets a random session secret, never a CLI cookie or a user selector.
+client_sessions = {}
+tenant_memberships = {}
+marker_path = resource_db + '/tables/markers/rows/'
+markers = {
+    'first': {'$id': 'first', '$permissions': ['read("team:north/member")']},
+    'second': {'$id': 'second', '$permissions': ['read("team:south/member")']},
+}
+
+
+def client_read(secret, marker, expected):
+    connection = HTTPConnection('127.0.0.1', 32721, timeout=5)
+    try:
+        connection.request('GET', marker_path + marker, headers={
+            'X-Appwrite-Project': project, 'X-Appwrite-Session': secret})
+        response = connection.getresponse()
+        assert response.status == expected, (marker, response.status, expected)
+        payload = json.loads(response.read())
+        if expected == 200:
+            assert payload == markers[marker]
+        else:
+            assert payload == {'code': expected}
+    finally:
+        connection.close()
+
+
+def grant_client(record, team):
+    uid, sid = record['actor'], record['sid']
+    assert resource_sessions[uid] == [{'$id': sid, 'userId': uid}]
+    assert uid not in tenant_memberships and resources['membership'][uid]['confirm']
+    tenant_memberships[uid] = {'team': team, 'role': 'member', 'confirm': True}
+    secret = secrets.token_hex(32)
+    client_sessions[secret] = (uid, sid)
+    return secret
+
 changes = []
 worker_path = '/v1/functions/fixture-worker/executions'
 # CLI wire-format probe only. No client session is issued by this fake.
@@ -170,6 +207,8 @@ class Tables(BaseHTTPRequestHandler):
             if fault == 'refuse-primary' and kind == 'primary':
                 return self.reply(403, {'message': 'refused'})
             assert not resource_sessions.get(handle)
+            if kind == 'membership':
+                tenant_memberships.pop(handle, None)
             retired = records.pop(record_id)
             if kind == 'dependent':
                 assert not worker_commit(retired)
@@ -211,6 +250,21 @@ class Tables(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         requests.append((self.command, url.path))
         assert not self.headers.get('X-Appwrite-Key')
+        if url.path.startswith(marker_path):
+            assert self.command == 'GET' and not url.query
+            assert self.headers['X-Appwrite-Project'] == project
+            assert not any(self.headers.get(h) for h in ('Cookie', 'X-Appwrite-Mode', 'X-Appwrite-JWT'))
+            uid, sid = client_sessions.get(self.headers.get('X-Appwrite-Session'), (None, None))
+            if (not resources['actor'].get(uid, {}).get('status') or
+                    {'$id': sid, 'userId': uid} not in resource_sessions.get(uid, [])):
+                return self.reply(401, {'code': 401})
+            row = markers[url.path.removeprefix(marker_path)]
+            member = tenant_memberships.get(uid)
+            if member and member['confirm'] is True:
+                grant = 'read("team:{team}/{role}")'.format(**member)
+                if grant in row['$permissions']:
+                    return self.reply(200, row)
+            return self.reply(403, {'code': 403})
         if self.command == 'GET' and url.path == '/v1/health/version':
             return self.reply(200, {'version': '1.8.0'})
         if self.command == 'POST' and url.path == '/v1/account/sessions/email':
@@ -253,6 +307,9 @@ class Tables(BaseHTTPRequestHandler):
             if fault == 'deny-revoke':
                 return self.reply(403, {'message': 'refused'})
             del resource_sessions[handle]
+            for secret, binding in list(client_sessions.items()):
+                if binding == (handle, sid):
+                    del client_sessions[secret]
             return self.reply(204)
         if url.path == '/v1/users' and actor.uid in parse_qs(url.query).get('queries[0]', [''])[0]:
             assert self.command == 'GET'
@@ -645,6 +702,17 @@ def test_resources():
     own_path, own = handoff(handle)
     multi('fixture verify', handle)
     concurrent = before = len(requests)
+    north = grant_client(own, 'north')
+    south = grant_client(other, 'south')
+    client_read(own['sid'], 'first', 401)  # a receipt ID is not a credential
+    client_read(north, 'first', 200)
+    client_read(north, 'second', 403)
+    client_read(south, 'second', 200)
+    client_read(south, 'first', 403)
+    tenant_memberships[handle]['confirm'] = False
+    client_read(north, 'first', 403)
+    tenant_memberships[handle]['confirm'] = True
+    client_read(north, 'first', 200)
     # Both accounts have the same creation timestamp. Neither a copied receipt
     # nor splicing one field from a concurrent run may authorize revocation.
     assert own['created'] == other['created'] and own['sid'] != other['sid']
@@ -679,6 +747,9 @@ def test_resources():
     assert all(method == 'GET' for method, _ in requests[before:])
     interrupt('cleanup --apply', 'revoked', handle)
     assert resource_sessions == {neighbor: [{'$id': other['sid'], 'userId': neighbor}]}
+    client_read(north, 'first', 401)
+    client_read(south, 'second', 200)
+    client_read(south, 'first', 403)
     multi('fixture verify', neighbor)
     assert multi('cleanup --dry-run', neighbor)['wouldRevokeSession'] is True
     before = len(requests)
@@ -736,6 +807,9 @@ def test_resources():
     revocations = [path for method, path in requests[concurrent:] if method == 'DELETE' and '/sessions/' in path]
     assert not resource_sessions and revocations == [
         f"/v1/users/{record['actor']}/sessions/{record['sid']}" for record in (own, other)]
+    client_read(south, 'second', 401)
+    assert not client_sessions and not tenant_memberships
+    print('PASS: synthetic application sessions enforce team reads, denial and revocation')
     print('PASS: concurrent actor handoffs reject crossed receipts and preserve the other session')
     interrupt('fixture prepare', 'unconfirmed')
     lost, = multi('fixture pending')['pending']

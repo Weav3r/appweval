@@ -49,6 +49,10 @@ The sandbox injects a session on a prepared actor. The adapter requires a separa
 
 This test uses a trusted sandbox receipt, not a live credential or login flow. Session polling cannot prevent a new login between requests. Live integration still needs a way to prevent new sessions and drain in-flight writes.
 
+### Cross-team read controls
+
+The loopback peer assigns the two overlapping actors to separate synthetic teams in addition to their shared worker team. A separate HTTP client sends only a project ID and an in-memory session secret as Appwrite headers. Each actor reads its own team's marker (200) and receives no row from the other team (403). An unconfirmed membership also returns 403. A session ID alone or a revoked secret returns 401. The test checks that the other actor retains access after the first revocation. These are expectations implemented by the fake, not evidence of Appwrite Server or pilot permissions.
+
 ### Offline actor rehearsal
 
 Run `python3 -IB test/actor_rehearsal.py` for an in-memory registration, login and teardown. The simulated client generates a fresh synthetic identity and password per run. It checks the account before login and matches the sole session before use. At 60 seconds it refuses use but still retires the session. The deadline is a client rule, not server expiry. Unknown sessions, incomplete inventories and identity drift stop cleanup. No password goes through CLI arguments, files or environment variables.

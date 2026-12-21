@@ -166,6 +166,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Kill and restart the offline retirement worker at three checkpoint boundaries and after each CLI delete. Verify recovery from the private checkpoint and fresh inventories.
 - [x] Exercise interrupted session handoff in the sandbox multi-resource adapter, including missing or conflicting receipts, denied revocation, late sessions and account-last teardown.
 - [x] Verify that two active sandbox runs reject exchanged or mixed session receipts and retire independently across interruption. Both use the same borrowed team.
+- [x] Test both directions of cross-team read denial, positive controls and independent session revocation on the loopback peer without CLI credentials.
 - [ ] Use least-privilege synthetic actors with short-lived sessions. Keep privileged assertions separate from the application actor. Include a second org or assembly for negative authorization tests.
 - [ ] Implement dry-run cleanup, idempotent targeted deletion of owned test records and crash recovery. Drain or fence jobs first. Clean derived data, dependents, core records and operational markers in order. Use cursor pagination. Never delete schema resources. Quarantine uncertain ownership rather than guessing.
 

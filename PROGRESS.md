@@ -416,4 +416,10 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 
 - Appwrite CLI 28.19.0 loopback tests passed with two active actors sharing a team and creation timestamp. Swapping whole receipts, actor IDs or session IDs in either direction blocked preview and cleanup without writes. The valid neighbor remained previewable. After interrupting the first run at revocation, its recovery preserved the other session, receipt and resources. Each run revoked only its own session once. Both inventories ended empty.
 - `python3 -IB test/actor_rehearsal.py`, `bash test/appwrite_cli.sh` and all README offline checks passed, including both cancellation probes (-15). No live operations or consumer changes.
-- Next gate: exercise actor-level access denial across two synthetic teams, with a positive same-team control independent of the privileged CLI. Same-team handoff isolation does not establish tenant authorization. Both live pilot exits remain open.
+- Same-team handoff isolation does not establish tenant authorization.
+
+## Phase 4: synthetic cross-team access
+
+- `bash test/appwrite_cli.sh` passed with Appwrite CLI 28.19.0. A separate loopback HTTP client used synthetic session secrets without the operator cookie or admin mode. Both actors read their own team markers (200) and were denied the other marker (403). Unconfirmed membership returned 403. A bare session ID and revoked secrets returned 401. Revoking the first session preserved the second actor’s access. No synthetic client sessions or tenant grants remained after cleanup.
+- `python3 -IB test/actor_rehearsal.py` and all README offline checks passed, including both cancellation probes (-15). No consumer changes or live requests. The fake models these permissions; neither pilot has proved them.
+- Next gate: seek approval for a read-only RFG target and runtime preflight before pilot integration. Keep fixture writes separate. School Report still needs a target and reviewed revision. Phase 4 remains open until both pilots complete two verified lifecycles.
