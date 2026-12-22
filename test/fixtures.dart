@@ -182,6 +182,48 @@ Future<void> main(List<String> args) async {
       2,
     );
     await run('operator preflight $operator --project-id other', 2);
+    final policy = File('${home.path}/.local/state/appweval/targets.yaml');
+    final missing = await run('operator pending $operator', 2);
+    check(
+      missing['reason'] == 'Missing private operator targets.yaml',
+      'No compiled access fallback',
+    );
+    policy.parent.createSync(recursive: true);
+    void mode(String path, String bits) {
+      check(
+        Process.runSync('/usr/bin/chmod', [bits, path]).exitCode == 0,
+        'Test permissions',
+      );
+    }
+
+    mode(policy.parent.path, '700');
+    const approved =
+        '''
+version: 1
+targets:
+  appweval-todo:
+    endpoint: $cliEndpoint
+    organization: '6b1d10420007fd2720f0'
+    operations: [identity, preflight, fixtures]
+  appweval-rfg:
+    endpoint: $cliEndpoint
+    organization: '6b1d10420007fd2720f0'
+    operations: [identity, preflight]
+''';
+    policy.writeAsStringSync(approved);
+    mode(policy.path, '644');
+    await run('operator pending $operator', 2);
+    mode(policy.path, '600');
+    mode(policy.parent.path, '755');
+    await run('operator pending $operator', 2);
+    mode(policy.parent.path, '700');
+    policy.writeAsStringSync(approved.replaceFirst(', fixtures', ''));
+    final denied = await run('operator pending $operator', 2);
+    check(
+      denied['reason'] == 'Operation not permitted by operator policy',
+      'Missing permission',
+    );
+    policy.writeAsStringSync(approved);
     final pending = await run('operator pending $operator');
     check(
       pending['developmentProject'] == 'appweval-todo' &&
@@ -250,7 +292,8 @@ Future<void> main(List<String> args) async {
     await run('doctor $pilot', 2);
     await run('doctor $pilot --authenticated --profile offline', 2);
     await run('doctor --actor test-user --authenticated', 2);
-    final proposed = File('${home.path}/proposed.yaml');
+    final proposed = File('${home.path}/checkout/proposed.yaml')
+      ..createSync(recursive: true);
     final template = File('examples/rfg.yaml').readAsStringSync();
     proposed.writeAsStringSync(
       template.replaceFirst('appweval-rfg', 'unknown-project'),
@@ -263,8 +306,53 @@ Future<void> main(List<String> args) async {
       unapproved['reason'] == 'Development project not allowlisted',
       'YAML cannot add a project',
     );
+    final config = File('${proposed.parent.path}/rfg.appweval.config.json');
+    final example = File('examples/targets.example.yaml').readAsStringSync();
+    final candidate = File('${proposed.parent.path}/targets.yaml')
+      ..writeAsStringSync(example);
+    proposed.writeAsStringSync(
+      template.replaceFirst('appweval-rfg', 'inventory-demo'),
+    );
+    config.writeAsStringSync(
+      jsonEncode({
+        'projectId': 'inventory-demo',
+        'endpoint': 'https://sandbox.example.invalid/v1',
+      }),
+    );
+    final inspect = 'operator check --config ${proposed.path}';
+    await run(inspect, 2); // A checkout cannot add a project.
+    policy.deleteSync();
+    Link(policy.path).createSync(candidate.path);
+    await run(inspect, 2);
+    Link(policy.path).deleteSync();
+    policy.writeAsStringSync(example);
+    mode(policy.path, '600');
+    final verified = await run(inspect);
+    check(
+      verified['profile'] == 'offline' &&
+          verified['identity'] == 'not checked' &&
+          verified['developmentProject'] == 'inventory-demo',
+      'Runtime enrollment without rebuilding',
+    );
+    await run('$inspect --actor other', 2);
+    await run(
+      'operator cycle --actor test-user --config ${proposed.path} --approve create-and-delete',
+      2,
+    );
+    policy.writeAsStringSync(
+      example.replaceFirst(
+        'identity, preflight',
+        'identity, preflight, fixtures',
+      ),
+    );
+    await run(inspect, 2);
+    policy.writeAsStringSync(approved);
+    await run(
+      inspect,
+      2,
+    ); // Removing the grant takes effect on the same executable.
     proposed.writeAsStringSync(template);
-    File('${home.path}/rfg.appweval.config.json').writeAsStringSync(
+    config.writeAsStringSync(
       jsonEncode({'projectId': 'appweval-todo', 'endpoint': cliEndpoint}),
     );
     final mismatch = await run(

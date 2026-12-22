@@ -1,5 +1,5 @@
-// Trusted build inputs, never loaded from the checkout being evaluated.
-// Selecting a target does not select a mutation adapter.
+// Compatibility pins for reviewed adapters, not an access allowlist.
+// Supervised operations also require the private runtime policy.
 const cliEndpoint = 'https://appw.appexpanse.space/v1';
 const pilotAliases = {'school-report', 'rfg'};
 
@@ -28,6 +28,7 @@ class ReviewedTarget {
   final String project;
   final String organization;
   final String? defaultLink;
+  final bool hasFixtureAdapter;
   final DatabaseRequirements? database;
   final Map<String, FunctionRequirements> functions;
   final StructuralCatalog? catalog;
@@ -36,6 +37,7 @@ class ReviewedTarget {
     this.project,
     this.organization, {
     this.defaultLink,
+    this.hasFixtureAdapter = false,
     this.database,
     this.functions = const {},
     this.catalog,
@@ -49,6 +51,7 @@ const taskBoardTarget = ReviewedTarget(
   'appweval-todo',
   '6b1d10420007fd2720f0',
   defaultLink: 'examples/task_board/appwrite.config.json',
+  hasFixtureAdapter: true,
   database: (
     id: taskDatabase,
     tableGrants: {
@@ -69,9 +72,8 @@ const taskBoardTarget = ReviewedTarget(
   },
 );
 
-const reviewedTargets = [
+const adapterTargets = [
   taskBoardTarget,
-  ReviewedTarget('rfg-dev', '64616caf7299e0788105'), // Identity only.
   ReviewedTarget(
     'appweval-rfg',
     '6b1d10420007fd2720f0',

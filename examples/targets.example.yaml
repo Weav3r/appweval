@@ -1,0 +1,19 @@
+# Illustrative only. Never install settings from an untrusted checkout.
+version: 1
+targets:
+  inventory-demo:
+    endpoint: https://sandbox.example.invalid/v1
+    organization: test-organization
+    operations: [identity, preflight]
+    database:
+      id: stock
+      tables:
+        bins: ['read("users")']
+        audit: []
+    functions:
+      counter:
+        runtime: node-22
+        deployment: build-2
+        execute: ['team:inspectors']
+        events: []
+        scopes: [rows.read, tables.read]

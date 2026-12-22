@@ -67,7 +67,7 @@ The same suite also kills `test/actor_worker.py` with SIGKILL after each of thre
 
 ## Supervised Todo operations
 
-Use a trusted build, a reviewed config in a trusted worktree and a private interactive terminal. The Linux prototype finds Appwrite CLI in system or mise Node installations and verifies the native executable digest and version (28.19.0). It runs no Node shim. One active account at the approved endpoint serves all approved projects under `~/.local/state/appweval/cli-<endpoint digest>`. It never imports old project profiles or your ordinary login. Log out before switching accounts. Each operation holds the shared session lock and checks the expected actor and project before resource access. Login and logout send the terminal directly to the CLI. Never capture or share the prompts or credentials. Use an approved account with only the required test access. Console login alone does not prove least privilege.
+Use a trusted build, a reviewed config in a trusted worktree and a private interactive terminal. First register the target in the [private operator policy](target-policy.md#development-configuration-selection). Use `preflight` for configuration reads. Only grant `fixtures` for separately approved task operations. If multiple endpoints are configured, add `--project appweval-todo` to login and logout. The Linux prototype finds Appwrite CLI in system or mise Node installations and verifies the native executable digest and version (28.19.0). It runs no Node shim. One active account at the approved endpoint serves all approved projects under `~/.local/state/appweval/cli-<endpoint digest>`. It never imports old project profiles or your ordinary login. Log out before switching accounts. Each operation holds the shared session lock and checks the expected actor and project before resource access. Login and logout send the terminal directly to the CLI. Never capture or share the prompts or credentials. Use an approved account with only the required test access. Console login alone does not prove least privilege.
 
 ```bash
 cli=.dart_tool/appweval
@@ -78,7 +78,7 @@ target=(--actor "${ACTOR:?expected account ID}" --config examples/task-board.yam
 "$cli" operator pending "${target[@]}"
 ```
 
-`preflight` is read-only. Check the active account, Test Org, project, database, both table policies and reviewed deployment of `todo-completion` before proceeding. A changed worker requires review, not an automatic update. `pending` reads only local journals for the supplied actor. An expired login requires `appweval login` again. The same login works for `operator preflight --actor "$ACTOR" --config examples/rfg.yaml` if the account can read `appweval-rfg`. That check stops at project identity and does not authorize fixture operations.
+`preflight` is read-only. Check the active account, Test Org, project, database, both table policies and reviewed deployment of `todo-completion` before proceeding. A changed worker requires review, not an automatic update. `pending` reads only local journals for the supplied actor. An expired login requires `appweval login` again. The same login works for `operator preflight --actor "$ACTOR" --config examples/rfg.yaml` if the private policy permits preflight there and the account can read `appweval-rfg`. That check does not authorize fixture operations.
 
 Only with explicit approval to **create and delete one incomplete task**:
 

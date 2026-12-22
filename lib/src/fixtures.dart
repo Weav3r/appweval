@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'config.dart';
 import 'evidence.dart';
 import 'target_policy.dart';
+import 'operator_policy.dart';
 import 'schema_plan.dart';
 import 'appwlocal.dart' show RunnerFault;
 part 'schema_apply.dart';

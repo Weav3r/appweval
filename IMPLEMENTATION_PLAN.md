@@ -161,6 +161,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [ ] Distinguish borrowed read-only fixtures from disposable owned fixtures. Never clean up borrowed data. Validate roles, memberships, policy and derived state before driving the UI. Invalid prerequisites are blocked checks, not product failures.
 - [x] [Review pilot fixture workflows](docs/pilots.md#phase-4-fixture-review) and check token output and exact-session retirement against the isolated CLI peer. Neither pilot workflow is approved for automated mutation.
 - [x] Separate reviewed target records from operator dispatch and share read-only function, database and table checks. Test an unrelated synthetic contract without authorizing it as a live project.
+- [x] Load supervised targets, exact endpoints, operation permissions and optional resource checks from private runtime YAML. Verify enrollment and removal with the same binary and keep write adapters pinned.
 - [ ] Extend Phoenix seed primitives and run tagging. Wrap reviewed RFG development seeders and verifiers rather than duplicating business logic. Require proof of the actual target and resource ownership before writes.
 - [x] Rehearse registration, login, deadline enforcement and scoped retirement with an in-memory synthetic client. Verified independent CLI inventory and retirement against the simulated client inside Bubblewrap.
 - [x] Simulate interruption before and after both actor retirement deletes. Verify exactly one CLI deletion per owned resource and read-only replay of clean state.

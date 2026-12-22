@@ -40,17 +40,20 @@ See [execution and evidence](docs/execution.md) for pilot commands, sandbox requ
 
 Use the existing **Appwrite CLI** for resource deployment, fixtures, independent backend verification and cleanup. `appweval` orchestrates checks and evidence; appwlocal runs local functions. No Todo host package or custom service is needed. Deployment is a separate operator action, never part of `verify`. See the [CLI integration plan](IMPLEMENTATION_PLAN.md#appwrite-cli-is-the-backend-operations-tool).
 
-For approved development projects, sign in once from a trusted build in a private terminal. Supply the expected non-secret account ID independently of the project YAML:
+Register approved development projects in `~/.local/state/appweval/targets.yaml` (mode `0600`, parent `0700`). See [setup and permissions](docs/target-policy.md#development-configuration-selection) and the [synthetic example](examples/targets.example.yaml). This private file is now required for supervised access, including existing projects. Adding a read-only target does not require a rebuild.
+
+From a trusted build, check the link offline first. For approved online checks, use a private terminal and supply the expected non-secret account ID independently of the consumer YAML:
 
 ```bash
 cli=.dart_tool/appweval
-"$cli" login
-"$cli" doctor --config examples/task-board.yaml --authenticated --actor "$ACTOR"
-"$cli" operator preflight --config examples/rfg.yaml --actor "$ACTOR"
-"$cli" logout
+"$cli" operator check --config "$CONFIG"             # offline, no login
+"$cli" login --project "$PROJECT_ID"
+"$cli" doctor --config "$CONFIG" --authenticated --actor "$ACTOR"
+"$cli" operator preflight --config "$CONFIG" --actor "$ACTOR"
+"$cli" logout --project "$PROJECT_ID"
 ```
 
-`doctor` stays offline unless you pass `--authenticated --actor ID`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. It checks project identity and any database, table and function requirements in the [trusted target registry](docs/target-policy.md#development-configuration-selection). The consumer YAML selects a reviewed project; it cannot authorize one. RFG preflight verifies project identity only. School Report has no approved target yet. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
+`doctor` stays offline unless you pass `--authenticated --actor ID`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. It checks project identity and any database, table and function requirements in the [trusted target registry](docs/target-policy.md#development-configuration-selection). The consumer YAML selects a reviewed project; it cannot authorize one. Without resource requirements, preflight checks identity only. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
 
 `operator schema-plan --config examples/rfg.yaml --source CHECKOUT` translates the pinned active RFG table catalog to a [CLI 28 proposal](docs/target-policy.md#structural-schema-planning). It is offline by default and cannot apply changes. A separate supervised `operator schema-apply --config examples/rfg.yaml --source CHECKOUT --actor ID --approve apply-schema` exists; it requires the isolated operator login and exact preflight, refuses a nonempty database, and stops unresolved without retry after any ambiguous mutation. **Do not rerun:** the dedicated RFG schema is complete and independently verified. See `PROGRESS.md` for the interrupted apply and approved continuation.
 

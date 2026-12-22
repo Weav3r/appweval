@@ -15,10 +15,33 @@ const identityKeys = {
 };
 const fixtureOperations = {'read', 'fixture.create', 'fixture.delete'};
 
-ReviewedTarget reviewedTarget(String project) {
-  final matches = reviewedTargets.where((entry) => entry.project == project);
-  if (matches.length != 1) block('Development project not allowlisted');
-  return matches.single;
+ReviewedTarget? adapterTarget(String project) {
+  final matches = adapterTargets.where((entry) => entry.project == project);
+  if (matches.length > 1) block('Ambiguous adapter target');
+  return matches.firstOrNull;
+}
+
+ReviewedTarget reviewedTarget(String project) =>
+    adapterTarget(project) ?? block('Development project not allowlisted');
+
+String dedicatedEndpoint(Object? endpoint) {
+  final uri = endpoint is String ? Uri.tryParse(endpoint) : null;
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.port < 1 ||
+      uri.port > 65535 ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      uri.path != '/v1' ||
+      uri.toString() != endpoint ||
+      !RegExp(
+        r'^https://[a-z0-9.-]+(:[0-9]+)?/v1$',
+      ).hasMatch(endpoint as String)) {
+    block('Expected an exact dedicated test endpoint');
+  }
+  return endpoint;
 }
 
 void checkProjectLink(String root, String project, {String? configPath}) {
@@ -173,22 +196,8 @@ class TargetPolicy {
         'operations',
         'expires',
       });
-      final endpoint = target['endpoint'];
-      final uri = endpoint is String ? Uri.tryParse(endpoint) : null;
-      if (target['environment'] != 'dedicated-test' ||
-          uri == null ||
-          uri.scheme != 'https' ||
-          uri.host.isEmpty ||
-          uri.port < 1 ||
-          uri.port > 65535 ||
-          uri.userInfo.isNotEmpty ||
-          uri.hasQuery ||
-          uri.hasFragment ||
-          uri.path != '/v1' ||
-          uri.toString() != endpoint ||
-          !RegExp(
-            r'^https://[a-z0-9.-]+(:[0-9]+)?/v1$',
-          ).hasMatch(endpoint as String)) {
+      final endpoint = dedicatedEndpoint(target['endpoint']);
+      if (target['environment'] != 'dedicated-test') {
         block('Expected an exact dedicated test endpoint');
       }
       final identity = {

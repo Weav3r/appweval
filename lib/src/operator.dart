@@ -116,13 +116,14 @@ String _binary(String root) {
 }
 
 Future<void> _session({
+  required String endpoint,
   String? action,
   void Function(FixtureCli)? use,
   required String root,
 }) async {
   // One active account for the reviewed endpoint. Serialize login, logout and
   // complete operations across projects, not just individual CLI invocations.
-  final key = 'cli-${digest(cliEndpoint)}';
+  final key = 'cli-${digest(endpoint)}';
   final trees = [root, Directory.current.resolveSymbolicLinksSync()];
   final home = privateState(key, trees);
   final work = privateState('$key-work', trees);
@@ -160,7 +161,7 @@ Future<void> _session({
     }
     final process = await Process.start(
       binary,
-      action == 'login' ? ['login', '--endpoint', cliEndpoint] : ['logout'],
+      action == 'login' ? ['login', '--endpoint', endpoint] : ['logout'],
       mode: ProcessStartMode.inheritStdio,
       workingDirectory: work,
       includeParentEnvironment: false,
@@ -181,13 +182,21 @@ Future<void> operatorCommand(
   report['liveBlocker'] = 'Unattended live operations remain disabled';
   final root = Directory.current.resolveSymbolicLinksSync();
   if (args.first == 'login' || args.first == 'logout') {
-    if (args.length != 1 ||
+    if (!(args.length == 1 || args.length == 3 && args[1] == '--project') ||
         !stdin.hasTerminal ||
         !stdout.hasTerminal ||
         !stderr.hasTerminal)
-      block('Run login or logout alone in a private interactive terminal');
+      block('Run login or logout in a private interactive terminal');
+    final grants = operatorPolicy([root]);
+    final endpoints = grants.values.map((g) => g.endpoint).toSet();
+    final endpoint = args.length == 3
+        ? grants[args.last]?.endpoint
+        : endpoints.length == 1
+        ? endpoints.single
+        : null;
+    if (endpoint == null) block('Select an approved --project ID');
     report['operation'] = args.first;
-    return _session(action: args.first, root: root);
+    return _session(action: args.first, root: root, endpoint: endpoint);
   }
   final planning = args.elementAtOrNull(1) == 'schema-plan';
   final applying = args.elementAtOrNull(1) == 'schema-apply';
@@ -216,6 +225,17 @@ Future<void> operatorCommand(
   final canonical = File(source).resolveSymbolicLinksSync();
   DevelopmentLink? selection;
   loadConfig(canonical, onDevelopment: (value) => selection = value);
+  if (args[1] == 'check') {
+    if (options.length != 1) block('Expected operator check --config FILE');
+    return supervisedProject(
+      canonical,
+      selection,
+      null,
+      report,
+      root: root,
+      operation: 'check',
+    );
+  }
   if (planning || applying) {
     final sourceRoot = options['--source'] ?? block('Supply --source CHECKOUT');
     if (applying && options['--actor'] == null)
@@ -292,19 +312,27 @@ Future<void> supervisedProject(
   if (offlinePlan) report['profile'] = 'offline';
   if (selection == null) block('No Appwrite development configuration');
   final project = selection.project;
-  final target = reviewedTarget(project);
-  final link = ProjectLink.validate(
-    File(canonical).parent.path,
-    selection.config,
-    project,
-    cliEndpoint,
-  );
+  final checking = operation == 'check';
+  if (checking) report['profile'] = 'offline';
+  final base = File(canonical).parent.path;
+  final grant = offlinePlan
+      ? null
+      : operatorPolicy([root, base])[project] ??
+            block('Development project not allowlisted');
+  final target = grant?.target ?? reviewedTarget(project);
+  final endpoint = grant?.endpoint ?? cliEndpoint;
+  final link = ProjectLink.validate(base, selection.config, project, endpoint);
   report.addAll({
-    'profile': offlinePlan ? 'offline' : 'supervised',
+    'profile': offlinePlan || checking ? 'offline' : 'supervised',
     'operation': operation,
     'developmentProject': project,
     'liveBlocker': 'Unattended live operations remain disabled',
   });
+  if (checking) {
+    report['policy'] = 'verified configuration only';
+    report['identity'] = 'not checked';
+    return;
+  }
   final plan = schemaSource == null
       ? null
       : schemaPlan(schemaSource, project, link);
@@ -322,12 +350,22 @@ Future<void> supervisedProject(
       operation != 'identity' &&
       operation != 'preflight')
     block('No approved fixture adapter for this project');
+  final permission = switch (operation) {
+    'identity' || 'schema-plan' => 'identity',
+    'preflight' => 'preflight',
+    'schema-apply' => 'schema-apply',
+    _ => 'fixtures',
+  };
+  if (grant == null || !grant.operations.contains(permission)) {
+    block('Operation not permitted by operator policy');
+  }
   if (operation == 'pending') {
     report['pending'] = _pending(_cliStore(actor), _CliFixture.read);
     return;
   }
   await _session(
     root: root,
+    endpoint: endpoint,
     use: (invoke) {
       ({int exit, String output}) cli(List<String> args) =>
           invoke(link.arguments(args));
@@ -337,7 +375,7 @@ Future<void> supervisedProject(
           applySchema) {
         checkCliIdentity(
           cli,
-          endpoint: cliEndpoint,
+          endpoint: endpoint,
           actor: actor,
           project: project,
           organization: target.organization,

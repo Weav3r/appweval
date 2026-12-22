@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:appweval/src/fixtures.dart';
+import 'package:appweval/src/operator_policy.dart';
 import 'package:appweval/src/target_policy.dart';
 
 void refuses(void Function() action) {
@@ -12,27 +13,53 @@ void refuses(void Function() action) {
 }
 
 void checkResourcePolicy() {
-  const target = ReviewedTarget(
-    'inventory-demo',
-    'warehouse',
-    database: (
-      id: 'stock',
-      tableGrants: {
-        'bins': {'read("users")'},
-        'audit': <String>{},
-      },
-    ),
-    functions: {
-      'counter': (
-        runtime: 'node-22',
-        deployment: 'build-2',
-        execute: {'team:inspectors'},
-        events: <String>{},
-        scopes: {'rows.read', 'tables.read'},
-      ),
-    },
-  );
-  // A resource contract is not an allowlist entry or a fixture authorization.
+  const policy = '''
+version: 1
+targets:
+  inventory-demo:
+    endpoint: https://inventory.invalid/v1
+    organization: warehouse
+    operations: [preflight]
+    database:
+      id: stock
+      tables: {bins: ['read("users")'], audit: []}
+    functions:
+      counter:
+        runtime: node-22
+        deployment: build-2
+        execute: ['team:inspectors']
+        events: []
+        scopes: [rows.read, tables.read]
+  plain:
+    endpoint: https://another.invalid/v1
+    organization: org
+    operations: [identity]
+''';
+  for (final (from, to) in [
+    ('https://', 'http://'),
+    ('inventory.invalid', 'user@inventory.invalid'),
+    ('/v1', '/v1?override'),
+    ('plain:', 'inventory-demo:'),
+    ('[preflight]', '[identity]'),
+    ('[identity]', '[identity, identity]'),
+    ('[identity]', '[fixtures]'),
+    ('[identity]', '[schema-apply]'),
+    ('[identity]', '[push]'),
+    ('[identity]', '[]'),
+    ('tables.read', 'rows.read'),
+    ('deployment:', 'unknown:'),
+    ('organization: warehouse', 'organization: warehouse\n    key: forbidden'),
+    ('inventory-demo:', 'appweval-todo:'),
+  ]) {
+    refuses(() => parseOperatorPolicy(policy.replaceFirst(from, to)));
+  }
+  final grants = parseOperatorPolicy(policy);
+  final target = grants['inventory-demo']!.target;
+  if (grants.length != 2 ||
+      grants['plain']!.endpoint != 'https://another.invalid/v1' ||
+      grants['plain']!.operations.contains('preflight'))
+    throw StateError('Crossed target policy');
+  // Runtime registration does not install a compiled mutation adapter.
   refuses(() => reviewedTarget(target.project));
   final calls = <String>[];
   String? fault;
@@ -71,7 +98,7 @@ void checkResourcePolicy() {
     return (exit: 0, output: jsonEncode(response));
   }
 
-  checkCliResources(read, const ReviewedTarget('plain', 'org'));
+  checkCliResources(read, grants['plain']!.target);
   if (calls.isNotEmpty)
     throw StateError('Identity-only target inspected resources');
   checkCliResources(read, target);

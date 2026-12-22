@@ -1,6 +1,6 @@
 # Appwrite test targets
 
-No root access, system policy file or additional service is required. Use a trusted appweval build. `lib/src/target_policy.dart` fixes the endpoint and allowed project/organization pairs. The offline Task board check also has a default link. Editing an app's settings cannot expand that list.
+No root access, system service or rebuild is needed to register a development target. Use a trusted appweval build and a private user policy. The offline Task board link check is a compatibility check only.
 
 ## Task board only
 
@@ -17,19 +17,34 @@ Both check `examples/task_board/appwrite.config.json` against project `appweval-
 
 ## Development configuration selection
 
-The trusted build pins its endpoint and reviewed project records in `lib/src/reviewed_targets.dart`. To onboard a project, review its project and organization IDs there and rebuild the trusted toolkit. A `ReviewedTarget` with just those IDs allows identity checks only. Duplicate and unknown project IDs fail closed. A candidate checkout cannot add itself to the registry.
+**Migration:** supervised commands no longer fall back to a compiled allowlist. Create `~/.local/state/appweval` privately (mode `0700`) and write `targets.yaml` there (mode `0600`) as the operator. Use a trusted HOME outside worktrees. Links, shared files, unknown fields and duplicate IDs are refused. Do not store credentials here or install a policy from a candidate checkout. Ordinary offline tests need no registry.
 
-For additional read-only `operator preflight` checks, supply `database` and/or `functions` in the reviewed record. The verifier checks an enabled database, named tables with row security and exact grants, and named enabled functions with exact runtime, deployment ID, callers, events and scopes. An empty grant set means no grants. Omitted resources are not inspected. This checks configuration, not the behavior of running code. Neither these requirements nor a default link selects a mutation adapter. Schema planning requires a separate pinned catalog. The existing task adapter remains bound to its original target and journal namespace.
+Start with independently verified IDs for a dedicated test project. Quote numeric IDs. For example:
+
+```yaml
+version: 1
+targets:
+  inventory-demo:
+    endpoint: https://sandbox.example.invalid/v1
+    organization: test-organization
+    operations: [identity, preflight]
+```
+
+Each key under `targets` is a unique project ID. Use an exact HTTPS `/v1` endpoint. `identity` permits authenticated doctor and identity checks during reviewed schema planning. `preflight` permits identity and configured resource reads. New targets cannot request mutations. `fixtures` is only available for the existing pinned task adapter, including pending inventory and recovery. `schema-apply` is only available for the separately approved pinned schema workflow. Both retain their existing command approvals, target pins and journal safeguards. Do not grant these permissions for discovery. Existing login homes and journal locations are unchanged.
+
+`operator check --config FILE` compares the policy, project YAML and native Appwrite link without calling the CLI or reading a session. It does not prove authentication or resource access. The next command rereads the policy. `login --project ID` and `logout --project ID` select the approved endpoint, not a separate account per project. Omit `--project` only when all records use one endpoint. Finish authorized recovery and log out before removing the last entry for an endpoint. Removing an entry blocks future operations, not an already running command, and does not revoke server sessions.
+
+For additional read-only `operator preflight` checks, supply `database` and/or `functions` in the private record as in [the full example](../examples/targets.example.yaml). The verifier checks an enabled database, named tables with row security and exact grants, and named enabled functions with exact runtime, deployment ID, callers, events and scopes. An empty grant set means no grants. Omitted resources are not inspected. This checks configuration, not the behavior of running code. Neither these requirements nor a default link selects a mutation adapter. Schema planning requires a separate pinned catalog. The existing task adapter remains bound to its original target and journal namespace.
 
 The optional `appwrite` entry in toolkit YAML selects an existing native base **relative to that YAML file**, even when package checks use a separate `--worktree`:
 
 ```yaml
 appwrite:
-  project: appweval-rfg
-  config: rfg.appweval.config.json
+  project: inventory-demo
+  config: appwrite/dev.config.json
 ```
 
-For `doctor --authenticated --actor ID` or `operator preflight --config FILE --actor ID`, appweval checks this selection against the approved endpoint and project, then checks the active account and effective project organization with the isolated CLI. The RFG example selects dedicated project `appweval-rfg` in Test Org (`6b1d10420007fd2720f0`). The dedicated schema is complete. Do not rerun the empty-database apply command. The 20-table catalog describes active application tables; the runner's `legacy` label does not mean those tables are obsolete or deprecated. Project identity preflight is not schema or fixture authorization. The RFG record has no preflight resource requirements, so this command does not attest to the running client or function. Existing `rfg-dev` belongs to a different organization and is inaccessible to this operator; do not target it. Task board preflight also checks its database, grants and worker. No School Report project is approved. Default discovery only parses the YAML and does not consult a session.
+For `doctor --authenticated --actor ID` or `operator preflight --config FILE --actor ID`, appweval checks this selection against the approved endpoint and project, then checks the active account and effective project organization with the isolated CLI. The RFG example selects dedicated project `appweval-rfg` in Test Org (`6b1d10420007fd2720f0`). The dedicated schema is complete. Do not rerun the empty-database apply command. The 20-table catalog describes active application tables; the runner's `legacy` label does not mean those tables are obsolete or deprecated. Project identity preflight is not schema or fixture authorization. An identity-only record does not attest to the running client or function. Existing `rfg-dev` belongs to a different organization and is inaccessible to this operator; do not target it. Task board preflight also checks its database, grants and worker. No School Report project is approved. Default discovery only parses the YAML and does not consult a session.
 
 Use [Appwrite multi-file configuration](https://appwrite.io/docs/tooling/command-line/installation#multi-file-configuration). A project can keep separate base files such as `appwrite/dev.config.json` and `appwrite/prod.config.json` and reference shared database, function and storage definitions from both. Only the development base is eligible for evaluation. Todo can keep its existing single file. No project migration is required.
 
