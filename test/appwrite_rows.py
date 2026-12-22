@@ -247,6 +247,36 @@ class Tables(BaseHTTPRequestHandler):
         changes.append(('create', kind, handle))
         return self.reply(201, row)
 
+    def receipt_read(self, url):
+        assert self.command == 'GET'
+        base = '/v1/tablesdb/synthetic'
+        if url.path == base:
+            return self.reply(200, {'$id': 'synthetic', 'enabled': True})
+        table = url.path.split('/')[5]
+        assert table in receipt_rows_by_table
+        if url.path == f'{base}/tables/{table}':
+            return self.reply(200, {'$id': table, 'databaseId': 'synthetic', 'enabled': True,
+                                    'rowSecurity': True, '$permissions': []})
+        assert url.path == f'{base}/tables/{table}/rows'
+        query = parse_qs(url.query)
+        args = [json.loads(query[f'queries[{i}]'][0]) for i in range(len(query))]
+        scope, select_fields, order, limit, *cursor = args
+        run_field = 'batch' if table == 'items' else 'trace'
+        assert scope['method'] == 'equal' and scope['attribute'] in (run_field, '$id')
+        assert select_fields['method'] == 'select' and set(select_fields['values']) == {
+            '$id', '$tableId', '$databaseId', '$updatedAt', '$permissions', '$sequence', run_field, 'author', 'space'}
+        assert order == {'method': 'orderAsc', 'attribute': '$id'}
+        assert limit == {'method': 'limit', 'values': [16]}
+        matches = [r for r in receipt_rows_by_table[table] if r[scope['attribute']] in scope['values']]
+        total = len(matches)
+        if fault == 'receipt-replaced' and scope['attribute'] == '$id' and matches:
+            matches[0] = {**matches[0], '$sequence': '9999'}
+        if cursor:
+            after, = cursor
+            assert after['method'] == 'cursorAfter'
+            matches = [r for r in matches if r['$id'] > after['values'][0]]
+        return self.reply(200, {'total': total, 'rows': matches[:16]})
+
     def handle_request(self):
         global fault, last_deleted
         port = self.server.server_port
@@ -299,6 +329,8 @@ class Tables(BaseHTTPRequestHandler):
                              'alternate': 'alternate-org'}[selected_project]
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else selected_project,
                                     'teamId': 'wrong' if fault == 'team' else expected_team})
+        if selected_project == 'alternate':
+            return self.receipt_read(url)
         assert selected_project == project
         match = re.fullmatch(r'/v1/users/(fx-[a-f0-9]{32})/sessions(?:/([a-f0-9]{24}))?', url.path)
         if match:
@@ -870,6 +902,72 @@ def check_schema(plan, config):
     print('PASS: 152 planned Databases requests against loopback')
 
 
+receipt_rows_by_table = {'items': [], 'links': []}
+
+
+def test_receipt(env, target, save):
+    global fault
+    actor = 'synthetic-author'
+    receipt = {'version': 1, 'project': 'alternate', 'database': 'synthetic', 'tenant': 'private-space',
+               'owner': actor, 'run': 'batch-123', 'rows': {}}
+    rules = {}
+    for table, rows in receipt_rows_by_table.items():
+        field = 'batch' if table == 'items' else 'trace'
+        rules[table] = {'runField': field, 'ownerField': 'author', 'tenantField': 'space',
+                        'permissions': ['read("user:{owner}")']}
+        for i in range(17 if table == 'items' else 1):
+            rows.append({'$id': f'private-{i:02}', '$tableId': table, '$databaseId': 'synthetic',
+                         '$sequence': str(i + 1), '$updatedAt': '2026-01-01T00:00:00Z',
+                         '$permissions': [f'read("user:{actor}")'], field: receipt['run'],
+                         'space': receipt['tenant'], 'author': actor})
+        receipt['rows'][table] = [r['$id'] for r in rows]
+
+    def verify(expect, expected=0, data=receipt):
+        Path('/work/claims.json').write_text(json.dumps(data))
+        output = invoke(['/appweval', 'operator', 'verify-fixture', '--config', '/work/alternate.yaml',
+                         '--actor', 'fixture-operator', '--receipt', 'claims.json', '--expect', expect], expected, env)
+        assert all(v.encode() not in output for v in (actor, 'private-00', receipt['run'], receipt['tenant'], email))
+        report = json.loads(output)
+        assert not report['liveAllowed']
+        if expected == 0:
+            assert report['verification'] == 'passed' and report['expect'] == expect and report['tables'] == 2
+            assert report['rows'] == (18 if expect == 'present' else 0)
+        return report
+
+    start = len(requests)
+    verify('present', 2)  # preflight alone never grants row reads
+    target['operations'].append('fixture-read')
+    target['database'] = {'id': 'synthetic', 'tables': {k: [] for k in rules}}
+    target['fixtureRead'] = {'tenant': receipt['tenant'], 'tables': rules}
+    save()
+    for invalid in [{'project': project}, {'tenant': 'other'}, {'owner': 'fixture-operator'},
+                    {'rows': {'items': ['one']}}, {'rows': {**receipt['rows'], 'links': ['one', 'one']}},
+                    {'rows': {**receipt['rows'], 'other': ['two']}}, {'command': 'unexpected'}]:
+        verify('present', 2, {**receipt, **invalid})
+    assert len(requests) == start
+    fingerprint = verify('present')['receiptSha256']
+    assert re.fullmatch('[a-f0-9]{64}', fingerprint)
+    fault = 'receipt-replaced'
+    assert verify('present', 2)['reason'] == 'Fixture row changed during verification'
+    fault = None
+    verify('absent', 2)
+    last = receipt_rows_by_table['links'][0]
+    for key, wrong in [('space', 'other'), ('author', 'other'), ('$permissions', ['read("any")'])]:
+        original = last[key]
+        last[key] = wrong
+        verify('present', 2)
+        last[key] = original
+    receipt_rows_by_table['items'].clear()
+    last['trace'] = 'moved'
+    assert verify('absent', 2)['reason'] == 'Fixture residue detected'  # ID scan
+    last.update({'$id': 'unreported', 'trace': receipt['run']})
+    assert verify('absent', 2)['reason'] == 'Fixture residue detected'  # run scan
+    last['trace'] = 'other-run'
+    assert verify('absent')['receiptSha256'] == fingerprint
+    assert all(method == 'GET' for method, _ in requests[start:])
+    print('PASS: generic supervised receipt checks, scoped reads, pagination, drift and residue')
+
+
 def test_supervised():
     # Only this namespace trusts the ephemeral loopback certificate. Exercise
     # the production executable, CLI digest check and HTTPS validation intact.
@@ -941,6 +1039,7 @@ def test_supervised():
         terminal(['/appweval', 'login', '--project', 'alternate'], env, login_prompts)
         assert signed_in == {primary, alternate}
         check('alternate')
+        test_receipt(env, targets['alternate'], save)
         terminal(['/appweval', 'logout', '--project', 'alternate'], env, [])
         assert signed_in == {primary}
         targets[project]['database']['tables']['tasks'] = []

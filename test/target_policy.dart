@@ -53,6 +53,30 @@ targets:
   ]) {
     refuses(() => parseOperatorPolicy(policy.replaceFirst(from, to)));
   }
+  final inventory = policy.replaceFirst(
+    'operations: [preflight]',
+    '''operations: [preflight, fixture-read]
+    fixtureRead:
+      tenant: synthetic
+      tables:
+        bins: {runField: batch, ownerField: author, tenantField: space, permissions: []}''',
+  );
+  if (parseOperatorPolicy(
+        inventory,
+      )['inventory-demo']!.fixtureRead?.tables.length !=
+      1) {
+    throw StateError('Missing fixture read policy');
+  }
+  for (final (from, to) in [
+    ('ownerField: author', 'ownerField: batch'),
+    ('tenantField: space', 'tenantField: \$id'),
+    ('bins: {runField', 'other: {runField'),
+    ('permissions: []', 'permissions: [read, read]'),
+    ('[preflight, fixture-read]', '[preflight]'),
+    ('[preflight, fixture-read]', '[fixture-read]'),
+  ]) {
+    refuses(() => parseOperatorPolicy(inventory.replaceFirst(from, to)));
+  }
   final grants = parseOperatorPolicy(policy);
   final target = grants['inventory-demo']!.target;
   if (grants.length != 2 ||

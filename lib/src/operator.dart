@@ -201,10 +201,19 @@ Future<void> operatorCommand(
   final planning = args.elementAtOrNull(1) == 'schema-plan';
   final applying = args.elementAtOrNull(1) == 'schema-apply';
   final schemaOperation = planning || applying;
+  final verifyReceipt = args.elementAtOrNull(1) == 'verify-fixture';
   final allowed = {
     '--actor',
     '--config',
-    if (schemaOperation) '--source' else ...['--run', '--approve'],
+    if (schemaOperation)
+      '--source'
+    else if (verifyReceipt) ...[
+      '--receipt',
+      '--expect',
+    ] else ...[
+      '--run',
+      '--approve',
+    ],
     if (applying) '--approve',
   };
   final options = <String, String>{};
@@ -225,6 +234,23 @@ Future<void> operatorCommand(
   final canonical = File(source).resolveSymbolicLinksSync();
   DevelopmentLink? selection;
   loadConfig(canonical, onDevelopment: (value) => selection = value);
+  if (verifyReceipt) {
+    final receipt = options['--receipt'];
+    final expect = options['--expect'];
+    if (receipt == null || !const {'present', 'absent'}.contains(expect)) {
+      block('Supply --receipt FILE --expect present|absent');
+    }
+    return supervisedProject(
+      canonical,
+      selection,
+      options['--actor'],
+      report,
+      root: root,
+      operation: 'verify-fixture',
+      receiptPath: receipt,
+      expectAbsent: expect == 'absent',
+    );
+  }
   if (args[1] == 'check') {
     if (options.length != 1) block('Expected operator check --config FILE');
     return supervisedProject(
@@ -304,6 +330,8 @@ Future<void> supervisedProject(
   required String root,
   List<String>? command,
   String operation = 'identity',
+  String? receiptPath,
+  bool expectAbsent = false,
   String? schemaSource,
   bool applySchema = false,
   bool continueAfterNumericId = false,
@@ -348,17 +376,27 @@ Future<void> supervisedProject(
   if (!hasAdapter &&
       plan == null &&
       operation != 'identity' &&
+      operation != 'verify-fixture' &&
       operation != 'preflight')
     block('No approved fixture adapter for this project');
   final permission = switch (operation) {
     'identity' || 'schema-plan' => 'identity',
     'preflight' => 'preflight',
+    'verify-fixture' => 'fixture-read',
     'schema-apply' => 'schema-apply',
     _ => 'fixtures',
   };
   if (grant == null || !grant.operations.contains(permission)) {
     block('Operation not permitted by operator policy');
   }
+  final receipt = operation == 'verify-fixture'
+      ? _FixtureReceipt.read(
+          base,
+          receiptPath ?? block('Missing receipt'),
+          grant,
+          actor,
+        )
+      : null;
   if (operation == 'pending') {
     report['pending'] = _pending(_cliStore(actor), _CliFixture.read);
     return;
@@ -380,7 +418,7 @@ Future<void> supervisedProject(
           project: project,
           organization: target.organization,
         );
-        if (operation == 'preflight') {
+        if (operation == 'preflight' || receipt != null) {
           checkCliResources(cli, target);
           report['resources'] =
               target.database == null && target.functions.isEmpty
@@ -389,6 +427,15 @@ Future<void> supervisedProject(
         }
         report['identity'] = 'verified project access only';
         report['fixtureAccess'] = 'not verified';
+        if (receipt != null) {
+          report['verification'] = 'failed';
+          report['receiptSha256'] = receipt.fingerprint;
+          report['expect'] = expectAbsent ? 'absent' : 'present';
+          report['rows'] = receipt.verify(cli, absent: expectAbsent);
+          report['tables'] = receipt.ids.length;
+          report['verification'] = 'passed';
+          return;
+        }
         if (applySchema) {
           final verifiedPlan = plan!;
           final key =

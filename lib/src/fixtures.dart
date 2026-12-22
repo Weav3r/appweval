@@ -12,6 +12,7 @@ part 'schema_apply.dart';
 
 part 'cli_fixture.dart';
 part 'fixture_resources.dart';
+part 'fixture_receipt.dart';
 part 'operator.dart';
 
 // No paths, record IDs or targets are accepted from a fixture manifest. The

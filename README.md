@@ -55,6 +55,20 @@ cli=.dart_tool/appweval
 
 `doctor` stays offline unless you pass `--authenticated --actor ID`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. It checks project identity and any database, table and function requirements in the [trusted target registry](docs/target-policy.md#development-configuration-selection). The consumer YAML selects a reviewed project; it cannot authorize one. Without resource requirements, preflight checks identity only. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
 
+### Verify rows from an existing fixture workflow
+
+A consumer can emit a [fixture receipt](docs/fixtures.md#verify-a-consumer-fixture-receipt) instead of handing its seed or cleanup code an operator login. With `fixture-read` explicitly granted in the private policy, run these checks on either side of the consumer's cleanup:
+
+```bash
+appweval operator verify-fixture --config "$CONFIG" --actor "$ACTOR" --receipt run.json --expect present
+# Run the consumer's separately authorized cleanup. Keep the original receipt.
+appweval operator verify-fixture --config "$CONFIG" --actor "$ACTOR" --receipt run.json --expect absent
+```
+
+Both commands are read-only. Match `receiptSha256` across reports. The receipt selects no commands and grants no permissions.
+
+### Existing supervised workflows
+
 `operator schema-plan --config examples/rfg.yaml --source CHECKOUT` translates the pinned active RFG table catalog to a [CLI 28 proposal](docs/target-policy.md#structural-schema-planning). It is offline by default and cannot apply changes. A separate supervised `operator schema-apply --config examples/rfg.yaml --source CHECKOUT --actor ID --approve apply-schema` exists; it requires the isolated operator login and exact preflight, refuses a nonempty database, and stops unresolved without retry after any ambiguous mutation. **Do not rerun:** the dedicated RFG schema is complete and independently verified. See `PROGRESS.md` for the interrupted apply and approved continuation.
 
 To check a [multi-file development base](docs/target-policy.md#development-configuration-selection) offline, run `.dart_tool/appweval fixture preflight --todo --appwrite-config appwrite/dev.config.json` from the worktree root. Supply an existing relative path. This validates the link and resource includes without logging in or switching the active project.

@@ -3,7 +3,20 @@ import 'package:yaml/yaml.dart';
 import 'config.dart';
 import 'target_policy.dart';
 
+typedef FixtureTableRead = ({
+  String runField,
+  String ownerField,
+  String tenantField,
+  Set<String> permissions,
+});
+
+typedef FixtureReadPolicy = ({
+  String tenant,
+  Map<String, FixtureTableRead> tables,
+});
+
 typedef OperatorGrant = ({
+  FixtureReadPolicy? fixtureRead,
   String endpoint,
   ReviewedTarget target,
   Set<String> operations,
@@ -103,6 +116,37 @@ FunctionRequirements _function(Object? value) {
   );
 }
 
+FixtureReadPolicy _fixtureRead(Object? value, DatabaseRequirements? database) {
+  final spec = fields(value, {'tenant', 'tables'});
+  final tables = <String, FixtureTableRead>{};
+  for (final entry in _entries(spec['tables']).entries) {
+    final table = _id(entry.key);
+    if (database == null ||
+        !database.tableGrants.containsKey(table) ||
+        tables.length >= 16) {
+      block('Fixture inventory requires reviewed database tables');
+    }
+    final shape = fields(entry.value, {
+      'runField',
+      'ownerField',
+      'tenantField',
+      'permissions',
+    });
+    final run = _id(shape['runField']);
+    final owner = _id(shape['ownerField']);
+    final tenant = _id(shape['tenantField']);
+    if ({run, owner, tenant}.length != 3)
+      block('Ambiguous fixture scope fields');
+    tables[table] = (
+      runField: run,
+      ownerField: owner,
+      tenantField: tenant,
+      permissions: _strings(shape['permissions']),
+    );
+  }
+  return (tenant: _id(spec['tenant']), tables: tables);
+}
+
 Map<String, OperatorGrant> parseOperatorPolicy(String text) {
   Object? yaml;
   try {
@@ -120,6 +164,7 @@ Map<String, OperatorGrant> parseOperatorPolicy(String text) {
       'endpoint',
       'organization',
       'operations',
+      'fixtureRead',
       'database',
       'functions',
     });
@@ -130,6 +175,7 @@ Map<String, OperatorGrant> parseOperatorPolicy(String text) {
         !const {
           'identity',
           'preflight',
+          'fixture-read',
           'fixtures',
           'schema-apply',
         }.containsAll(operations)) {
@@ -178,7 +224,16 @@ Map<String, OperatorGrant> parseOperatorPolicy(String text) {
             functions: functions,
             catalog: pin?.catalog,
           );
+    if (operations.contains('fixture-read') !=
+            spec.containsKey('fixtureRead') ||
+        operations.contains('fixture-read') &&
+            !operations.contains('preflight')) {
+      block('Fixture reads require preflight and an explicit scope');
+    }
     grants[project] = (
+      fixtureRead: operations.contains('fixture-read')
+          ? _fixtureRead(spec['fixtureRead'], target.database)
+          : null,
       endpoint: endpoint,
       target: target,
       operations: operations,

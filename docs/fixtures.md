@@ -17,6 +17,49 @@ id=$("$cli" fixture prepare | jq -er .fixture) || exit 1
 
 `plan` writes nothing. `prepare` generates a random handle and tenant. Each run has a private lock and a versioned snapshot under `~/.local/state/appweval/fixtures`. The snapshot is both the synthetic store and its allocation journal. Each step flushes and renames a replacement snapshot under the run lock. Different runs can proceed concurrently. The read-only policy is built in and never appears in the deletion set.
 
+## Verify a consumer fixture receipt
+
+Use `operator verify-fixture` to check the rows produced by an existing workflow without installing a new adapter. The consumer owns the data, business assertions and cleanup. It never needs the operator's CLI home. Run appweval separately in a trusted environment. Use only dedicated synthetic data and a project where the operator is approved to read the named tables.
+
+In the [private operator policy](target-policy.md#development-configuration-selection), add these fields under the approved project, alongside `endpoint` and `organization`. Keep any other required permissions. Each table must also appear under `database.tables` with its exact table grants. The example requires no table grants, row security enabled and an owner-only read permission per row.
+
+```yaml
+operations: [preflight, fixture-read]
+database:
+  id: sandbox
+  tables: {records: []}
+fixtureRead:
+  tenant: isolated
+  tables:
+    records:
+      runField: batch
+      ownerField: author
+      tenantField: space
+      permissions: ['read("user:{owner}")']
+```
+
+Map the three distinct fields to your table's string columns. `permissions` is the exact row grant set, with optional literal `{owner}` substitution. For multiple tables, add one entry per table to both maps. No field names or permissions come from the receipt.
+
+Have the workflow emit a private, untracked JSON file such as `run.json` relative to the consumer YAML. Use a unique run ID. The owner is the synthetic application actor, not the CLI operator. Include all expected row IDs for each configured fixture table, with at least one per table. Limits: 16 tables, 64 rows total, 36 characters per identifier and 64 KiB per receipt. Do not include secrets, business fields or arbitrary commands.
+
+```json
+{
+  "version": 1, "project": "example", "database": "sandbox",
+  "tenant": "isolated", "owner": "synthetic-user", "run": "run-42",
+  "rows": {"records": ["row-1", "row-2"]}
+}
+```
+
+```sh
+appweval operator verify-fixture --config "$CONFIG" --actor "$ACTOR" --receipt run.json --expect present
+# Stop writers and use the existing consumer cleanup workflow.
+appweval operator verify-fixture --config "$CONFIG" --actor "$ACTOR" --receipt run.json --expect absent
+```
+
+Keep the same receipt and policy for both checks. Compare the `receiptSha256` values. Each invocation verifies CLI identity and resource configuration, then scans each table by run and independently by exact IDs. The first scan finds unreported rows; the second catches changed run tags. `present` requires both scans to match the expected IDs, scope, grants, sequence and update time. `absent` requires both scans to be empty. Nonzero exit means verification failed or was blocked. Reports omit row data and actor IDs.
+
+These reads are not an atomic snapshot. They do not prove who created the rows, detect unrelated untagged writes, stop workers or authorize deletion. They check only the named row inventory, not account or storage cleanup.
+
 ## Appwrite CLI contract (offline)
 
 `bash test/appwrite_cli.sh` compiles `test/appwrite_fixture.dart` and runs the shared `fixtureCommand` parser with an Appwrite CLI adapter against a loopback HTTP fake. The sandbox runner targets only the test peer. It shares the bounded lifecycle with the supervised Task board adapter. A second project with a different organization uses the same login for identity checks only. Each command starts a fresh process. All share a disposable CLI home, an empty working directory outside the checkout and a separate fixture journal. No host profile is mounted.

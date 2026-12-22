@@ -163,7 +163,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Separate reviewed target records from operator dispatch and share read-only function, database and table checks. Test an unrelated synthetic contract without authorizing it as a live project.
 - [x] Load supervised targets, exact endpoints, operation permissions and optional resource checks from private runtime YAML. Verify enrollment and removal with the same binary and keep write adapters pinned.
 - [x] Exercise the compiled supervised CLI against three runtime-selected projects on two isolated HTTPS endpoints, including policy reload, permission drift and independent logout.
-- [ ] Extend Phoenix seed primitives and run tagging. Wrap reviewed RFG development seeders and verifiers rather than duplicating business logic. Require proof of the actual target and resource ownership before writes.
+- [x] Add a project-independent supervised receipt verifier for existing consumer workflows. Reconcile scoped run and row ID inventories before and after consumer cleanup without executing consumer code or granting write access.
+- [ ] Validate the generic handoff with independently approved consumer workflows. Keep seeding, cleanup and business rules in the consumers; do not add project-specific toolkit commands or adapters. Require verified targets and ownership before writes.
 - [x] Rehearse registration, login, deadline enforcement and scoped retirement with an in-memory synthetic client. Verified independent CLI inventory and retirement against the simulated client inside Bubblewrap.
 - [x] Simulate interruption before and after both actor retirement deletes. Verify exactly one CLI deletion per owned resource and read-only replay of clean state.
 - [x] Kill and restart the offline retirement worker at three checkpoint boundaries and after each CLI delete. Verify recovery from the private checkpoint and fresh inventories.
