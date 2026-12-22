@@ -3,10 +3,17 @@ part of 'fixtures.dart';
 // Only the isolated harness and the explicit operator command supply a runner.
 typedef FixtureCli = ({int exit, String output}) Function(List<String> args);
 
+// Keep the original journal namespace, independent of resource names.
+String _cliStore(String? actor) => actor == null
+    ? _CliFixture.store
+    : 'todo-${digest('${taskBoardTarget.project}:$actor')}';
+
 // A bounded CLI contract: one incomplete task, no event workers or receipts.
 // Reuse the fixture command parser, lock, journal commits and failure reporting.
 class _CliFixture implements FixtureAdapter {
   static const store = 'offline-cli-fixtures';
+  static bool supports(ReviewedTarget target) =>
+      identical(target, taskBoardTarget);
 
   final String? operatorId;
   void _checkContext() => checkContext(cli, operatorId);
@@ -17,62 +24,10 @@ class _CliFixture implements FixtureAdapter {
       cli,
       endpoint: live ? cliEndpoint : 'http://127.0.0.1:32721/v1',
       actor: operatorId ?? 'fixture-operator',
-      project: live ? 'appweval-todo' : 'fixture-test',
-      organization: live
-          ? developmentOrganizations['appweval-todo']!
-          : 'fixture-org',
+      project: live ? taskBoardTarget.project : 'fixture-test',
+      organization: live ? taskBoardTarget.organization : 'fixture-org',
     );
-    Map inspect(List<String> args) => _inspectCli(cli, args);
-    final worker = inspect([
-      'functions',
-      'get',
-      '--function-id',
-      'todo-completion',
-    ]);
-    final events = worker['events'],
-        scopes = worker['scopes'],
-        execute = worker['execute'];
-    if (worker[r'$id'] != 'todo-completion' ||
-        worker['enabled'] != true ||
-        worker['runtime'] != 'dart-3.5' ||
-        worker['deploymentId'] != '6b1eab29d591c2a43238' ||
-        execute is! List ||
-        execute.isNotEmpty ||
-        events is! List ||
-        events.length != 1 ||
-        events.single !=
-            'databases.todo.collections.tasks.documents.*.update' ||
-        scopes is! List ||
-        scopes.length != 2 ||
-        !scopes.contains('rows.read') ||
-        !scopes.contains('rows.write')) {
-      block('Unexpected Todo completion worker');
-    }
-    final database = inspect(['tablesdb', 'get', '--database-id', 'todo']);
-    if (database[r'$id'] != 'todo' || database['enabled'] != true) {
-      block('Unexpected CLI database');
-    }
-    for (final table in ['tasks', 'completion_receipts']) {
-      final meta = inspect([
-        'tablesdb',
-        'get-table',
-        '--database-id',
-        'todo',
-        '--table-id',
-        table,
-      ]);
-      final grants = meta[r'$permissions'];
-      if (meta[r'$id'] != table ||
-          meta['databaseId'] != 'todo' ||
-          meta['enabled'] != true ||
-          meta['rowSecurity'] != true ||
-          grants is! List ||
-          (table == 'tasks'
-              ? grants.length != 1 || grants.single != 'create("users")'
-              : grants.isNotEmpty)) {
-        block('Unexpected CLI table or access policy');
-      }
-    }
+    checkCliResources(cli, taskBoardTarget);
   }
 
   static const blueprint = {
@@ -163,12 +118,12 @@ class _CliFixture implements FixtureAdapter {
     phase = next;
   }
 
-  Map _request(String action, List<String> args, {String table = 'tasks'}) {
+  Map _request(String action, List<String> args, {String table = taskTable}) {
     final result = cli([
       'tablesdb',
       action,
       '--database-id',
-      'todo',
+      taskDatabase,
       '--table-id',
       table,
       ...args,
@@ -196,8 +151,8 @@ class _CliFixture implements FixtureAdapter {
     final seq = row[r'$sequence'];
     final acl = row[r'$permissions'];
     if (row[r'$id'] != rowId ||
-        row[r'$databaseId'] != 'todo' ||
-        row[r'$tableId'] != 'tasks' ||
+        row[r'$databaseId'] != taskDatabase ||
+        row[r'$tableId'] != taskTable ||
         seq is! String ||
         !_sequence.hasMatch(seq) ||
         !_timestamp(row[r'$createdAt']) ||
@@ -215,7 +170,7 @@ class _CliFixture implements FixtureAdapter {
     return seq;
   }
 
-  bool _exists(Map<String, String> filters, {String table = 'tasks'}) {
+  bool _exists(Map<String, String> filters, {String table = taskTable}) {
     final page = _request('list-rows', [
       for (final e in filters.entries) ...[
         '--queries',
@@ -235,7 +190,7 @@ class _CliFixture implements FixtureAdapter {
     }
     if (rows.isEmpty) return false;
     // An incomplete task must never own a receipt. Do not adopt or delete it.
-    if (table != 'tasks') block('Unexpected completion receipt');
+    if (table != taskTable) block('Unexpected completion receipt');
     if (rows.single is! Map) block('Malformed CLI fixture row');
     _check(rows.single as Map);
     return true;
@@ -243,9 +198,9 @@ class _CliFixture implements FixtureAdapter {
 
   bool _present() {
     final scope = {'runId': id, 'ownerId': owner};
-    _exists({r'$id': rowId}, table: 'completion_receipts');
-    _exists(scope, table: 'completion_receipts');
-    _exists({'taskId': rowId}, table: 'completion_receipts');
+    _exists({r'$id': rowId}, table: receiptTable);
+    _exists(scope, table: receiptTable);
+    _exists({'taskId': rowId}, table: receiptTable);
     final scoped = _exists(scope);
     if (scoped != _exists({r'$id': rowId}))
       block('Conflicting CLI fixture reads');

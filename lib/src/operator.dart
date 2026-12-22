@@ -1,10 +1,5 @@
 part of 'fixtures.dart';
 
-// Preserve existing actor journals for the only approved mutation adapter.
-String _cliStore(String? actor) => actor == null
-    ? _CliFixture.store
-    : 'todo-${digest('appweval-todo:$actor')}';
-
 Map _inspectCli(FixtureCli cli, List<String> args) {
   final result = cli([...args, '--raw']);
   if (result.exit != 0 || result.output.length > 65536) {
@@ -30,6 +25,60 @@ void checkCliIdentity(
   final selected = _inspectCli(cli, ['project', 'get']);
   if (selected[r'$id'] != project || selected['teamId'] != organization)
     block('Unexpected CLI project or organization');
+}
+
+// Only fixed read operations. Never treat a project link as a resource policy.
+void checkCliResources(FixtureCli cli, ReviewedTarget target) {
+  bool exact(Object? actual, Set<String> expected) =>
+      actual is List &&
+      actual.length == expected.length &&
+      actual.toSet().containsAll(expected);
+  for (final entry in target.functions.entries) {
+    final spec = entry.value;
+    final worker = _inspectCli(cli, [
+      'functions',
+      'get',
+      '--function-id',
+      entry.key,
+    ]);
+    if (worker[r'$id'] != entry.key ||
+        worker['enabled'] != true ||
+        worker['runtime'] != spec.runtime ||
+        worker['deploymentId'] != spec.deployment ||
+        !exact(worker['execute'], spec.execute) ||
+        !exact(worker['events'], spec.events) ||
+        !exact(worker['scopes'], spec.scopes)) {
+      block('Unexpected function configuration');
+    }
+  }
+  final spec = target.database;
+  if (spec == null) return;
+  final database = _inspectCli(cli, [
+    'tablesdb',
+    'get',
+    '--database-id',
+    spec.id,
+  ]);
+  if (database[r'$id'] != spec.id || database['enabled'] != true) {
+    block('Unexpected CLI database');
+  }
+  for (final table in spec.tableGrants.entries) {
+    final meta = _inspectCli(cli, [
+      'tablesdb',
+      'get-table',
+      '--database-id',
+      spec.id,
+      '--table-id',
+      table.key,
+    ]);
+    if (meta[r'$id'] != table.key ||
+        meta['databaseId'] != spec.id ||
+        meta['enabled'] != true ||
+        meta['rowSecurity'] != true ||
+        !exact(meta[r'$permissions'], table.value)) {
+      block('Unexpected CLI table or access policy');
+    }
+  }
 }
 
 // Locate the native executable without running a shim, launcher or Node hook.
@@ -243,9 +292,7 @@ Future<void> supervisedProject(
   if (offlinePlan) report['profile'] = 'offline';
   if (selection == null) block('No Appwrite development configuration');
   final project = selection.project;
-  final organization =
-      developmentOrganizations[project] ??
-      block('Development project not allowlisted');
+  final target = reviewedTarget(project);
   final link = ProjectLink.validate(
     File(canonical).parent.path,
     selection.config,
@@ -269,7 +316,7 @@ Future<void> supervisedProject(
   if (actor == null ||
       !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,35}$').hasMatch(actor))
     block('Supply --actor ACCOUNT_ID');
-  final hasAdapter = project == 'appweval-todo';
+  final hasAdapter = _CliFixture.supports(target);
   if (!hasAdapter &&
       plan == null &&
       operation != 'identity' &&
@@ -284,14 +331,24 @@ Future<void> supervisedProject(
     use: (invoke) {
       ({int exit, String output}) cli(List<String> args) =>
           invoke(link.arguments(args));
-      if (command == null || !hasAdapter || applySchema) {
+      if (command == null ||
+          operation == 'preflight' ||
+          !hasAdapter ||
+          applySchema) {
         checkCliIdentity(
           cli,
           endpoint: cliEndpoint,
           actor: actor,
           project: project,
-          organization: organization,
+          organization: target.organization,
         );
+        if (operation == 'preflight') {
+          checkCliResources(cli, target);
+          report['resources'] =
+              target.database == null && target.functions.isEmpty
+              ? 'not configured'
+              : 'verified configuration';
+        }
         report['identity'] = 'verified project access only';
         report['fixtureAccess'] = 'not verified';
         if (applySchema) {

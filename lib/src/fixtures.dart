@@ -333,7 +333,7 @@ void fixtureCommand(
       _CliFixture.checkContext(cli, operatorId);
       report['identity'] = operatorId == null
           ? 'verified test peer'
-          : 'verified Todo operator';
+          : 'verified operator';
       return;
     }
     final todo = flags.contains('--todo');
@@ -343,10 +343,10 @@ void fixtureCommand(
       'runtimeProof': 'not verified',
       'policy': 'blocked',
     });
-    if (!todo) block('School Report and RFG test projects are not allowlisted');
+    if (!todo) block('No approved default fixture target');
     checkProjectLink(
       Directory.current.resolveSymbolicLinksSync(),
-      'appweval-todo',
+      taskBoardTarget.project,
       configPath: configPath,
     );
     report['policy'] = 'valid configuration only';

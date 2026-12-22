@@ -17,6 +17,10 @@ Both check `examples/task_board/appwrite.config.json` against project `appweval-
 
 ## Development configuration selection
 
+The trusted build pins its endpoint and reviewed project records in `lib/src/reviewed_targets.dart`. To onboard a project, review its project and organization IDs there and rebuild the trusted toolkit. A `ReviewedTarget` with just those IDs allows identity checks only. Duplicate and unknown project IDs fail closed. A candidate checkout cannot add itself to the registry.
+
+For additional read-only `operator preflight` checks, supply `database` and/or `functions` in the reviewed record. The verifier checks an enabled database, named tables with row security and exact grants, and named enabled functions with exact runtime, deployment ID, callers, events and scopes. An empty grant set means no grants. Omitted resources are not inspected. This checks configuration, not the behavior of running code. Neither these requirements nor a default link selects a mutation adapter. Schema planning requires a separate pinned catalog. The existing task adapter remains bound to its original target and journal namespace.
+
 The optional `appwrite` entry in toolkit YAML selects an existing native base **relative to that YAML file**, even when package checks use a separate `--worktree`:
 
 ```yaml
@@ -25,7 +29,7 @@ appwrite:
   config: rfg.appweval.config.json
 ```
 
-For `doctor --authenticated --actor ID` or `operator preflight --config FILE --actor ID`, appweval checks this selection against the approved endpoint and project, then checks the active account and effective project organization with the isolated CLI. The RFG example selects dedicated project `appweval-rfg` in Test Org (`6b1d10420007fd2720f0`). The dedicated schema is complete. Do not rerun the empty-database apply command. The 20-table catalog describes active application tables; the runner's `legacy` label does not mean those tables are obsolete or deprecated. Project identity preflight is not schema or fixture authorization. It verifies the CLI target only; the RFG Flutter client and `awr_func` have not been independently proven to target `appweval-rfg`. Existing `rfg-dev` belongs to a different organization and is inaccessible to this operator; do not target it. Task board preflight also checks its database, grants and worker. No School Report project is approved. Default discovery only parses the YAML and does not consult a session.
+For `doctor --authenticated --actor ID` or `operator preflight --config FILE --actor ID`, appweval checks this selection against the approved endpoint and project, then checks the active account and effective project organization with the isolated CLI. The RFG example selects dedicated project `appweval-rfg` in Test Org (`6b1d10420007fd2720f0`). The dedicated schema is complete. Do not rerun the empty-database apply command. The 20-table catalog describes active application tables; the runner's `legacy` label does not mean those tables are obsolete or deprecated. Project identity preflight is not schema or fixture authorization. The RFG record has no preflight resource requirements, so this command does not attest to the running client or function. Existing `rfg-dev` belongs to a different organization and is inaccessible to this operator; do not target it. Task board preflight also checks its database, grants and worker. No School Report project is approved. Default discovery only parses the YAML and does not consult a session.
 
 Use [Appwrite multi-file configuration](https://appwrite.io/docs/tooling/command-line/installation#multi-file-configuration). A project can keep separate base files such as `appwrite/dev.config.json` and `appwrite/prod.config.json` and reference shared database, function and storage definitions from both. Only the development base is eligible for evaluation. Todo can keep its existing single file. No project migration is required.
 

@@ -50,7 +50,7 @@ cli=.dart_tool/appweval
 "$cli" logout
 ```
 
-`doctor` stays offline unless you pass `--authenticated --actor ID`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. RFG preflight verifies project identity only. School Report has no approved target yet. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
+`doctor` stays offline unless you pass `--authenticated --actor ID`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. It checks project identity and any database, table and function requirements in the [trusted target registry](docs/target-policy.md#development-configuration-selection). The consumer YAML selects a reviewed project; it cannot authorize one. RFG preflight verifies project identity only. School Report has no approved target yet. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
 
 `operator schema-plan --config examples/rfg.yaml --source CHECKOUT` translates the pinned active RFG table catalog to a [CLI 28 proposal](docs/target-policy.md#structural-schema-planning). It is offline by default and cannot apply changes. A separate supervised `operator schema-apply --config examples/rfg.yaml --source CHECKOUT --actor ID --approve apply-schema` exists; it requires the isolated operator login and exact preflight, refuses a nonempty database, and stops unresolved without retry after any ambiguous mutation. **Do not rerun:** the dedicated RFG schema is complete and independently verified. See `PROGRESS.md` for the interrupted apply and approved continuation.
 

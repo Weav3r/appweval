@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:yaml/yaml.dart';
 import 'config.dart';
+import 'reviewed_targets.dart';
+export 'reviewed_targets.dart';
 
 const participants = {'client', 'database', 'function', 'worker'};
 const identityKeys = {
@@ -12,26 +14,18 @@ const identityKeys = {
   'actor',
 };
 const fixtureOperations = {'read', 'fixture.create', 'fixture.delete'};
-const pilotAliases = {'school-report', 'rfg'};
 
-// The trusted toolkit selects both the file and the allowed destination.
-// Candidate settings cannot add projects or authorize a live operation.
-const cliEndpoint = 'https://appw.appexpanse.space/v1';
-const developmentOrganizations = {
-  'appweval-todo': '6b1d10420007fd2720f0',
-  'rfg-dev': '64616caf7299e0788105', // Identity reads only.
-  'appweval-rfg': '6b1d10420007fd2720f0',
-};
-const _links = {
-  'appweval-todo': (
-    path: 'examples/task_board/appwrite.config.json',
-    endpoint: cliEndpoint,
-  ),
-};
+ReviewedTarget reviewedTarget(String project) {
+  final matches = reviewedTargets.where((entry) => entry.project == project);
+  if (matches.length != 1) block('Development project not allowlisted');
+  return matches.single;
+}
 
 void checkProjectLink(String root, String project, {String? configPath}) {
-  final link = _links[project] ?? block('Test project not allowlisted');
-  ProjectLink.validate(root, configPath ?? link.path, project, link.endpoint);
+  final path =
+      reviewedTarget(project).defaultLink ??
+      block('Test project not allowlisted');
+  ProjectLink.validate(root, configPath ?? path, project, cliEndpoint);
 }
 
 // A read-only selection. This validates resource references, never executes

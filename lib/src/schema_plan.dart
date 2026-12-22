@@ -5,16 +5,6 @@ import 'config.dart';
 import 'evidence.dart';
 import 'target_policy.dart';
 
-// Reviewed input is data only. Never import a consumer migration module into
-// the operator process or let the catalog select the endpoint or database.
-const _catalogs = {
-  'appweval-rfg': (
-    path: 'api_config/dev_app_schema/legacy_app_tables.structural.json',
-    sha256: '36363f278903acd8821e5e296b00c93f34b57a33fe3240e17184bbad35effa8c',
-    database: '6468a7756a8261eb8f57',
-  ),
-};
-
 // A fresh-database proposal, not a CLI executor. Keep the four phases separate:
 // all collections must exist before links, and indexes require ready attributes.
 Map<String, Object> schemaPlan(
@@ -23,7 +13,8 @@ Map<String, Object> schemaPlan(
   ProjectLink link,
 ) {
   final spec =
-      _catalogs[project] ?? block('No reviewed schema for this project');
+      reviewedTarget(project).catalog ??
+      block('No reviewed schema for this project');
   final root = Directory(source).resolveSymbolicLinksSync();
   final text = readSmall(local(root, spec.path));
   if (digest(text) != spec.sha256)
@@ -31,9 +22,9 @@ Map<String, Object> schemaPlan(
   final catalog = jsonDecode(text) as Map;
   final tables = (catalog['tables'] as List).cast<Map>();
   final ids = tables.map((t) => t['id']).toSet();
-  if (catalog['format'] != 'rfg-dev-app-schema-v1' ||
+  if (catalog['format'] != spec.format ||
       catalog['unknownSchemaTypes'].isNotEmpty ||
-      tables.length != 20 ||
+      tables.length != spec.tableCount ||
       ids.length != tables.length ||
       (catalog['reservedCareAndHelperIds'] as List).any(ids.contains)) {
     block('Unexpected structural catalog');

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:appweval/src/fixtures.dart';
 import 'package:appweval/src/target_policy.dart';
 
 void refuses(void Function() action) {
@@ -9,7 +11,86 @@ void refuses(void Function() action) {
   throw StateError('Invalid policy or target proof was accepted');
 }
 
+void checkResourcePolicy() {
+  const target = ReviewedTarget(
+    'inventory-demo',
+    'warehouse',
+    database: (
+      id: 'stock',
+      tableGrants: {
+        'bins': {'read("users")'},
+        'audit': <String>{},
+      },
+    ),
+    functions: {
+      'counter': (
+        runtime: 'node-22',
+        deployment: 'build-2',
+        execute: {'team:inspectors'},
+        events: <String>{},
+        scopes: {'rows.read', 'tables.read'},
+      ),
+    },
+  );
+  // A resource contract is not an allowlist entry or a fixture authorization.
+  refuses(() => reviewedTarget(target.project));
+  final calls = <String>[];
+  String? fault;
+  ({int exit, String output}) read(List<String> args) {
+    final command = args.join(' ');
+    calls.add(command);
+    final response = switch (command) {
+      'functions get --function-id counter --raw' => {
+        r'$id': 'counter',
+        'enabled': true,
+        'runtime': 'node-22',
+        'deploymentId': fault == 'deployment' ? 'other' : 'build-2',
+        'execute': ['team:inspectors'],
+        'events': [if (fault == 'event') 'unexpected'],
+        'scopes': [
+          'tables.read',
+          fault == 'duplicate' ? 'tables.read' : 'rows.read',
+        ],
+      },
+      'tablesdb get --database-id stock --raw' => {
+        r'$id': 'stock',
+        'enabled': fault != 'disabled',
+      },
+      'tablesdb get-table --database-id stock --table-id bins --raw' ||
+      'tablesdb get-table --database-id stock --table-id audit --raw' => {
+        r'$id': args[5],
+        'enabled': true,
+        'rowSecurity': true,
+        'databaseId': fault == 'parent' ? 'other' : 'stock',
+        r'$permissions': [
+          if (args[5] == 'bins' || fault == 'extra') 'read("users")',
+        ],
+      },
+      _ => throw StateError('Unexpected resource operation'),
+    };
+    return (exit: 0, output: jsonEncode(response));
+  }
+
+  checkCliResources(read, const ReviewedTarget('plain', 'org'));
+  if (calls.isNotEmpty)
+    throw StateError('Identity-only target inspected resources');
+  checkCliResources(read, target);
+  if (calls.toSet().length != 4 || calls.length != 4)
+    throw StateError('Missing resource check');
+  for (fault in [
+    'deployment',
+    'event',
+    'duplicate',
+    'disabled',
+    'parent',
+    'extra',
+  ]) {
+    refuses(() => checkCliResources(read, target));
+  }
+}
+
 void checkTargetPolicy() {
+  checkResourcePolicy();
   const text = '''
 version: 1
 targets:
