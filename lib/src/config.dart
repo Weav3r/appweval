@@ -101,6 +101,7 @@ Map<String, Map> loadConfig(
       'flutter',
       'dart',
       'tests',
+      'journeys',
       'generated',
       'entrypoint',
       'changes',
@@ -146,6 +147,23 @@ Map<String, Map> loadConfig(
           !test.endsWith('_test.dart') ||
           test.startsWith('test/integration/'))
         block('Expected focused test path');
+    }
+    if (p.containsKey('journeys')) {
+      final aliases = p['journeys'];
+      if (p['runner'] != 'flutter' ||
+          aliases is! Map ||
+          aliases.isEmpty ||
+          aliases.length > 100 ||
+          aliases.values.toSet().length != aliases.length)
+        block('Invalid Flutter journey aliases');
+      for (final alias in aliases.entries) {
+        final path = relative(alias.value);
+        if (alias.key is! String ||
+            !RegExp(r'^[a-z][a-z0-9_-]{0,63}$').hasMatch(alias.key) ||
+            !path.startsWith('integration_test/') ||
+            !path.endsWith('_test.dart'))
+          block('Invalid journey alias');
+      }
     }
     paths(p['generated'] ?? const []);
     result[name] = p;

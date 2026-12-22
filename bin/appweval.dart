@@ -9,6 +9,7 @@ import 'package:appweval/src/evidence.dart';
 import 'package:appweval/src/fixtures.dart';
 import 'package:appweval/src/target_policy.dart';
 import 'package:appweval/src/verify.dart';
+import 'package:appweval/src/journey.dart';
 
 Future<void> main(List<String> args) async {
   final report = <String, Object>{
@@ -103,11 +104,36 @@ Future<void> dispatch(
   DevelopmentLink? development;
   final specs = loadConfig(
     canonical,
-    execution: action != 'doctor',
+    execution: action != 'doctor' && options['journey'] != 'list',
     onDevelopment: (value) => development = value,
   );
   if (link != null && !specs.values.any((p) => p['linked'] == true))
     block('Unexpected linked checkout');
+  if (action == 'journey') {
+    final found = discoverJourneys(
+      specs,
+      root,
+      linked?['path'],
+      options['--package'],
+    );
+    if (options['journey'] == 'list') {
+      report['journeys'] = [
+        for (final j in found)
+          {'package': j.package, 'scenario': j.name, 'test': j.test},
+      ];
+      if (found.isEmpty) block('No Flutter integration tests found');
+      return;
+    }
+    final matches = found.where((j) => j.name == options['--scenario']);
+    if (matches.isEmpty) block('Unknown scenario; use journey list');
+    if (matches.length != 1) block('Select one journey with --package');
+    final selected = matches.single;
+    specs.removeWhere((key, _) => key != selected.package);
+    specs[selected.package] = {
+      ...specs[selected.package]!,
+      'tests': [selected.test],
+    };
+  }
   final packages = <String, Map>{};
   final roots = <String>{};
   for (final entry in specs.entries) {
@@ -152,10 +178,11 @@ const runtimeActions = {'up', 'status', 'invoke', 'down'};
 
 Map<String, String> parse(List<String> args) {
   const usage =
-      'Expected doctor, init --dry-run, plan, verify, inspect --last, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
+      'Expected doctor, init --dry-run, journey list|run, plan, verify, inspect --last, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
   if (args.isEmpty ||
       ![
         'init',
+        'journey',
         'doctor',
         'plan',
         'verify',
@@ -166,6 +193,9 @@ Map<String, String> parse(List<String> args) {
     block(usage);
   final action = args.first;
   final select = action == 'plan' || action == 'verify';
+  final journey = action == 'journey';
+  if (journey && !const {'list', 'run'}.contains(args.elementAtOrNull(1)))
+    block(usage);
   final requiredFlag = const {
     'init': '--dry-run',
     'inspect': '--last',
@@ -195,11 +225,13 @@ Map<String, String> parse(List<String> args) {
             '--check-policy',
             '--actor',
           ],
+          if (journey) '--package',
+          if (journey && args[1] == 'run') ...['--scenario', '--timeout'],
           if (select) ...['--base', '--suite'],
           if (select || action == 'rerun') ...['--timeout', '--dart-define'],
         };
-  final options = <String, String>{};
-  for (var i = 1; i < args.length; i++) {
+  final options = <String, String>{if (journey) 'journey': args[1]};
+  for (var i = journey ? 2 : 1; i < args.length; i++) {
     final key = args[i];
     if (options.containsKey(key)) block(usage);
     if (flags.contains(key)) {
@@ -212,6 +244,9 @@ Map<String, String> parse(List<String> args) {
     } else {
       block(usage);
     }
+  }
+  if (journey && args[1] == 'run' && !options.containsKey('--scenario')) {
+    block('Supply --scenario NAME; use journey list to discover tests');
   }
   if (options.containsKey('--authenticated') !=
           options.containsKey('--actor') ||

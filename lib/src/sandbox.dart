@@ -48,6 +48,7 @@ class Sandbox {
     'true',
   ];
   final command = <String>[];
+  final bool journey;
   final _hashes = <String>[];
   String get fingerprint =>
       sha256.convert(utf8.encode(jsonEncode(_hashes..sort()))).toString();
@@ -55,7 +56,12 @@ class Sandbox {
   void _bind(String source, String target) =>
       args.addAll(['--ro-bind', source, target]);
 
-  void _input(String base, String path, {bool optional = false}) {
+  void _input(
+    String base,
+    String path, {
+    bool optional = false,
+    bool stage = false,
+  }) {
     final src = local(base, path);
     final type = FileSystemEntity.typeSync(src, followLinks: false);
     if (optional && type == FileSystemEntityType.notFound) return;
@@ -80,16 +86,31 @@ class Sandbox {
       if (entry.lengthSync() > 32 * 1024 * 1024) block('Oversized suite input');
       _hashes.add('$name:${sha256.convert(entry.readAsBytesSync())}');
     }
-    _bind(src, '/work/$path');
+    _bind(src, stage ? '/inputs/$path' : '/work/$path');
   }
 
-  Sandbox(Map spec, Map check, {String? define, bool analyze = false}) {
+  Sandbox(
+    Map spec,
+    Map check, {
+    String? define,
+    bool analyze = false,
+    this.journey = false,
+  }) {
     if (!executable('/usr/bin/bwrap'))
       block('Bubblewrap required for offline execution');
     final base = check['root'] as String;
     final sdk = check['sdk'] as String;
     final runner = spec['runner'];
     final tests = paths(spec['tests']);
+    if (journey &&
+        (runner != 'flutter' ||
+            analyze ||
+            define != null ||
+            tests.length != 1 ||
+            !tests.single.startsWith('integration_test/') ||
+            !tests.single.endsWith('_test.dart'))) {
+      block('Expected a single Flutter integration test');
+    }
     if (Directory(sdk).resolveSymbolicLinksSync() != sdk)
       block('Expected a canonical installed SDK');
     _bind(sdk, sdk);
@@ -149,7 +170,7 @@ class Sandbox {
       ]);
       for (final path in [
         'lib',
-        'test',
+        if (!journey) 'test',
         'pubspec.yaml',
         'pubspec.lock',
         '.dart_tool/package_config.json',
@@ -167,13 +188,20 @@ class Sandbox {
         _input(base, '$dep/lib');
         _input(base, '$dep/pubspec.yaml');
       }
+      if (journey) {
+        _input(base, 'integration_test');
+        _input(base, 'test', optional: true);
+        _linux(base, sdk);
+      }
       String? testRunner;
+      var integration = false;
       for (final item
           in metadata('$base/.dart_tool/package_config.json')['packages']
               as List) {
         if (item is! Map || item['rootUri'] is! String)
           block('Malformed package metadata');
         final uri = item['rootUri'] as String;
+        if (item['name'] == 'integration_test') integration = true;
         if (uri.startsWith('file://$cache/git/')) {
           final name = uri
               .substring('file://$cache/git/'.length)
@@ -191,6 +219,8 @@ class Sandbox {
             testRunner = '$hosted/test-$version/bin/test.dart';
         }
       }
+      if (journey && !integration)
+        block('Restore Flutter integration_test first');
       command.add('$sdk/bin/cache/dart-sdk/bin/dart');
       if (analyze) {
         command.addAll(['analyze', 'lib', 'test']);
@@ -208,6 +238,7 @@ class Sandbox {
           'test',
           '--no-pub',
           '--machine',
+          if (journey) ...['-d', 'linux'],
           if (define != null) '--dart-define=$define',
           ...tests,
         ]);
@@ -222,6 +253,86 @@ class Sandbox {
         ]);
       }
     }
-    args.addAll(['--chdir', '/work', '--', ...command]);
+    args.addAll([
+      '--chdir',
+      '/work',
+      '--',
+      if (journey) ...['/usr/bin/bash', '-ec', _desktop, 'journey'],
+      ...command,
+    ]);
   }
+
+  void _linux(String base, String sdk) {
+    if (!Platform.isLinux) block('Linux required for Flutter journeys');
+    // The native build calls the SDK launcher again. It needs rev-parse HEAD
+    // and ls-files engine.version, not Git config, hooks or object history.
+    final git = local(sdk, '.git');
+    if (!Directory(git).existsSync())
+      block('Expected an installed Flutter Git SDK');
+    args.addAll(['--dir', '$git/objects', '--dir', '$git/refs']);
+    final head = readSmall(local(git, 'HEAD')).trim();
+    for (final name in [
+      'HEAD',
+      'index',
+      if (head.startsWith('ref: refs/heads/')) relative(head.substring(5)),
+    ]) {
+      final path = local(git, name);
+      if (File(path).existsSync()) _bind(path, path);
+    }
+    if (head.startsWith('ref: ') &&
+        !File(local(git, relative(head.substring(5)))).existsSync()) {
+      final packed = local(git, 'packed-refs');
+      if (File(packed).existsSync()) _bind(packed, packed);
+    }
+    for (final tool in ['sway', 'cmake', 'ninja', 'clang++', 'pkg-config']) {
+      if (!executable('/usr/bin/$tool')) block('Missing Linux tool: $tool');
+    }
+    if (!File(
+      '$sdk/bin/cache/artifacts/engine/linux-x64/libflutter_linux_gtk.so',
+    ).existsSync()) {
+      block('Missing cached Flutter Linux engine');
+    }
+    if (!File(local(base, 'linux/CMakeLists.txt')).existsSync())
+      block('Missing Linux desktop runner');
+    for (final path in [
+      'linux/CMakeLists.txt',
+      'linux/flutter/CMakeLists.txt',
+      'linux/runner',
+    ]) {
+      _input(base, path, stage: true);
+    }
+    for (final name in [
+      'generated_plugins.cmake',
+      'generated_plugin_registrant.cc',
+      'generated_plugin_registrant.h',
+    ]) {
+      _input(base, 'linux/flutter/$name', optional: true, stage: true);
+    }
+    final plugins = local(base, '.flutter-plugins-dependencies');
+    if (File(plugins).existsSync()) {
+      _hashes.add('plugins:${sha256.convert(utf8.encode(readSmall(plugins)))}');
+      _bind(plugins, '/inputs/.flutter-plugins-dependencies');
+    }
+  }
+
+  // No host display, bus, sockets or writable checkout. The compositor and
+  // build die with the PID namespace. Pass test paths only as argv.
+  static const _desktop = r'''
+cp -R /inputs/. /work/
+export XDG_RUNTIME_DIR=/tmp/runtime LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+printf 'xwayland disable\noutput * mode 1280x800\n' >/tmp/display.conf
+sway -c /tmp/display.conf >/tmp/display.log 2>&1 &
+for i in {1..100}; do
+  for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
+    if [[ -S $socket ]]; then
+      export WAYLAND_DISPLAY=${socket##*/} GDK_BACKEND=wayland
+      exec "$@"
+    fi
+  done
+  sleep .05
+done
+exit 125
+''';
 }

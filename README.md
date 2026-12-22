@@ -32,6 +32,18 @@ dart bin/appweval.dart inspect --last --config examples/task-board.yaml
 
 See [execution and evidence](docs/execution.md) for pilot commands, sandbox requirements, failure reproduction and retries.
 
+## Run a Linux Flutter journey
+
+From a configured Flutter checkout, list existing integration tests, then run one on a private headless Linux desktop:
+
+```bash
+appweval journey list --config project.yaml
+appweval journey run --config project.yaml --scenario sign-in --timeout 180
+appweval inspect --last --config project.yaml
+```
+
+Use the name from `journey list`. Add `--package NAME` for duplicate names. Omit `--config` when using `.appweval/config.yaml`. See [scenario aliases, prerequisites and isolation](docs/execution.md#linux-flutter-journeys). No operator login or live backend is needed.
+
 ## Synthetic functions
 
 `up`, `status`, `invoke` and `down` support two pinned examples on a dedicated appwlocal dashboard. See [setup, safety and smoke tests](docs/appwlocal.md). These commands are separate from sandboxed `verify`.

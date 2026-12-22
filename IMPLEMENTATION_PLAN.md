@@ -185,7 +185,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 5. Flutter UI and scenario execution
 
-- [ ] Start with Flutter `integration_test` on Linux where supported. Check each app's platform dependencies. Use RFG's isolated Android dev build on an emulator if Linux is unsupported. Never silently substitute a widget test for a device run.
+- [x] Discover existing Flutter `integration_test` scenarios and run one on a private headless Linux desktop with the pinned SDK, bounded execution and sanitized evidence. Block unsupported builds instead of substituting widget tests.
+- [x] Demonstrate a controlled missing-widget failure, correct the expectation and rerun successfully without a developer session.
 - [ ] Launch with isolated application storage, identity and test configuration. Verify actor, tenant and backend before action. Provide debug-only function URL configuration for each platform. Keep runner management ports inaccessible to test devices.
 - [ ] Build helpers for sign-in, navigation, stable keys, semantics, text input, scrolling, condition waits and exception capture. Replace fixed sleeps with bounded waits that explain the last visible state.
 - [ ] Define small scenario manifests referencing existing application tests. Specify prerequisites, actors, allowed operations, assertions, deadlines, evidence and teardown. Keep business logic in tested code rather than a complex YAML language.

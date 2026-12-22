@@ -210,6 +210,54 @@ $body
   final timeout = await cli(['verify', '--timeout', '1'], 3);
   check(timeout['run']['checks'].single['reason'] == 'timeout', 'timeout');
   await cli(['verify'], 130, cancel: true);
+  const journeys = '''version: 1
+profiles: {offline: [inspect, test]}
+packages:
+  client:
+    root: .
+    runner: flutter
+    flutter: 3.41.0
+    dart: 3.11.0
+    journeys: {sign-in: integration_test/auth/login_test.dart}
+  secondary: {root: lib, runner: flutter}
+''';
+  config.writeAsStringSync(journeys);
+  put('$tree/integration_test/auth/login_test.dart', 'integration test');
+  put('$tree/integration_test/helpers.dart', 'helper');
+  put(
+    '$tree/lib/integration_test/sign-in_test.dart',
+    'another integration test',
+  );
+  final list = await cli(['journey', 'list'], 0);
+  check(
+    list['journeys'].length == 2 &&
+        list['journeys'][0]['scenario'] == 'sign-in',
+    'journey discovery',
+  );
+  const run = ['journey', 'run', '--scenario', 'sign-in'];
+  await cli(run, 2); // Ambiguous across two packages.
+  await cli(['journey', 'run', '--scenario', '../test/a_test.dart'], 2);
+  await cli([...run, '--device', 'other'], 2);
+  final blocked = await cli([...run, '--package', 'client'], 2);
+  check(
+    blocked['run']['scenario'] == 'sign-in' &&
+        blocked['run']['checks'].single['test'] ==
+            'integration_test/auth/login_test.dart' &&
+        blocked['run']['outcome'] == 'blocked',
+    'No widget fallback when Flutter is unavailable',
+  );
+  await cli(['rerun', '--failed'], 2);
+  for (final bad in [
+    'test/a_test.dart',
+    'integration_test/../test/a_test.dart',
+    'integration_test/missing_test.dart',
+  ]) {
+    config.writeAsStringSync(
+      journeys.replaceFirst('integration_test/auth/login_test.dart', bad),
+    );
+    await cli(['journey', 'list'], 2);
+  }
+  config.writeAsStringSync(original);
   check(source.readAsStringSync() == 'dirty', 'checkout changed');
   for (final file in Directory(
     '$home/.local/state',

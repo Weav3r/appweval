@@ -6,6 +6,8 @@ import 'sandbox.dart';
 // Child output may contain credentials, personal data or terminal escapes.
 // Only protocol counts and fixed diagnostics cross the evidence boundary.
 class Events {
+  final bool journey;
+  Events({this.journey = false});
   int passed = 0, skipped = 0, failed = 0;
   bool? done;
   String? hint;
@@ -27,8 +29,14 @@ class Events {
     }
     if (event is! Map) return;
     if (event['type'] == 'done') done = event['success'] == true;
-    if (event['type'] == 'error')
+    if (event['type'] == 'error') {
+      if (journey &&
+          event['error'] is String &&
+          (event['error'] as String).contains('Build process failed')) {
+        hint = 'Linux desktop build failed';
+      }
       hint ??= event['isFailure'] == true ? 'Assertion failed' : 'Test error';
+    }
     if (event['type'] == 'testDone') {
       if (event['result'] != 'success') {
         failed++;
@@ -38,7 +46,7 @@ class Events {
         passed++;
       }
     }
-    if (event['Action'] != null) {
+    if (!journey && event['Action'] != null) {
       final action = event['Action'];
       if (event['Test'] == null) {
         if (action == 'pass' || action == 'fail' || action == 'skip')
@@ -105,7 +113,7 @@ class Runner {
     bool analyze = false,
   }) async {
     final watch = Stopwatch()..start();
-    final events = Events();
+    final events = Events(journey: sandbox.journey);
     final child = await Process.start(
       '/usr/bin/bwrap',
       sandbox.args,
@@ -149,6 +157,8 @@ class Runner {
     try {
       final code = await child.exitCode;
       await Future.wait([out, err]);
+      if (sandbox.journey && code == 125)
+        stopped ??= 'Headless display unavailable';
       return {
         ...events.result(
           code,

@@ -21,6 +21,7 @@ Future<void> verify(
   Map<String, Map> specs,
   Map<String, Map> packages,
 ) async {
+  final journey = action == 'journey';
   final root = report['root'] as String;
   final config = report['config'] as String;
   final linked = report['linked'] as Map?;
@@ -36,6 +37,8 @@ Future<void> verify(
   final previous = action == 'rerun' ? state().last() : null;
   final configHash = digest(readSmall(config));
   if (previous != null) {
+    if (previous.containsKey('scenario'))
+      block('Repeat this journey with journey run');
     if (previous['configHash'] != configHash)
       block('Configuration changed; review a fresh plan before verification');
     selection = {
@@ -75,23 +78,40 @@ Future<void> verify(
   for (final name in selection) {
     final check = packages[name]!;
     final spec = specs[name]!;
-    final ready = check['outcome'] == 'passed';
-    final sandbox = ready
-        ? Sandbox(spec, check, define: define, analyze: analyze)
-        : null;
+    final blockers = [...check['blockers'] as List];
+    Sandbox? sandbox;
+    if (check['outcome'] == 'passed') {
+      try {
+        sandbox = Sandbox(
+          spec,
+          check,
+          define: define,
+          analyze: analyze,
+          journey: journey,
+        );
+      } on FormatException catch (e) {
+        if (!journey || e.source != null) rethrow;
+        blockers.add(e.message);
+      }
+    }
+    final ready = sandbox != null;
     if (sandbox != null) sandboxes[name] = sandbox;
     plan.add({
       'suite': name,
       'root': check['root'],
       'runner': spec['runner'],
       'command': sandbox?.command,
-      'blockers': check['blockers'],
+      'blockers': blockers,
     });
     checks.add({
       'suite': name,
       'runner': spec['runner'],
       'outcome': ready ? 'pending' : 'blocked',
-      if (!ready) 'reason': 'Prerequisites blocked; run doctor',
+      if (!ready)
+        'reason': journey && blockers.isNotEmpty
+            ? blockers.first
+            : 'Prerequisites blocked; run doctor',
+      if (journey) 'test': spec['tests'].single,
       if (sandbox != null) 'inputs': sandbox.fingerprint,
       for (final k in ['flutter', 'dart', 'go'])
         if (spec[k] != null) k: spec[k],
@@ -107,9 +127,18 @@ Future<void> verify(
   final store = state();
   final id = store.begin();
   final repeat = [
-    'verify',
-    '--suite',
-    selection.join(','),
+    if (journey) ...[
+      'journey',
+      'run',
+      '--package',
+      selection.single,
+      '--scenario',
+      options['--scenario']!,
+    ] else ...[
+      'verify',
+      '--suite',
+      selection.join(','),
+    ],
     if (analyze) '--analyze',
     if (define != null) ...['--dart-define', define],
     '--timeout',
@@ -121,6 +150,7 @@ Future<void> verify(
     'revision': report['revision']!,
     'profile': 'offline',
     'platform': Platform.operatingSystem,
+    if (journey) 'scenario': options['--scenario']!,
     'configHash': configHash,
     'timeoutSeconds': seconds,
     'startedUtc': DateTime.now().toUtc().toIso8601String(),

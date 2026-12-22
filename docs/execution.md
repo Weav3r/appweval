@@ -27,6 +27,31 @@ $cli inspect --last --config examples/task-board.yaml
 
 The optional Flutter override accepts one `EXPECTED_` name with uppercase letters or underscores and a single digit. Do not pass secrets. Retries keep the same timeout and test expectation unless overridden. They select only non-passing suites from the latest run and record the parent ID. Changed configuration requires a fresh verification. Use the same worktree, config path and linked source for inspection and retries. `inspect` returns the saved outcome, not a new test result.
 
+## Linux Flutter journeys
+
+`journey list` scans each configured Flutter package's `integration_test/` for regular `*_test.dart` files. It does not build, launch or write evidence. Names are relative paths without the suffix: `integration_test/auth/login_test.dart` becomes `auth/login`. A package can give the test a stable alias instead:
+
+```yaml
+version: 1
+profiles: {offline: [inspect, test]}
+packages:
+  client:
+    root: .
+    runner: flutter
+    flutter: 3.41.0
+    dart: 3.11.0
+    journeys:
+      sign-in: integration_test/auth/login_test.dart
+```
+
+Use your installed SDK versions. `journey run --scenario sign-in --package client` selects one existing integration test file. All tests in that file run. Use `--config FILE` or the checkout's `.appweval/config.yaml`, and the same `--worktree` and `--link` choices as for `verify`. Aliases must resolve to distinct files. A duplicate scenario across packages requires `--package`. Ordinary `verify` does not run journeys.
+
+The runner invokes the pinned Flutter tools with `test --no-pub --machine -d linux` inside Bubblewrap. It needs a restored `integration_test` dependency, a matching FVM Git SDK with cached Linux x64 engine and a Linux desktop runner. Install the native build dependencies separately: GTK 3 development files, CMake, Ninja, Clang, pkg-config, software GL and Sway with a headless backend. This path does not start an emulator or substitute widget tests.
+
+Each run has a fresh home, private Wayland compositor, temporary Linux build directory and isolated network. The sandbox stages the standard Linux CMake files, runner sources, generated plugin registrations and optional `.flutter-plugins-dependencies`. It excludes existing build outputs and `linux/flutter/ephemeral`. The native build can read the SDK's Git HEAD, current ref or packed refs and index, not its Git config, hooks or object history. Review the integration test directory, native sources and plugin metadata before running. Host display sockets, operator sessions, arbitrary environment variables and live services are not forwarded. Projects requiring additional native inputs or external services may not run in this profile.
+
+`--timeout` covers compilation, launch and tests. `inspect --last` shows the scenario, test path, input fingerprint, SDK pins, duration, counts and sanitized result. Repeat with `journey run`, not `rerun --failed`. A UI pass only establishes the selected test's result; it is not an independent backend assertion.
+
 ## Sandbox and limits
 
 Linux only. Requires `/usr/bin/bwrap` with private user, network and PID namespaces and temporary overlays for Flutter. Tested with Bubblewrap 0.13.1. Restore locked packages separately. The runner does not invoke Pub, download packages, switch SDKs or modify checkouts. It uses the checked Flutter tools snapshot and Dart binary inside the declared FVM SDK. Flutter cache stamp writes stay in a temporary overlay. Dart tests run the restored test package directly. `--analyze` runs Dart analysis on `lib` and `test`.
@@ -39,4 +64,4 @@ Go supports a single self-contained package with an exact `$HOME/.local/share/mi
 
 Each invocation creates a private directory under `~/.local/state/appweval/<checkout-key>/<run-id>/`. `run.json` journals progress and is replaced atomically. `summary.md` contains counts, durations, failure hints and retry instructions. Only structured counts, metadata and limited diagnostic hints are retained, never raw child output. An interrupted journal is not a pass. The CLI retains up to 20 runs per checkout/config key, prunes managed runs older than seven days on the next execution and protects recent files for an hour. Each report file is limited to 64 KiB. Child output is capped at 16 MiB per check.
 
-`--timeout` is per suite, 1–900 seconds (default 120). Interrupts stop the sandbox and its descendants. Exit codes: 0 pass, 1 test or analysis failure, 2 blocked, skipped or invalid, 3 infrastructure error or timeout, 130 cancelled. A successful test process also needs a completion marker and at least one visible successful test. A required skip cannot pass. No device, live Appwrite or appwlocal connection is part of this workflow.
+`--timeout` is per suite, 1–900 seconds (default 120). Interrupts stop the sandbox and its descendants. Exit codes: 0 pass, 1 test or analysis failure, 2 blocked, skipped or invalid, 3 infrastructure error or timeout, 130 cancelled. A successful test process also needs a completion marker and at least one visible successful test. A required skip cannot pass. Ordinary verification uses no device. Linux journeys use the sandbox desktop only. Neither workflow connects to live Appwrite or appwlocal.
