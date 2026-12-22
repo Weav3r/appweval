@@ -52,7 +52,9 @@ Use [Appwrite multi-file configuration](https://appwrite.io/docs/tooling/command
 
 Pass the same absolute `--config-file` path to every project-scoped Appwrite CLI command, including verification and cleanup. Clear conflicting environment selectors. Match the selected endpoint and project ID against the trusted allowlist before network access, then verify the authenticated endpoint, actor, effective project and organization with the CLI. Block on ambiguity, changes or mismatches. A filename containing `dev` is not authorization. If authentication expires, ask the operator to run `appwrite login` again.
 
-**Verified in the sandbox:** Appwrite CLI 28.19.0 selected the synthetic development project despite conflicting ambient selectors. The production decoy was refused before a request, and both bases and the shared resource file stayed unchanged. A server-side 401 on account lookup blocked preparation and cleanup. These tests use a disposable login, not a developer profile.
+**Supervised command coverage:** `bash test/appwrite_cli.sh` runs the compiled `appweval` with the pinned native CLI and a temporary private registry. Two HTTPS ports use different dummy sessions. Two projects on the first port share one login; the third needs a separate login. The test refuses ambiguous login, checks organization before resource access, rejects changed grants and verifies project removal without another request. Logging out of one endpoint leaves the other usable. Only the sandbox trusts the temporary certificate. No live server or host account participates.
+
+**Fixture harness coverage:** Appwrite CLI 28.19.0 selected the synthetic development project despite conflicting ambient selectors. The production decoy was refused before a request, and both bases and the shared resource file stayed unchanged. A server-side 401 on account lookup blocked preparation and cleanup. These tests use a disposable login, not a developer profile.
 
 ## Supervised live work
 

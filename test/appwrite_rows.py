@@ -4,6 +4,7 @@ import os
 import pty
 import select
 import secrets
+import ssl
 import time
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
@@ -13,6 +14,7 @@ import re
 import runpy
 import subprocess
 import sys
+import termios
 import threading
 from urllib.parse import parse_qs, urlsplit
 
@@ -25,10 +27,10 @@ second_project = 'fixture-second-test'
 endpoint = 'http://127.0.0.1:32721/v1'
 email = 'operator@example.invalid'
 password = 'dummy-offline-only'
-cookie = 'a_session_console=dummy-test-session'
+alternate_port = 32724
 cli_env = {'HOME': '/tmp/rows-home', 'PATH': '/usr/bin', 'TERM': 'dumb',
            'NO_COLOR': '1', 'APPWRITE_NO_UPDATE_CHECK': '1'}
-signed_in = False
+signed_in = set()
 requests = []
 tables = '/v1/tablesdb/todo/tables/'
 base = tables + 'tasks/rows'
@@ -120,7 +122,7 @@ class Tables(BaseHTTPRequestHandler):
         body = b'' if payload is None else json.dumps(payload).encode()
         self.send_response(status)
         if status == 201 and self.path == '/v1/account/sessions/email':
-            self.send_header('Set-Cookie', cookie + '; Path=/; HttpOnly')
+            self.send_header('Set-Cookie', f'a_session_console=dummy-test-session-{self.server.server_port}; Path=/; HttpOnly')
         if payload is not None or fault == 'ambiguous-delete':
             self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))
@@ -246,7 +248,8 @@ class Tables(BaseHTTPRequestHandler):
         return self.reply(201, row)
 
     def handle_request(self):
-        global signed_in, fault, last_deleted
+        global fault, last_deleted
+        port = self.server.server_port
         url = urlsplit(self.path)
         requests.append((self.command, url.path))
         assert not self.headers.get('X-Appwrite-Key')
@@ -268,15 +271,15 @@ class Tables(BaseHTTPRequestHandler):
         if self.command == 'GET' and url.path == '/v1/health/version':
             return self.reply(200, {'version': '1.8.0'})
         if self.command == 'POST' and url.path == '/v1/account/sessions/email':
-            assert not signed_in and self.headers['X-Appwrite-Project'] == 'console'
+            assert port not in signed_in and self.headers['X-Appwrite-Project'] == 'console'
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             assert body['email'] == email and body['password'] == password
-            signed_in = True
+            signed_in.add(port)
             return self.reply(201, {'$id': 'test-session', 'userId': 'fixture-operator'})
         session = SimpleCookie(self.headers.get('Cookie', '')).get('a_session_console')
-        assert signed_in and session and session.value == 'dummy-test-session'
+        assert port in signed_in and session and session.value == f'dummy-test-session-{port}'
         if self.command == 'DELETE' and url.path == '/v1/account/sessions/current':
-            signed_in = False
+            signed_in.remove(port)
             return self.reply(204)
         if self.command == 'GET' and url.path == '/v1/account':
             assert self.headers['X-Appwrite-Project'] == 'console'
@@ -285,11 +288,15 @@ class Tables(BaseHTTPRequestHandler):
             operator_id = 'wrong' if fault == 'actor' else 'fixture-operator'
             return self.reply(200, {'$id': operator_id, 'status': fault != 'inactive', 'email': email, 'name': 'Test operator'})
         selected_project = self.headers.get('X-Appwrite-Project')
-        assert selected_project in (project, second_project)
+        if port == alternate_port:
+            assert selected_project == 'alternate'
+        else:
+            assert selected_project in (project, second_project)
         assert self.headers.get('X-Appwrite-Mode') == 'admin'
         assert not self.headers.get('X-Appwrite-Environment')
         if self.command == 'GET' and url.path == '/v1/project':
-            expected_team = 'fixture-org' if selected_project == project else 'fixture-second-org'
+            expected_team = {project: 'fixture-org', second_project: 'fixture-second-org',
+                             'alternate': 'alternate-org'}[selected_project]
             return self.reply(200, {'$id': 'wrong' if fault == 'project' else selected_project,
                                     'teamId': 'wrong' if fault == 'team' else expected_team})
         assert selected_project == project
@@ -422,33 +429,36 @@ class Tables(BaseHTTPRequestHandler):
     do_POST = do_GET = do_DELETE = do_PATCH = dispatch
 
 
-def login():
+def terminal(args, env, prompts, expected=0):
     # Exercise the CLI's real terminal prompt. No key or password in argv.
     master, slave = pty.openpty()
+    termios.tcsetwinsize(slave, (24, 100))
     try:
-        with subprocess.Popen([*sys.argv[1:], 'login', '--endpoint', endpoint],
-                              stdin=slave, stdout=slave, stderr=slave, env=cli_env,
+        with subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env=env,
                               cwd='/tmp/rows-work') as proc:
             output = b''
             try:
                 deadline = time.monotonic() + 10
-                for prompt, reply in [(b'Enter your email', email), (b'Enter your password', password)]:
+                for prompt, reply in prompts:
                     while prompt not in output:
-                        assert time.monotonic() < deadline and proc.poll() is None, 'Login prompt unavailable'
+                        assert time.monotonic() < deadline and proc.poll() is None, ('Prompt unavailable', args[0], len(requests), errors)
                         if select.select([master], [], [], 0.1)[0]:
                             output += os.read(master, 4096)
                     os.write(master, reply.encode() + b'\r')
                 status = proc.wait(timeout=8)
                 while select.select([master], [], [], 0)[0]:
                     output += os.read(master, 4096)
-                assert password.encode() not in output and cookie.encode() not in output
-                assert status == 0 and signed_in, (status, requests, errors)
+                assert password.encode() not in output and b'dummy-test-session' not in output
+                assert status == expected and not errors, (status, len(requests), errors)
             finally:
                 if proc.poll() is None:
                     proc.kill()
     finally:
         os.close(master)
         os.close(slave)
+
+
+login_prompts = [(b'Enter your email', email), (b'Enter your password', password)]
 
 
 def invoke(args, expected=0, env=None):
@@ -860,16 +870,109 @@ def check_schema(plan, config):
     print('PASS: 152 planned Databases requests against loopback')
 
 
+def test_supervised():
+    # Only this namespace trusts the ephemeral loopback certificate. Exercise
+    # the production executable, CLI digest check and HTTPS validation intact.
+    cert = '/etc/ssl/certs/ca-certificates.crt'
+    key = '/tmp/loopback.pem'
+    subprocess.run(['/usr/bin/openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt',
+                    'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1', '-config', '/dev/null',
+                    '-subj', '/CN=loopback', '-addext', 'subjectAltName=IP:127.0.0.1',
+                    '-keyout', key, '-out', cert], check=True, capture_output=True, timeout=10)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    env = dict(cli_env, HOME='/home/smoke', APPWRITE_PROJECT_ID='decoy',
+               APPWRITE_ENDPOINT='https://127.0.0.1:32722/v1')
+    folder = Path(env['HOME']) / '.local/state/appweval'
+    folder.mkdir(mode=0o700, parents=True)
+    policy = folder / 'targets.yaml'
+    policy.touch(mode=0o600)
+    primary, alternate = 32723, alternate_port
+    targets = {}
+    for name, port, org in [(project, primary, 'fixture-org'),
+                            (second_project, primary, 'fixture-second-org'),
+                            ('alternate', alternate, 'alternate-org')]:
+        url = f'https://127.0.0.1:{port}/v1'
+        targets[name] = {'endpoint': url, 'organization': org, 'operations': ['preflight']}
+        Path(f'/work/{name}.json').write_text(json.dumps({'projectId': name, 'endpoint': url}))
+        Path(f'/work/{name}.yaml').write_text(json.dumps({
+            'version': 1, 'profiles': {'offline': ['inspect']},
+            'appwrite': {'project': name, 'config': name + '.json'},
+            'packages': {'client': {'root': '.', 'runner': 'dart'}}}))
+    targets[project]['database'] = {'id': 'todo', 'tables': {'tasks': ['create("users")']}}
+
+    def save():
+        policy.write_text(json.dumps({'version': 1, 'targets': targets}))
+
+    def check(name, expected=0, operation='preflight'):
+        args = ['/appweval', 'operator', operation, '--config', f'/work/{name}.yaml']
+        if operation != 'check':
+            args.extend(['--actor', 'fixture-operator'])
+        output = invoke(args, expected, env)
+        assert email.encode() not in output
+        report = json.loads(output)
+        assert not report['liveAllowed']
+        if not expected:
+            assert report['developmentProject'] == name
+        return report
+
+    save()
+    with HTTPServer(('127.0.0.1', primary), Tables) as first, HTTPServer(('127.0.0.1', alternate), Tables) as second:
+        for peer in (first, second):
+            peer.socket = context.wrap_socket(peer.socket, server_side=True)
+            threading.Thread(target=peer.serve_forever, daemon=True).start()
+        assert check(project, operation='check')['identity'] == 'not checked'
+        terminal(['/appweval', 'login'], env, [], 2)
+        assert not requests
+        terminal(['/appweval', 'login', '--project', project], env, login_prompts)
+        assert signed_in == {primary}
+        assert check(project)['resources'] == 'verified configuration'
+        assert check(second_project)['resources'] == 'not configured'
+        targets[project]['organization'] = 'fixture-second-org'
+        save()
+        before = len(requests)
+        assert check(project, 2)['reason'] == 'Unexpected CLI project or organization'
+        assert all(not path.startswith('/v1/tablesdb') for _, path in requests[before:])
+        targets[project]['organization'] = 'fixture-org'
+        save()
+        before = len(requests)
+        check('alternate', 2)
+        assert not requests[before:]
+        terminal(['/appweval', 'login', '--project', 'alternate'], env, login_prompts)
+        assert signed_in == {primary, alternate}
+        check('alternate')
+        terminal(['/appweval', 'logout', '--project', 'alternate'], env, [])
+        assert signed_in == {primary}
+        targets[project]['database']['tables']['tasks'] = []
+        save()
+        assert check(project, 2)['reason'] == 'Unexpected CLI table or access policy'
+        del targets[project]
+        save()
+        before = len(requests)
+        assert check(project, 2)['reason'] == 'Development project not allowlisted'
+        assert len(requests) == before
+        check(second_project)
+        terminal(['/appweval', 'logout', '--project', second_project], env, [])
+        assert not signed_in
+        check(second_project, 2)
+        assert all(method == 'GET' or path.startswith('/v1/account/sessions/') for method, path in requests)
+        for peer in (first, second):
+            peer.shutdown()
+    requests.clear()
+    print('PASS: supervised HTTPS login, runtime targets, endpoint isolation, policy reload and logout')
+
+
 Path('/tmp/rows-home').mkdir(mode=0o700)
 Path('/tmp/rows-work').mkdir(mode=0o700)
+test_supervised()
 with HTTPServer(('127.0.0.1', 32721), Tables) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     probe = [*sys.argv[1:], 'project', 'get', '--raw']
     target = dict(cli_env, APPWRITE_PROJECT_ID=project, APPWRITE_ENDPOINT=endpoint)
     invoke(probe, 1, dict(target, APPWRITE_API_KEY='not-a-key'))
     assert not requests
-    login()
-    assert json.loads(invoke(probe, env=target))['$id'] == project
+    terminal([*sys.argv[1:], 'login', '--endpoint', endpoint], cli_env, login_prompts)
+    assert signed_in and json.loads(invoke(probe, env=target))['$id'] == project
     before = len(requests)
     invoke(probe, 1, dict(target, APPWRITE_ENDPOINT='http://127.0.0.1:32722/v1'))
     assert len(requests) == before

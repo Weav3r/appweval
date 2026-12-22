@@ -39,6 +39,7 @@ if [[ $# == 1 ]]; then
 elif [[ $# != 0 ]]; then
   exit 2
 fi
+dart compile exe bin/appweval.dart -o .dart_tool/appweval-operator-test
 dart compile exe test/appwrite_fixture.dart -o .dart_tool/appwrite-fixture
 /usr/bin/bwrap \
   --unshare-all --die-with-parent --new-session --clearenv \
@@ -57,6 +58,9 @@ dart compile exe test/appwrite_fixture.dart -o .dart_tool/appwrite-fixture
   --ro-bind "$package/package.json" /opt/node_modules/appwrite-cli/node_modules/appwrite-cli-linux-x64/package.json \
   --ro-bind "$package/bin/appwrite" /opt/node_modules/appwrite-cli/node_modules/appwrite-cli-linux-x64/bin/appwrite \
   "${schema_mount[@]}" --ro-bind "$rows" /rows.py \
+  --dir /etc/ssl/certs --dir /usr/local/bin \
+  --ro-bind "$package/bin/appwrite" /usr/local/bin/appwrite \
+  --ro-bind "$PWD/.dart_tool/appweval-operator-test" /appweval \
   --ro-bind "$PWD/.dart_tool/appwrite-fixture" /fixtures \
   --ro-bind "$PWD/test/actor_rehearsal.py" /actor_rehearsal.py \
   --ro-bind "$PWD/test/actor_worker.py" /actor_worker.py \
