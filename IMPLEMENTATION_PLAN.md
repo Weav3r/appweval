@@ -189,7 +189,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Demonstrate a controlled missing-widget failure, correct the expectation and rerun successfully without a developer session.
 - [ ] Launch with isolated application storage, identity and test configuration. Verify actor, tenant and backend before action. Provide debug-only function URL configuration for each platform. Keep runner management ports inaccessible to test devices.
 - [x] Add optional consumer-side Flutter actions for finder-based navigation, semantic taps, bounded waits, text input and scrolling. Restrict runner hints to fixed categories associated with the first failed test.
-- [ ] Verify the revised text-entry confirmation on repeated Linux runs, including a rejected edit. Keep sign-in flows and business assertions in the consumer.
+- [x] Verify the revised text-entry confirmation on repeated Linux runs, including a rejected edit. Keep sign-in flows and business assertions in the consumer.
 - [ ] Define small scenario manifests referencing existing application tests. Specify prerequisites, actors, allowed operations, assertions, deadlines, evidence and teardown. Keep business logic in tested code rather than a complex YAML language.
 - [ ] Capture screenshots only on safe synthetic screens. Record sanitized failures. Prove persistence by an independent read or fresh session, not a screenshot alone.
 
