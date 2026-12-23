@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'discovery.dart';
+import 'journey_diagnostics.dart';
 import 'target_policy.dart';
 
 void check(bool ok, String label) {
@@ -9,6 +10,7 @@ void check(bool ok, String label) {
 
 Future<void> main(List<String> args) async {
   checkTargetPolicy();
+  checkJourneyDiagnostics();
   final tmp = Directory.systemTemp.createTempSync('appweval-');
   try {
     final primary = '${tmp.path}/primary';

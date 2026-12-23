@@ -11,6 +11,13 @@ class Events {
   int passed = 0, skipped = 0, failed = 0;
   bool? done;
   String? hint;
+  final _uiSteps = <int, String>{};
+  String? _uiFailure;
+  static final _uiMarker = RegExp(
+    r'^APPWEVAL_UI_V1:([1-9][0-9]{0,3}):(wait|gone|condition|tap|input|scroll):'
+    r'(missing|ambiguous|not-hittable|still-present|not-ready|not-accepted|viewport-unavailable|exception)$',
+    multiLine: true,
+  );
 
   void line(String text) {
     final expected = RegExp(r'Expected: <([0-9])>').firstMatch(text);
@@ -28,6 +35,20 @@ class Events {
       return;
     }
     if (event is! Map) return;
+    final testId = event['testID'];
+    if (journey &&
+        testId is int &&
+        failed == 0 &&
+        _uiSteps.length < 64 &&
+        (event['type'] == 'print' || event['type'] == 'error')) {
+      final message = event[event['type'] == 'print' ? 'message' : 'error'];
+      if (message is String) {
+        final match = _uiMarker.firstMatch(message);
+        if (match != null) {
+          _uiSteps[testId] = 'UI step ${match[1]} (${match[2]}): ${match[3]}';
+        }
+      }
+    }
     if (event['type'] == 'done') done = event['success'] == true;
     if (event['type'] == 'error') {
       if (journey &&
@@ -38,7 +59,9 @@ class Events {
       hint ??= event['isFailure'] == true ? 'Assertion failed' : 'Test error';
     }
     if (event['type'] == 'testDone') {
+      final marker = _uiSteps.remove(testId);
       if (event['result'] != 'success') {
+        if (failed == 0) _uiFailure = marker;
         failed++;
       } else if (event['skipped'] == true) {
         skipped++;
@@ -85,6 +108,7 @@ class Events {
       if (outcome != 'passed')
         'reason':
             stopped ??
+            (failed > 0 ? _uiFailure : null) ??
             hint ??
             (analyze
                 ? 'Analyzer failed'

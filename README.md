@@ -42,7 +42,7 @@ appweval journey run --config project.yaml --scenario sign-in --timeout 180
 appweval inspect --last --config project.yaml
 ```
 
-Use the name from `journey list`. Add `--package NAME` for duplicate names. Omit `--config` when using `.appweval/config.yaml`. See [scenario aliases, prerequisites and isolation](docs/execution.md#linux-flutter-journeys). No operator login or live backend is needed.
+Use the name from `journey list`. Add `--package NAME` for duplicate names. Omit `--config` when using `.appweval/config.yaml`. See [scenario aliases, prerequisites and isolation](docs/execution.md#linux-flutter-journeys). No operator login or live backend is needed. The optional [Flutter actions](docs/execution.md#optional-flutter-actions) add bounded waits, taps, text entry and scrolling to existing tests.
 
 ## Synthetic functions
 

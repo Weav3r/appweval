@@ -52,6 +52,25 @@ Each run has a fresh home, private Wayland compositor, temporary Linux build dir
 
 `--timeout` covers compilation, launch and tests. `inspect --last` shows the scenario, test path, input fingerprint, SDK pins, duration, counts and sanitized result. Repeat with `journey run`, not `rerun --failed`. A UI pass only establishes the selected test's result; it is not an independent backend assertion.
 
+### Optional Flutter actions
+
+Copy [journey_actions.dart](../templates/flutter/journey_actions.dart) into your Flutter project's `integration_test/support/`. Import it from an existing `testWidgets` test with `import 'support/journey_actions.dart';`. It uses `flutter_test` only. No runner dependency, special account or application changes are required. For a standalone widget check, put the helper and [its test](../templates/flutter/journey_actions_test.dart) together under `test/` and run `flutter test --no-pub test/journey_actions_test.dart` with the project's pinned SDK.
+
+```dart
+final ui = JourneyActions(tester, timeout: const Duration(seconds: 5));
+await ui.enterText(find.byKey(const Key('account')), syntheticAccount);
+await ui.tap(find.bySemanticsLabel('Continue'));
+await ui.waitGone(find.byKey(const Key('loading')));
+await ui.waitFor(find.byKey(const Key('results')));
+await ui.scrollTo(find.text('Target'), viewport: find.byKey(const Key('list')));
+await ui.tap(find.text('Target'));
+await ui.waitUntil(() => selectionConfirmed);
+```
+
+Keep selectors, sign-in flows and business assertions in the consumer. `waitFor` requires one match, `waitGone` requires none, and `waitUntil` polls a synchronous condition. Taps and input require a unique, hit-testable target. Text entry sends the value once and checks the `EditableText` controller. For a formatter or a field that disappears, provide `accepted: () => ...` to check the consumer's own state. Scrolling drags only the specified viewport; pass `drag: const Offset(0, 200)` to reverse direction.
+
+Each step polls on the Flutter test clock for up to 10 seconds by default (configurable up to 60 seconds). It does not wait for every animation to settle. The outer journey timeout still covers an unresponsive app or a hung gesture. Unhandled `JourneyFailure` messages contain only the step number, action and state. The runner recognizes these fixed categories for the first failed test, for example `UI step 2 (input): not-accepted`. It does not store widget labels, entered values or exception text. Treat these hints as test diagnostics, not proof of authorization.
+
 ## Sandbox and limits
 
 Linux only. Requires `/usr/bin/bwrap` with private user, network and PID namespaces and temporary overlays for Flutter. Tested with Bubblewrap 0.13.1. Restore locked packages separately. The runner does not invoke Pub, download packages, switch SDKs or modify checkouts. It uses the checked Flutter tools snapshot and Dart binary inside the declared FVM SDK. Flutter cache stamp writes stay in a temporary overlay. Dart tests run the restored test package directly. `--analyze` runs Dart analysis on `lib` and `test`.
