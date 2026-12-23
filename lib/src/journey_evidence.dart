@@ -3,6 +3,7 @@ import 'config.dart';
 // These are consumer test results, never operator authorization or backend proof.
 class JourneyEvidence {
   final Map<String, String> prerequisites;
+  final Map<String, String> assertions;
   final Map<String, String> teardown;
   String _body = 'not-reported';
   int? _test;
@@ -13,6 +14,7 @@ class JourneyEvidence {
     : prerequisites = {
         for (final key in spec.prerequisites) key: 'not-reported',
       },
+      assertions = {for (final key in spec.assertions) key: 'not-reported'},
       teardown = {for (final key in spec.teardown) key: 'not-reported'};
 
   static const _prefix = 'APPWEVAL_STAGE_V1:';
@@ -55,7 +57,15 @@ class JourneyEvidence {
         !blocked &&
         _done(prerequisites)) {
       _body = status;
-    } else if (phase == 'teardown' && (blocked || _body != 'not-reported')) {
+    } else if (phase == 'assertion' &&
+        _body == 'passed' &&
+        !assertions.containsValue('failed')) {
+      _record(assertions, key, status);
+    } else if (phase == 'teardown' &&
+        (blocked ||
+            _body == 'failed' ||
+            _body == 'passed' &&
+                (_done(assertions) || assertions.containsValue('failed')))) {
       _record(teardown, key, status);
     } else {
       _invalid = true;
@@ -80,6 +90,8 @@ class JourneyEvidence {
     if (!_finished || !_done(prerequisites) || _body == 'not-reported')
       return 'Incomplete journey stage evidence';
     if (_body == 'failed') return 'Journey body failed';
+    if (assertions.containsValue('failed')) return 'Journey assertion failed';
+    if (!_done(assertions)) return 'Journey assertions unconfirmed';
     return null;
   }
 
@@ -87,6 +99,7 @@ class JourneyEvidence {
     'source': 'consumer-test',
     'prerequisites': prerequisites,
     'body': _body,
+    if (assertions.isNotEmpty) 'assertions': assertions,
     'teardown': teardown,
     if (_invalid) 'invalid': true,
   };

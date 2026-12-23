@@ -157,10 +157,19 @@ class Evidence {
         summary.writeln(
           '- ${check['suite']}: ${check['outcome']} ($counts, ${check['durationMs'] ?? 0} ms) ${check['reason'] ?? ''}',
         );
+        final actors = check['declaredActors'];
+        if (actors is Map) {
+          for (final role in actors.entries) {
+            summary.writeln(
+              '  - Declared operations for `${role.key}` (unverified): ${(role.value as List).join(', ')}',
+            );
+          }
+        }
         final stages = check['stages'];
         if (stages is Map) {
           summary.writeln('  - Consumer-reported body: ${stages['body']}');
-          for (final phase in ['prerequisites', 'teardown']) {
+          for (final phase in ['prerequisites', 'assertions', 'teardown']) {
+            if (stages[phase] == null) continue;
             for (final entry in (stages[phase] as Map).entries) {
               summary.writeln('  - $phase `${entry.key}`: ${entry.value}');
             }

@@ -61,23 +61,29 @@ journeys:
   select-item:
     test: integration_test/select_test.dart
     timeoutSeconds: 75
+    actors:
+      viewer: [open, select]
     prerequisites: [isolated, ready]
+    assertions: [selected, unchanged]
     teardown: [release, empty]
 ```
 
 `journey list` shows the names in order and the default deadline. `--timeout` overrides `timeoutSeconds` (1–900 seconds, default 120). A deadline alone requires no test changes. Each optional list accepts 1–16 distinct public labels matching `[a-z][a-z0-9_-]{0,31}`. Labels appear in the command and evidence. Never use account IDs, inputs or secrets.
 
-If either list is present, copy [journey_stages.dart](../templates/flutter/journey_stages.dart) into `integration_test/support/`. Import it and call `runJourney` once in one `testWidgets` callback in the file. Supply your own synchronous or asynchronous functions. They must throw on failure.
+`actors` maps up to 16 public role labels to the operations the scenario expects each role to be allowed to perform. The same label and list limits apply. `journey list` and saved checks show this map as `declaredActors`. It is a review aid: the runner does not sign in, grant or enforce permissions, or verify who performed an action. Keep authentication and negative access tests in consumer code. A declaration alone requires no helper.
+
+If any of `prerequisites`, `assertions` or `teardown` is present, copy [journey_stages.dart](../templates/flutter/journey_stages.dart) into `integration_test/support/`. Import it and call `runJourney` once in one `testWidgets` callback in the file. Supply your own synchronous or asynchronous functions. They must throw on failure.
 
 ```dart
 await runJourney(
   prerequisites: {'isolated': checkFreshStorage, 'ready': startApp},
-  body: () => selectAndVerifyItem(tester),
+  body: () => selectItem(tester),
+  assertions: {'selected': checkSelection, 'unchanged': checkOriginalItem},
   teardown: {'release': releaseTestState, 'empty': checkEmptyStorage},
 );
 ```
 
-The helper checks names and order against the manifest before running callbacks. A failed prerequisite stops setup and skips the body. After setup starts, the helper attempts all teardown callbacks in order, then rethrows the first failure. Make each cleanup safe after partial setup. A killed or hung process may never finish cleanup.
+The helper checks names and order against the manifest before running callbacks. A failed prerequisite stops setup and skips the body. Assertions run in order after a successful body. The first failed assertion stops the remaining assertions, which stay `not-reported` under `checks[].stages.assertions`. After setup starts, the helper attempts all teardown callbacks in order, then rethrows the first failure. Make each cleanup safe after partial setup. A killed or hung process may never finish cleanup.
 
 `inspect --last` reports `checks[].stages` separately from sandbox exit. Missing, duplicated, out-of-order or cross-test reports cannot turn a run green. A successful Flutter process with incomplete reports returns exit 3. An assertion failure still returns exit 1, even when teardown succeeds. `not-reported` means unknown. These are consumer claims, not permission checks, independent persistence evidence or proof of backend cleanup. The runner never executes commands from the manifest.
 

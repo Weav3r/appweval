@@ -54,11 +54,25 @@ typedef DevelopmentLink = ({String project, String config});
 class JourneySpec {
   final String test;
   final int? timeout;
-  final List<String> prerequisites, teardown;
-  JourneySpec._(this.test, this.timeout, this.prerequisites, this.teardown);
+  final List<String> prerequisites, assertions, teardown;
+  final Map<String, List<String>> actors;
+  JourneySpec._(
+    this.test,
+    this.timeout,
+    this.prerequisites,
+    this.assertions,
+    this.teardown,
+    this.actors,
+  );
 
-  bool get tracked => prerequisites.isNotEmpty || teardown.isNotEmpty;
-  String get signature => '${prerequisites.join(',')}:${teardown.join(',')}';
+  bool get tracked =>
+      prerequisites.isNotEmpty || assertions.isNotEmpty || teardown.isNotEmpty;
+  // Preserve the original two-part signature for older copies of the helper.
+  String get signature => [
+    prerequisites,
+    if (assertions.isNotEmpty) assertions,
+    teardown,
+  ].map((names) => names.join(',')).join(':');
 
   factory JourneySpec.parse(Object? value) {
     final config = value is String
@@ -66,7 +80,9 @@ class JourneySpec {
         : fields(value, {
             'test',
             'timeoutSeconds',
+            'actors',
             'prerequisites',
+            'assertions',
             'teardown',
           });
     final path = relative(config['test']);
@@ -77,26 +93,37 @@ class JourneySpec {
     if (config.containsKey('timeoutSeconds') &&
         (timeout is! int || timeout < 1 || timeout > 900))
       block('Invalid journey deadline');
-    List<String> names(String key) {
-      if (!config.containsKey(key)) return const [];
-      final values = config[key];
+    final label = RegExp(r'^[a-z][a-z0-9_-]{0,31}$');
+    List<String> labels(Object? values) {
       if (values is! List ||
           values.isEmpty ||
           values.length > 16 ||
-          values.any(
-            (v) =>
-                v is! String || !RegExp(r'^[a-z][a-z0-9_-]{0,31}$').hasMatch(v),
-          ) ||
+          values.any((v) => v is! String || !label.hasMatch(v)) ||
           values.toSet().length != values.length)
         block('Invalid journey check names');
       return List<String>.unmodifiable(values);
     }
 
+    List<String> names(String key) =>
+        config.containsKey(key) ? labels(config[key]) : const [];
+    final actors = <String, List<String>>{};
+    if (config.containsKey('actors')) {
+      final roles = config['actors'];
+      if (roles is! Map || roles.isEmpty || roles.length > 16)
+        block('Invalid journey actors');
+      for (final entry in roles.entries) {
+        if (entry.key is! String || !label.hasMatch(entry.key))
+          block('Invalid journey role');
+        actors[entry.key] = labels(entry.value);
+      }
+    }
     return JourneySpec._(
       path,
       timeout as int?,
       names('prerequisites'),
+      names('assertions'),
       names('teardown'),
+      Map.unmodifiable(actors),
     );
   }
 }

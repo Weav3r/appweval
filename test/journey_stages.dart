@@ -17,6 +17,30 @@ Future<void> checkJourneyStages() async {
     {'timeoutSeconds': '3'},
     {'command': 'anything'},
     {
+      'actors': ['viewer'],
+    },
+    {
+      'actors': {
+        'bad role': ['read'],
+      },
+    },
+    {
+      'actors': {'viewer': []},
+    },
+    {
+      'actors': {
+        'viewer': ['read', 'read'],
+      },
+    },
+    {
+      'actors': {
+        'viewer': ['read;write'],
+      },
+    },
+    {
+      'assertions': ['visible', 'visible'],
+    },
+    {
       'prerequisites': ['same', 'same'],
     },
     {
@@ -31,10 +55,43 @@ Future<void> checkJourneyStages() async {
       /* Expected. */
     }
   }
-  final spec = JourneySpec.parse(input);
-  if (spec.signature != 'actor,ready:release,empty')
+  final rolesOnly = JourneySpec.parse({
+    'test': input['test'],
+    'actors': {
+      'viewer': ['open'],
+      'editor': ['open', 'edit'],
+    },
+  });
+  if (rolesOnly.tracked ||
+      rolesOnly.signature != ':' ||
+      rolesOnly.actors['viewer']!.single != 'open') {
+    throw StateError('Role declarations must stay outside the test protocol');
+  }
+  final assertionsOnly = JourneySpec.parse({
+    'test': input['test'],
+    'assertions': ['visible'],
+  });
+  if (!assertionsOnly.tracked || assertionsOnly.signature != ':visible:') {
+    throw StateError('Assertions must work without setup or teardown');
+  }
+  if (JourneySpec.parse(input).signature != 'actor,ready:release,empty')
+    throw StateError('Legacy signature changed');
+  final spec = JourneySpec.parse({
+    ...input,
+    'assertions': ['visible', 'active'],
+  });
+  if (spec.signature != 'actor,ready:visible,active:release,empty')
     throw StateError('Wrong signature');
-  for (final fail in ['', 'actor', 'ready', 'body', 'release', 'empty']) {
+  for (final fail in [
+    '',
+    'actor',
+    'ready',
+    'body',
+    'visible',
+    'active',
+    'release',
+    'empty',
+  ]) {
     final calls = <String>[];
     final events = Events(journey: true, stages: JourneyEvidence(spec));
     void step(String name) {
@@ -52,6 +109,10 @@ Future<void> checkJourneyStages() async {
             'ready': () async => step('ready'),
           },
           body: () async => step('body'),
+          assertions: {
+            'visible': () => step('visible'),
+            'active': () async => step('active'),
+          },
           teardown: {
             'release': () async => step('release'),
             'empty': () => step('empty'),
@@ -78,6 +139,8 @@ Future<void> checkJourneyStages() async {
           'actor',
           if (fail != 'actor') 'ready',
           if (!['actor', 'ready'].contains(fail)) 'body',
+          if (!['actor', 'ready', 'body'].contains(fail)) 'visible',
+          if (!['actor', 'ready', 'body', 'visible'].contains(fail)) 'active',
           'release',
           'empty',
         ].join(',')) {
@@ -96,6 +159,12 @@ Future<void> checkJourneyStages() async {
     final stages = result['stages'] as Map;
     if (result['outcome'] != (ok ? 'passed' : 'failed') ||
         jsonEncode(result).contains('private') ||
+        stages['assertions']['active'] !=
+            (!calls.contains('active')
+                ? 'not-reported'
+                : fail == 'active'
+                ? 'failed'
+                : 'passed') ||
         stages['teardown']['empty'] !=
             (fail == 'empty' ? 'failed' : 'passed') ||
         stages['body'] !=
@@ -111,6 +180,8 @@ Future<void> checkJourneyStages() async {
     'prerequisite:actor:passed',
     'prerequisite:ready:passed',
     'body:run:passed',
+    'assertion:visible:passed',
+    'assertion:active:passed',
     'teardown:release:passed',
     'teardown:empty:passed',
   ];
@@ -119,7 +190,15 @@ Future<void> checkJourneyStages() async {
     valid.take(4),
     valid.reversed,
     [...valid, valid.last],
-    [...valid.take(4), 'teardown:empty:failed'],
+    [...valid.take(6), 'teardown:empty:failed'],
+    [...valid.take(3), ...valid.skip(5)],
+    [
+      ...valid.take(3),
+      'assertion:active:passed',
+      'assertion:visible:passed',
+      ...valid.skip(5),
+    ],
+    [...valid.take(3), 'assertion:visible:failed', ...valid.skip(5)],
     [...valid, 'private-value'],
     valid,
   ]) {

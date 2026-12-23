@@ -237,11 +237,14 @@ packages:
   config.writeAsStringSync(
     journeys.replaceFirst(
       'sign-in: integration_test/auth/login_test.dart',
-      'sign-in: {test: integration_test/auth/login_test.dart, timeoutSeconds: 45, prerequisites: [ready], teardown: [empty]}',
+      'sign-in: {test: integration_test/auth/login_test.dart, timeoutSeconds: 45, actors: {viewer: [open]}, prerequisites: [ready], assertions: [visible], teardown: [empty]}',
     ),
   );
   final detailed = await cli(['journey', 'list', '--package', 'client'], 0);
   if (detailed['journeys'].single['timeoutSeconds'] != 45 ||
+      detailed['journeys'].single['declaredActors']['viewer'].single !=
+          'open' ||
+      detailed['journeys'].single['assertions'].single != 'visible' ||
       detailed['journeys'].single['teardown'].single != 'empty')
     throw StateError('Journey manifest not listed');
   const run = ['journey', 'run', '--scenario', 'sign-in'];
@@ -255,6 +258,11 @@ packages:
             'integration_test/auth/login_test.dart' &&
         blocked['run']['outcome'] == 'blocked' &&
         blocked['run']['timeoutSeconds'] == 45 &&
+        blocked['liveAllowed'] == false &&
+        blocked['run']['checks'].single['declaredActors']['viewer'].single ==
+            'open' &&
+        blocked['run']['checks'].single['stages']['assertions']['visible'] ==
+            'not-reported' &&
         blocked['run']['checks'].single['stages']['teardown']['empty'] ==
             'not-reported',
     'No widget fallback when Flutter is unavailable',

@@ -9,18 +9,21 @@ typedef JourneyCheck = FutureOr<void> Function();
 Future<void> runJourney({
   Map<String, JourneyCheck> prerequisites = const {},
   required JourneyCheck body,
+  Map<String, JourneyCheck> assertions = const {},
   Map<String, JourneyCheck> teardown = const {},
 }) async {
   final before = Map<String, JourneyCheck>.of(prerequisites);
+  final checks = Map<String, JourneyCheck>.of(assertions);
   final after = Map<String, JourneyCheck>.of(teardown);
   const expected = String.fromEnvironment('APPWEVAL_STAGES');
-  final signature = '${before.keys.join(',')}:${after.keys.join(',')}';
-  if (before.length > 16 ||
-      after.length > 16 ||
-      [
-        ...before.keys,
-        ...after.keys,
-      ].any((name) => !RegExp(r'^[a-z][a-z0-9_-]{0,31}$').hasMatch(name)) ||
+  final groups = [before, if (checks.isNotEmpty) checks, after];
+  final signature = groups.map((group) => group.keys.join(',')).join(':');
+  final label = RegExp(r'^[a-z][a-z0-9_-]{0,31}$');
+  if (groups.any(
+        (group) =>
+            group.length > 16 ||
+            group.keys.any((name) => !label.hasMatch(name)),
+      ) ||
       expected.isNotEmpty && signature != expected) {
     throw StateError('Journey check names or order do not match');
   }
@@ -45,6 +48,10 @@ Future<void> runJourney({
       if (first != null) break;
     }
     if (first == null) await check('body', 'run', body);
+    for (final entry in checks.entries) {
+      if (first != null) break;
+      await check('assertion', entry.key, entry.value);
+    }
   } finally {
     for (final entry in after.entries) {
       await check('teardown', entry.key, entry.value);

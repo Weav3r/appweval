@@ -124,7 +124,9 @@ Future<void> dispatch(
             'scenario': j.name,
             'test': j.spec.test,
             'timeoutSeconds': j.spec.timeout ?? 120,
+            if (j.spec.actors.isNotEmpty) 'declaredActors': j.spec.actors,
             'prerequisites': j.spec.prerequisites,
+            if (j.spec.assertions.isNotEmpty) 'assertions': j.spec.assertions,
             'teardown': j.spec.teardown,
           },
       ];

@@ -118,6 +118,8 @@ Future<void> verify(
             ? blockers.first
             : 'Prerequisites blocked; run doctor',
       if (journey) 'test': spec['tests'].single,
+      if (scenario != null && scenario.actors.isNotEmpty)
+        'declaredActors': scenario.actors,
       if (scenario != null && scenario.tracked)
         'stages': JourneyEvidence(scenario).describe(),
       if (sandbox != null) 'inputs': sandbox.fingerprint,
