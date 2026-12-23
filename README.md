@@ -42,7 +42,7 @@ appweval journey run --config project.yaml --scenario sign-in --timeout 180
 appweval inspect --last --config project.yaml
 ```
 
-Use the name from `journey list`. Add `--package NAME` for duplicate names. Omit `--config` when using `.appweval/config.yaml`. See [scenario aliases, prerequisites and isolation](docs/execution.md#linux-flutter-journeys). No operator login or live backend is needed. [Scenario checks](docs/execution.md#scenario-checks-and-teardown) let you declare roles and expected operations, set a deadline and require consumer-reported prerequisites, assertions and teardown. The optional [Flutter actions](docs/execution.md#optional-flutter-actions) add bounded waits, taps, text entry and scrolling to existing tests.
+Use the name from `journey list`. Add `--package NAME` for duplicate names. Omit `--config` when using `.appweval/config.yaml`. See [scenario aliases, prerequisites and isolation](docs/execution.md#linux-flutter-journeys). No operator login or live backend is needed. [Scenario checks](docs/execution.md#scenario-checks-and-teardown) let you declare roles and expected operations, set a deadline and require consumer-reported prerequisites, assertions and teardown. The optional [Flutter actions](docs/execution.md#optional-flutter-actions) add bounded waits, taps, text entry and scrolling to existing tests. A [fresh Dart reader](docs/execution.md#check-local-persistence-from-a-fresh-process) can check local storage independently of what the screen shows.
 
 ## Synthetic functions
 

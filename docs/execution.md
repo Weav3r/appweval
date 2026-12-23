@@ -87,6 +87,30 @@ The helper checks names and order against the manifest before running callbacks.
 
 `inspect --last` reports `checks[].stages` separately from sandbox exit. Missing, duplicated, out-of-order or cross-test reports cannot turn a run green. A successful Flutter process with incomplete reports returns exit 3. An assertion failure still returns exit 1, even when teardown succeeds. `not-reported` means unknown. These are consumer claims, not permission checks, independent persistence evidence or proof of backend cleanup. The runner never executes commands from the manifest.
 
+### Check local persistence from a fresh process
+
+A screen can show the right value even if a write failed. Use a named assertion to start a separate Dart VM that opens the stored data without the widget tree, controller or application cache. This checks local persistence inside one Linux journey. It does not establish a new authenticated session, prove a backend write or preserve storage between runs.
+
+For a runnable example, copy these files from `templates/flutter/` into a restored Flutter package's `integration_test/` directory, preserving the `readback/` subdirectory:
+
+- [selection_test.dart](../templates/flutter/selection_test.dart) and [readback/selection.dart](../templates/flutter/readback/selection.dart)
+- [journey_stages.dart](../templates/flutter/journey_stages.dart) and [journey_readback.dart](../templates/flutter/journey_readback.dart)
+
+```yaml
+journeys:
+  selection:
+    test: integration_test/selection_test.dart
+    prerequisites: [fresh]
+    assertions: [visible, persisted]
+    teardown: [release, empty]
+```
+
+Run `appweval journey run --scenario selection`. The reader must reject the missing file before the tap. After the write, it checks the saved selection and that the writer has a different process ID. In a disposable copy, replace `pending = save();` with `pending = Future<void>.value();` to reproduce a missing write. `visible` should pass, `persisted` should fail and teardown should still run.
+
+For your own test, call `expectReadback('selection')` after awaiting the write. Replace `integration_test/readback/selection.dart` with a reviewed, plain Dart script that calls `reportReadback` with a boolean check. Use an independent decoder or fresh storage client. Reader names match `[a-z][a-z0-9_]{0,31}`. The helper uses the pinned SDK inside the sandbox, an empty input stream and a minimal environment with the same disposable home. It accepts only an exact confirmation, silent stderr and exit 0. Other output is discarded. The default reader timeout is 10 seconds (maximum 60); the journey deadline still applies.
+
+The reader shares the test's filesystem and privileges. It is consumer code, not a trusted verifier or a read-only security boundary. Keep it free of credentials and side effects. No script path or command comes from the manifest.
+
 ### Optional Flutter actions
 
 Copy [journey_actions.dart](../templates/flutter/journey_actions.dart) into your Flutter project's `integration_test/support/`. Import it from an existing `testWidgets` test with `import 'support/journey_actions.dart';`. It uses `flutter_test` only. No runner dependency, special account or application changes are required. For a standalone widget check, put the helper and [its test](../templates/flutter/journey_actions_test.dart) together under `test/` and run `flutter test --no-pub test/journey_actions_test.dart` with the project's pinned SDK.

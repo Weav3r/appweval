@@ -223,7 +223,9 @@ class Sandbox {
       }
       if (journey && !integration)
         block('Restore Flutter integration_test first');
-      command.add('$sdk/bin/cache/dart-sdk/bin/dart');
+      final dart = '$sdk/bin/cache/dart-sdk/bin/dart';
+      if (journey) args.addAll(['--setenv', 'APPWEVAL_DART', dart]);
+      command.add(dart);
       if (analyze) {
         command.addAll(['analyze', 'lib', 'test']);
       } else if (runner == 'flutter') {
