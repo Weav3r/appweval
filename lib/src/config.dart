@@ -51,6 +51,56 @@ List<String> paths(Object? value) {
 
 typedef DevelopmentLink = ({String project, String config});
 
+class JourneySpec {
+  final String test;
+  final int? timeout;
+  final List<String> prerequisites, teardown;
+  JourneySpec._(this.test, this.timeout, this.prerequisites, this.teardown);
+
+  bool get tracked => prerequisites.isNotEmpty || teardown.isNotEmpty;
+  String get signature => '${prerequisites.join(',')}:${teardown.join(',')}';
+
+  factory JourneySpec.parse(Object? value) {
+    final config = value is String
+        ? {'test': value}
+        : fields(value, {
+            'test',
+            'timeoutSeconds',
+            'prerequisites',
+            'teardown',
+          });
+    final path = relative(config['test']);
+    if (!path.startsWith('integration_test/') || !path.endsWith('_test.dart')) {
+      block('Invalid journey test');
+    }
+    final timeout = config['timeoutSeconds'];
+    if (config.containsKey('timeoutSeconds') &&
+        (timeout is! int || timeout < 1 || timeout > 900))
+      block('Invalid journey deadline');
+    List<String> names(String key) {
+      if (!config.containsKey(key)) return const [];
+      final values = config[key];
+      if (values is! List ||
+          values.isEmpty ||
+          values.length > 16 ||
+          values.any(
+            (v) =>
+                v is! String || !RegExp(r'^[a-z][a-z0-9_-]{0,31}$').hasMatch(v),
+          ) ||
+          values.toSet().length != values.length)
+        block('Invalid journey check names');
+      return List<String>.unmodifiable(values);
+    }
+
+    return JourneySpec._(
+      path,
+      timeout as int?,
+      names('prerequisites'),
+      names('teardown'),
+    );
+  }
+}
+
 Map<String, Map> loadConfig(
   String path, {
   bool execution = false,
@@ -148,25 +198,27 @@ Map<String, Map> loadConfig(
           test.startsWith('test/integration/'))
         block('Expected focused test path');
     }
+    paths(p['generated'] ?? const []);
+    result[name] = p;
     if (p.containsKey('journeys')) {
       final aliases = p['journeys'];
       if (p['runner'] != 'flutter' ||
           aliases is! Map ||
           aliases.isEmpty ||
-          aliases.length > 100 ||
-          aliases.values.toSet().length != aliases.length)
+          aliases.length > 100)
         block('Invalid Flutter journey aliases');
+      final journeys = <String, JourneySpec>{};
+      final tests = <String>{};
       for (final alias in aliases.entries) {
-        final path = relative(alias.value);
+        final scenario = JourneySpec.parse(alias.value);
         if (alias.key is! String ||
             !RegExp(r'^[a-z][a-z0-9_-]{0,63}$').hasMatch(alias.key) ||
-            !path.startsWith('integration_test/') ||
-            !path.endsWith('_test.dart'))
+            !tests.add(scenario.test))
           block('Invalid journey alias');
+        journeys[alias.key] = scenario;
       }
+      result[name] = {...p, 'journeys': journeys};
     }
-    paths(p['generated'] ?? const []);
-    result[name] = p;
   }
   if (result.values.every((p) => p['optional'] == true))
     block('At least one required package is needed');

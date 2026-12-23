@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'sandbox.dart';
+import 'journey_evidence.dart';
 
 // Child output may contain credentials, personal data or terminal escapes.
 // Only protocol counts and fixed diagnostics cross the evidence boundary.
 class Events {
   final bool journey;
-  Events({this.journey = false});
+  final JourneyEvidence? stages;
+  Events({this.journey = false, this.stages});
   int passed = 0, skipped = 0, failed = 0;
   bool? done;
   String? hint;
@@ -35,6 +37,7 @@ class Events {
       return;
     }
     if (event is! Map) return;
+    stages?.event(event);
     final testId = event['testID'];
     if (journey &&
         testId is int &&
@@ -97,6 +100,7 @@ class Events {
       _ when skipped > 0 => 'skipped',
       _ when code != 0 || done != true => 'error',
       _ when passed == 0 => 'blocked',
+      _ when stages?.problem != null => 'error',
       _ => 'passed',
     };
     return {
@@ -105,11 +109,14 @@ class Events {
       'passed': passed,
       'failed': failed,
       'skipped': skipped,
+      if (stages != null) 'stages': stages!.describe(),
       if (outcome != 'passed')
         'reason':
             stopped ??
             (failed > 0 ? _uiFailure : null) ??
+            (stages?.started == true ? stages?.problem : null) ??
             hint ??
+            stages?.problem ??
             (analyze
                 ? 'Analyzer failed'
                 : failed > 0
@@ -137,7 +144,12 @@ class Runner {
     bool analyze = false,
   }) async {
     final watch = Stopwatch()..start();
-    final events = Events(journey: sandbox.journey);
+    final events = Events(
+      journey: sandbox.journey,
+      stages: sandbox.scenario?.tracked == true
+          ? JourneyEvidence(sandbox.scenario!)
+          : null,
+    );
     final child = await Process.start(
       '/usr/bin/bwrap',
       sandbox.args,

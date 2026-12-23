@@ -4,6 +4,7 @@ import 'changes.dart';
 import 'config.dart';
 import 'evidence.dart';
 import 'runner.dart';
+import 'journey_evidence.dart';
 import 'sandbox.dart';
 
 int statusCode(Object? outcome) => switch (outcome) {
@@ -67,8 +68,12 @@ Future<void> verify(
           !RegExp(r'^EXPECTED_[A-Z_]{1,40}=[0-9]$').hasMatch(define) ||
           !flutterSelected))
     block('Expected a Flutter numeric test expectation');
+  final scenario = journey
+      ? specs[selection.single]!['selectedJourney'] as JourneySpec
+      : null;
   final seconds = int.tryParse(
-    options['--timeout'] ?? '${previous?['timeoutSeconds'] ?? 120}',
+    options['--timeout'] ??
+        '${scenario?.timeout ?? previous?['timeoutSeconds'] ?? 120}',
   );
   if (seconds == null || seconds < 1 || seconds > 900)
     block('Timeout must be 1 to 900 seconds');
@@ -88,6 +93,7 @@ Future<void> verify(
           define: define,
           analyze: analyze,
           journey: journey,
+          scenario: scenario,
         );
       } on FormatException catch (e) {
         if (!journey || e.source != null) rethrow;
@@ -112,6 +118,8 @@ Future<void> verify(
             ? blockers.first
             : 'Prerequisites blocked; run doctor',
       if (journey) 'test': spec['tests'].single,
+      if (scenario != null && scenario.tracked)
+        'stages': JourneyEvidence(scenario).describe(),
       if (sandbox != null) 'inputs': sandbox.fingerprint,
       for (final k in ['flutter', 'dart', 'go'])
         if (spec[k] != null) k: spec[k],

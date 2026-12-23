@@ -52,6 +52,35 @@ Each run has a fresh home, private Wayland compositor, temporary Linux build dir
 
 `--timeout` covers compilation, launch and tests. `inspect --last` shows the scenario, test path, input fingerprint, SDK pins, duration, counts and sanitized result. Repeat with `journey run`, not `rerun --failed`. A UI pass only establishes the selected test's result; it is not an independent backend assertion.
 
+### Scenario checks and teardown
+
+For a test that needs setup or cleanup, replace its path alias with a mapping under the Flutter package:
+
+```yaml
+journeys:
+  select-item:
+    test: integration_test/select_test.dart
+    timeoutSeconds: 75
+    prerequisites: [isolated, ready]
+    teardown: [release, empty]
+```
+
+`journey list` shows the names in order and the default deadline. `--timeout` overrides `timeoutSeconds` (1–900 seconds, default 120). A deadline alone requires no test changes. Each optional list accepts 1–16 distinct public labels matching `[a-z][a-z0-9_-]{0,31}`. Labels appear in the command and evidence. Never use account IDs, inputs or secrets.
+
+If either list is present, copy [journey_stages.dart](../templates/flutter/journey_stages.dart) into `integration_test/support/`. Import it and call `runJourney` once in one `testWidgets` callback in the file. Supply your own synchronous or asynchronous functions. They must throw on failure.
+
+```dart
+await runJourney(
+  prerequisites: {'isolated': checkFreshStorage, 'ready': startApp},
+  body: () => selectAndVerifyItem(tester),
+  teardown: {'release': releaseTestState, 'empty': checkEmptyStorage},
+);
+```
+
+The helper checks names and order against the manifest before running callbacks. A failed prerequisite stops setup and skips the body. After setup starts, the helper attempts all teardown callbacks in order, then rethrows the first failure. Make each cleanup safe after partial setup. A killed or hung process may never finish cleanup.
+
+`inspect --last` reports `checks[].stages` separately from sandbox exit. Missing, duplicated, out-of-order or cross-test reports cannot turn a run green. A successful Flutter process with incomplete reports returns exit 3. An assertion failure still returns exit 1, even when teardown succeeds. `not-reported` means unknown. These are consumer claims, not permission checks, independent persistence evidence or proof of backend cleanup. The runner never executes commands from the manifest.
+
 ### Optional Flutter actions
 
 Copy [journey_actions.dart](../templates/flutter/journey_actions.dart) into your Flutter project's `integration_test/support/`. Import it from an existing `testWidgets` test with `import 'support/journey_actions.dart';`. It uses `flutter_test` only. No runner dependency, special account or application changes are required. For a standalone widget check, put the helper and [its test](../templates/flutter/journey_actions_test.dart) together under `test/` and run `flutter test --no-pub test/journey_actions_test.dart` with the project's pinned SDK.

@@ -49,6 +49,7 @@ class Sandbox {
   ];
   final command = <String>[];
   final bool journey;
+  final JourneySpec? scenario;
   final _hashes = <String>[];
   String get fingerprint =>
       sha256.convert(utf8.encode(jsonEncode(_hashes..sort()))).toString();
@@ -95,6 +96,7 @@ class Sandbox {
     String? define,
     bool analyze = false,
     this.journey = false,
+    this.scenario,
   }) {
     if (!executable('/usr/bin/bwrap'))
       block('Bubblewrap required for offline execution');
@@ -239,6 +241,8 @@ class Sandbox {
           '--no-pub',
           '--machine',
           if (journey) ...['-d', 'linux'],
+          if (journey && scenario?.tracked == true)
+            '--dart-define=APPWEVAL_STAGES=${scenario!.signature}',
           if (define != null) '--dart-define=$define',
           ...tests,
         ]);

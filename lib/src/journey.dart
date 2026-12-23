@@ -2,7 +2,7 @@ import 'dart:io';
 import 'config.dart';
 
 // Scenarios are existing integration_test files, never commands from YAML.
-typedef Journey = ({String package, String name, String test});
+typedef Journey = ({String package, String name, JourneySpec spec});
 
 List<Journey> discoverJourneys(
   Map<String, Map> specs,
@@ -20,7 +20,7 @@ List<Journey> discoverJourneys(
     final dir = Directory(local(local(base, spec['root']), 'integration_test'));
     final aliases = <String, String>{
       for (final e in (spec['journeys'] as Map? ?? const {}).entries)
-        e.value: e.key,
+        (e.value as JourneySpec).test: e.key,
     };
     if (!dir.existsSync()) {
       if (aliases.isNotEmpty) block('Missing configured journey');
@@ -35,7 +35,12 @@ List<Journey> discoverJourneys(
           aliases.remove(test) ??
           path.substring(0, path.length - '_test.dart'.length);
       if (name.isEmpty || !names.add(name)) block('Ambiguous journey scenario');
-      found.add((package: entry.key, name: name, test: test));
+      final scenario = spec['journeys']?[name] as JourneySpec?;
+      found.add((
+        package: entry.key,
+        name: name,
+        spec: scenario ?? JourneySpec.parse(test),
+      ));
       if (found.length > 100) block('Too many integration tests');
     }
     if (aliases.isNotEmpty) block('Missing configured journey');

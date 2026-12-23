@@ -157,6 +157,17 @@ class Evidence {
         summary.writeln(
           '- ${check['suite']}: ${check['outcome']} ($counts, ${check['durationMs'] ?? 0} ms) ${check['reason'] ?? ''}',
         );
+        final stages = check['stages'];
+        if (stages is Map) {
+          summary.writeln('  - Consumer-reported body: ${stages['body']}');
+          for (final phase in ['prerequisites', 'teardown']) {
+            for (final entry in (stages[phase] as Map).entries) {
+              summary.writeln('  - $phase `${entry.key}`: ${entry.value}');
+            }
+          }
+          if (stages['invalid'] == true)
+            summary.writeln('  - Invalid stage evidence');
+        }
       }
       summary.writeln(
         '\nRepeat with the same checkout and config: `${report['repeat']}`.',

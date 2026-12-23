@@ -234,6 +234,16 @@ packages:
         list['journeys'][0]['scenario'] == 'sign-in',
     'journey discovery',
   );
+  config.writeAsStringSync(
+    journeys.replaceFirst(
+      'sign-in: integration_test/auth/login_test.dart',
+      'sign-in: {test: integration_test/auth/login_test.dart, timeoutSeconds: 45, prerequisites: [ready], teardown: [empty]}',
+    ),
+  );
+  final detailed = await cli(['journey', 'list', '--package', 'client'], 0);
+  if (detailed['journeys'].single['timeoutSeconds'] != 45 ||
+      detailed['journeys'].single['teardown'].single != 'empty')
+    throw StateError('Journey manifest not listed');
   const run = ['journey', 'run', '--scenario', 'sign-in'];
   await cli(run, 2); // Ambiguous across two packages.
   await cli(['journey', 'run', '--scenario', '../test/a_test.dart'], 2);
@@ -243,7 +253,10 @@ packages:
     blocked['run']['scenario'] == 'sign-in' &&
         blocked['run']['checks'].single['test'] ==
             'integration_test/auth/login_test.dart' &&
-        blocked['run']['outcome'] == 'blocked',
+        blocked['run']['outcome'] == 'blocked' &&
+        blocked['run']['timeoutSeconds'] == 45 &&
+        blocked['run']['checks'].single['stages']['teardown']['empty'] ==
+            'not-reported',
     'No widget fallback when Flutter is unavailable',
   );
   await cli(['rerun', '--failed'], 2);

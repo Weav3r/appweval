@@ -119,7 +119,14 @@ Future<void> dispatch(
     if (options['journey'] == 'list') {
       report['journeys'] = [
         for (final j in found)
-          {'package': j.package, 'scenario': j.name, 'test': j.test},
+          {
+            'package': j.package,
+            'scenario': j.name,
+            'test': j.spec.test,
+            'timeoutSeconds': j.spec.timeout ?? 120,
+            'prerequisites': j.spec.prerequisites,
+            'teardown': j.spec.teardown,
+          },
       ];
       if (found.isEmpty) block('No Flutter integration tests found');
       return;
@@ -131,7 +138,8 @@ Future<void> dispatch(
     specs.removeWhere((key, _) => key != selected.package);
     specs[selected.package] = {
       ...specs[selected.package]!,
-      'tests': [selected.test],
+      'tests': [selected.spec.test],
+      'selectedJourney': selected.spec,
     };
   }
   final packages = <String, Map>{};
