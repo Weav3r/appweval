@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'config.dart';
 import 'diagnostics.dart';
+import 'synthetic_capture.dart';
 
 // Only these inputs enter /work. Everything created in the sandbox is tmpfs.
 class Sandbox {
@@ -50,6 +51,7 @@ class Sandbox {
   final command = <String>[];
   final bool journey;
   final JourneySpec? scenario;
+  final SyntheticCapture? capture;
   final _hashes = <String>[];
   String get fingerprint =>
       sha256.convert(utf8.encode(jsonEncode(_hashes..sort()))).toString();
@@ -97,6 +99,7 @@ class Sandbox {
     bool analyze = false,
     this.journey = false,
     this.scenario,
+    this.capture,
   }) {
     if (!executable('/usr/bin/bwrap'))
       block('Bubblewrap required for offline execution');
@@ -224,7 +227,11 @@ class Sandbox {
       if (journey && !integration)
         block('Restore Flutter integration_test first');
       final dart = '$sdk/bin/cache/dart-sdk/bin/dart';
-      if (journey) args.addAll(['--setenv', 'APPWEVAL_DART', dart]);
+      if (journey) {
+        args.addAll(['--setenv', 'APPWEVAL_DART', dart]);
+        if (capture != null)
+          args.addAll(['--setenv', 'APPWEVAL_CAPTURE', capture!.name]);
+      }
       command.add(dart);
       if (analyze) {
         command.addAll(['analyze', 'lib', 'test']);

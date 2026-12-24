@@ -6,6 +6,7 @@ import 'evidence.dart';
 import 'runner.dart';
 import 'journey_evidence.dart';
 import 'sandbox.dart';
+import 'synthetic_capture.dart';
 
 int statusCode(Object? outcome) => switch (outcome) {
   'passed' => 0,
@@ -23,6 +24,10 @@ Future<void> verify(
   Map<String, Map> packages,
 ) async {
   final journey = action == 'journey';
+  final captureName = options['--capture-synthetic'];
+  final capture = journey && captureName != null
+      ? SyntheticCapture(captureName)
+      : null;
   final root = report['root'] as String;
   final config = report['config'] as String;
   final linked = report['linked'] as Map?;
@@ -94,6 +99,7 @@ Future<void> verify(
           analyze: analyze,
           journey: journey,
           scenario: scenario,
+          capture: capture,
         );
       } on FormatException catch (e) {
         if (!journey || e.source != null) rethrow;
@@ -118,6 +124,7 @@ Future<void> verify(
             ? blockers.first
             : 'Prerequisites blocked; run doctor',
       if (journey) 'test': spec['tests'].single,
+      if (capture != null) 'requestedCapture': capture.name,
       if (scenario != null && scenario.actors.isNotEmpty)
         'declaredActors': scenario.actors,
       if (scenario != null && scenario.tracked)
@@ -200,6 +207,9 @@ Future<void> verify(
       check.addAll(
         await runner.run(sandbox, Duration(seconds: seconds), analyze: analyze),
       );
+      if (capture != null && check['outcome'] == 'passed') {
+        check['screenshot'] = store.saveCapture(id, capture);
+      }
       stderr.writeln(
         '$name: ${check['outcome']} (${check['passed']} passed, ${check['failed']} failed, ${check['skipped']} skipped)',
       );

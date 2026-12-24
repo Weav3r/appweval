@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'config.dart';
+import 'synthetic_capture.dart';
 
 String digest(String value) => sha256.convert(utf8.encode(value)).toString();
 
@@ -104,6 +105,8 @@ class Evidence {
               'summary.md',
               'run.json.tmp',
               'summary.md.tmp',
+              'synthetic.png',
+              'synthetic.png.tmp',
             ].contains(f.path.split('/').last),
       ))
         continue;
@@ -128,22 +131,39 @@ class Evidence {
     return id;
   }
 
+  void _atomic(String id, String name, List<int> content) {
+    if (!_id.hasMatch(id)) block('Invalid run identifier');
+    final tmp = File('$path/$id/$name.tmp')..createSync(exclusive: true);
+    if (Process.runSync('/usr/bin/chmod', [
+          '600',
+          tmp.path,
+        ], includeParentEnvironment: false).exitCode !=
+        0) {
+      throw FileSystemException('Cannot protect evidence');
+    }
+    tmp.writeAsBytesSync(content, flush: true);
+    tmp.renameSync('$path/$id/$name');
+  }
+
+  Map<String, Object> saveCapture(String id, SyntheticCapture capture) {
+    final bytes = capture.png();
+    if (bytes.length > 1024 * 1024) block('Synthetic image size exceeded');
+    _atomic(id, 'synthetic.png', bytes);
+    return {
+      'file': 'synthetic.png',
+      'width': capture.width,
+      'height': capture.height,
+      'bytes': bytes.length,
+      'sha256': sha256.convert(bytes).toString(),
+    };
+  }
+
   void save(Map report, {bool finalReport = false}) {
     final id = report['id'] as String;
-    if (!_id.hasMatch(id)) block('Invalid run identifier');
     void atomic(String name, String content) {
-      if (utf8.encode(content).length > maxBytes)
-        block('Run report size exceeded');
-      final tmp = File('$path/$id/$name.tmp')..createSync(exclusive: true);
-      if (Process.runSync('/usr/bin/chmod', [
-            '600',
-            tmp.path,
-          ], includeParentEnvironment: false).exitCode !=
-          0) {
-        throw FileSystemException('Cannot protect evidence');
-      }
-      tmp.writeAsStringSync(content, flush: true);
-      tmp.renameSync('$path/$id/$name');
+      final bytes = utf8.encode(content);
+      if (bytes.length > maxBytes) block('Run report size exceeded');
+      _atomic(id, name, bytes);
     }
 
     if (finalReport) {
@@ -157,6 +177,11 @@ class Evidence {
         summary.writeln(
           '- ${check['suite']}: ${check['outcome']} ($counts, ${check['durationMs'] ?? 0} ms) ${check['reason'] ?? ''}',
         );
+        if (check['screenshot'] != null) {
+          summary.writeln(
+            '  - Private synthetic widget: `synthetic.png` (capture omitted from repeat command)',
+          );
+        }
         final actors = check['declaredActors'];
         if (actors is Map) {
           for (final role in actors.entries) {

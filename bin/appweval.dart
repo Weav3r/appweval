@@ -236,7 +236,11 @@ Map<String, String> parse(List<String> args) {
             '--actor',
           ],
           if (journey) '--package',
-          if (journey && args[1] == 'run') ...['--scenario', '--timeout'],
+          if (journey && args[1] == 'run') ...[
+            '--scenario',
+            '--timeout',
+            '--capture-synthetic',
+          ],
           if (select) ...['--base', '--suite'],
           if (select || action == 'rerun') ...['--timeout', '--dart-define'],
         };
@@ -254,6 +258,11 @@ Map<String, String> parse(List<String> args) {
     } else {
       block(usage);
     }
+  }
+  final capture = options['--capture-synthetic'];
+  if (capture != null &&
+      !RegExp(r'^[a-z][a-z0-9_-]{0,31}$').hasMatch(capture)) {
+    block('Expected a public synthetic capture name');
   }
   if (journey && args[1] == 'run' && !options.containsKey('--scenario')) {
     block('Supply --scenario NAME; use journey list to discover tests');

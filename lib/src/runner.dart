@@ -3,13 +3,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'sandbox.dart';
 import 'journey_evidence.dart';
+import 'synthetic_capture.dart';
 
 // Child output may contain credentials, personal data or terminal escapes.
-// Only protocol counts and fixed diagnostics cross the evidence boundary.
+// Only protocol counts, fixed diagnostics and explicitly requested synthetic
+// pixels cross the evidence boundary.
 class Events {
   final bool journey;
   final JourneyEvidence? stages;
-  Events({this.journey = false, this.stages});
+  final SyntheticCapture? capture;
+  Events({this.journey = false, this.stages, this.capture});
   int passed = 0, skipped = 0, failed = 0;
   bool? done;
   String? hint;
@@ -38,6 +41,7 @@ class Events {
     }
     if (event is! Map) return;
     stages?.event(event);
+    if (journey) capture?.event(event);
     final testId = event['testID'];
     if (journey &&
         testId is int &&
@@ -92,7 +96,7 @@ class Events {
     String? stopped,
     bool analyze = false,
   }) {
-    final outcome = switch (stopped) {
+    final testOutcome = switch (stopped) {
       'cancelled' => 'cancelled',
       != null => 'error',
       _ when analyze => code == 0 ? 'passed' : 'failed',
@@ -103,14 +107,17 @@ class Events {
       _ when stages?.problem != null => 'error',
       _ => 'passed',
     };
+    final missingCapture =
+        testOutcome == 'passed' && capture?.complete == false;
     return {
-      'outcome': outcome,
+      'outcome': missingCapture ? 'error' : testOutcome,
       'exitCode': code,
       'passed': passed,
       'failed': failed,
       'skipped': skipped,
       if (stages != null) 'stages': stages!.describe(),
-      if (outcome != 'passed')
+      if (missingCapture) 'reason': 'Synthetic capture missing or invalid',
+      if (testOutcome != 'passed')
         'reason':
             stopped ??
             (failed > 0 ? _uiFailure : null) ??
@@ -146,6 +153,7 @@ class Runner {
     final watch = Stopwatch()..start();
     final events = Events(
       journey: sandbox.journey,
+      capture: sandbox.capture,
       stages: sandbox.scenario?.tracked == true
           ? JourneyEvidence(sandbox.scenario!)
           : null,

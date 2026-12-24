@@ -193,7 +193,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Support scenario manifests for existing tests with deadlines, ordered prerequisites and consumer-reported teardown. Check failure, timeout and missing reports on native Linux.
 - [x] Describe actor roles, allowed operations and expected assertions without treating consumer declarations as authorization. Keep business logic in tested code.
 - [x] Demonstrate local persistence by reading from a fresh Dart process. Verify a missing write fails even when the UI assertion passes. Record sanitized results and teardown.
-- [ ] Capture screenshots only on safe synthetic screens. Keep backend persistence checks independent of screenshots and consumer claims.
+- [x] Allow explicit, per-run capture of one reviewed synthetic Flutter widget. Save a bounded private PNG only on success, with normal evidence expiry. Screenshots do not count as backend verification.
 
 **Tests:** expired session, wrong actor, missing widget, infinite spinner, layout overflow, denied action, network outage and retry. Verify failed assertions still trigger cleanup.
 

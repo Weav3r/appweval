@@ -111,6 +111,32 @@ For your own test, call `expectReadback('selection')` after awaiting the write. 
 
 The reader shares the test's filesystem and privileges. It is consumer code, not a trusted verifier or a read-only security boundary. Keep it free of credentials and side effects. No script path or command comes from the manifest.
 
+### Opt-in synthetic widget screenshots
+
+Capture is off by default. Review the test and its data first. Only use this on a trusted synthetic screen, never on sign-in, profile, personal or production data. The helper cannot tell whether text or custom painting contains secrets. The test can also supply arbitrary pixels. If unsure, leave capture off.
+
+Copy [journey_capture.dart](../templates/flutter/journey_capture.dart) into `integration_test/support/` and import it in the test. Give a small `RepaintBoundary` around the reviewed widget a dedicated key. Call the helper once after painting it, at the intended point in the journey:
+
+```dart
+await tester.pumpWidget(const Center(
+  child: RepaintBoundary(
+    key: ValueKey<String>('appweval:badge'),
+    child: SizedBox(width: 120, height: 48,
+      child: ColoredBox(color: Color(0xff237848))),
+  ),
+));
+await captureSynthetic('badge');
+```
+
+```sh
+appweval journey run --scenario example --capture-synthetic badge
+appweval inspect --last
+```
+
+Use a public name matching `[a-z][a-z0-9_-]{0,31}`. Only a matching CLI request activates the helper. Neither YAML nor the suggested repeat command enables it. No desktop capture, automatic failure screenshot or host display access is involved. The helper rejects ambiguous boundaries, oversized widgets, editable fields, `Image`, `RawImage`, `Texture` and `PlatformViewLink` descendants. These checks are safeguards, not redaction.
+
+The runner accepts one complete, ordered raster from one visible test. A missing or malformed capture cannot turn an otherwise successful run green. It saves a PNG only if the journey passes. The runner flattens transparency onto white and writes a new RGB image without child-supplied file metadata. The limit is 640 × 480 pixels at pixel ratio 1 and 1 MiB. `checks[].screenshot` records dimensions, byte count, SHA-256 and the filename `synthetic.png` under the private run directory. Inspect locally. Treat the image as sensitive; it follows normal run expiry. It is neither published nor proof of persistence.
+
 ### Optional Flutter actions
 
 Copy [journey_actions.dart](../templates/flutter/journey_actions.dart) into your Flutter project's `integration_test/support/`. Import it from an existing `testWidgets` test with `import 'support/journey_actions.dart';`. It uses `flutter_test` only. No runner dependency, special account or application changes are required. For a standalone widget check, put the helper and [its test](../templates/flutter/journey_actions_test.dart) together under `test/` and run `flutter test --no-pub test/journey_actions_test.dart` with the project's pinned SDK.
@@ -140,6 +166,6 @@ Go supports a single self-contained package with an exact `$HOME/.local/share/mi
 
 ## Evidence
 
-Each invocation creates a private directory under `~/.local/state/appweval/<checkout-key>/<run-id>/`. `run.json` journals progress and is replaced atomically. `summary.md` contains counts, durations, failure hints and retry instructions. Only structured counts, metadata and limited diagnostic hints are retained, never raw child output. An interrupted journal is not a pass. The CLI retains up to 20 runs per checkout/config key, prunes managed runs older than seven days on the next execution and protects recent files for an hour. Each report file is limited to 64 KiB. Child output is capped at 16 MiB per check.
+Each invocation creates a private directory under `~/.local/state/appweval/<checkout-key>/<run-id>/`. `run.json` journals progress and is replaced atomically. `summary.md` contains counts, durations, failure hints and retry instructions. Reports retain structured counts, metadata and limited diagnostic hints, never raw child output. An explicitly requested [synthetic screenshot](#opt-in-synthetic-widget-screenshots) is stored separately. An interrupted journal is not a pass. The CLI retains up to 20 runs per checkout/config key, prunes managed runs older than seven days on the next execution and protects recent files for an hour. Each report file is limited to 64 KiB. Child output is capped at 16 MiB per check.
 
 `--timeout` is per suite, 1–900 seconds (default 120). Interrupts stop the sandbox and its descendants. Exit codes: 0 pass, 1 test or analysis failure, 2 blocked, skipped or invalid, 3 infrastructure error or timeout, 130 cancelled. A successful test process also needs a completion marker and at least one visible successful test. A required skip cannot pass. Ordinary verification uses no device. Linux journeys use the sandbox desktop only. Neither workflow connects to live Appwrite or appwlocal.

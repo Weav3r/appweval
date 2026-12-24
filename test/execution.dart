@@ -181,6 +181,13 @@ $body
   final failed = await cli(['verify', '--changed'], 1);
   final first = File('${failed['evidence']}/run.json');
   final before = first.readAsStringSync();
+  final expired = '${first.parent.parent.path}/1000000000000000-000000000000';
+  for (final file in ['run.json', 'synthetic.png', 'synthetic.png.tmp']) {
+    put(
+      '$expired/$file',
+      'expired',
+    ).setLastModifiedSync(DateTime.now().subtract(const Duration(days: 8)));
+  }
   check((first.statSync().mode & 0x1ff) == 0x180, 'report permissions');
   final config = File('$tree/.appweval/config.yaml');
   final original = config.readAsStringSync();
@@ -189,6 +196,7 @@ $body
   config.writeAsStringSync(original);
   script('$pass\n$done');
   final retry = await cli(['rerun', '--failed'], 0);
+  check(!Directory(expired).existsSync(), 'expired capture retained');
   check(
     retry['run']['parent'] == failed['run']['id'] &&
         first.readAsStringSync() == before,
@@ -251,6 +259,17 @@ packages:
   await cli(run, 2); // Ambiguous across two packages.
   await cli(['journey', 'run', '--scenario', '../test/a_test.dart'], 2);
   await cli([...run, '--device', 'other'], 2);
+  for (final args in [
+    ['journey', 'list', '--capture-synthetic', 'badge'],
+    ['verify', '--capture-synthetic', 'badge'],
+    [...run, '--package', 'client', '--capture-synthetic', '../badge'],
+  ]) {
+    final refusal = await cli(args, 2);
+    check(
+      !refusal.containsKey('run'),
+      'capture option must be scoped and validated',
+    );
+  }
   final blocked = await cli([...run, '--package', 'client'], 2);
   check(
     blocked['run']['scenario'] == 'sign-in' &&

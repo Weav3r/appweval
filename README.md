@@ -44,6 +44,8 @@ appweval inspect --last --config project.yaml
 
 Use the name from `journey list`. Add `--package NAME` for duplicate names. Omit `--config` when using `.appweval/config.yaml`. See [scenario aliases, prerequisites and isolation](docs/execution.md#linux-flutter-journeys). No operator login or live backend is needed. [Scenario checks](docs/execution.md#scenario-checks-and-teardown) let you declare roles and expected operations, set a deadline and require consumer-reported prerequisites, assertions and teardown. The optional [Flutter actions](docs/execution.md#optional-flutter-actions) add bounded waits, taps, text entry and scrolling to existing tests. A [fresh Dart reader](docs/execution.md#check-local-persistence-from-a-fresh-process) can check local storage independently of what the screen shows.
 
+[Widget screenshots](docs/execution.md#opt-in-synthetic-widget-screenshots) are off by default. Use `--capture-synthetic NAME` only for a reviewed synthetic widget. A passing journey saves one private PNG.
+
 ## Synthetic functions
 
 `up`, `status`, `invoke` and `down` support two pinned examples on a dedicated appwlocal dashboard. See [setup, safety and smoke tests](docs/appwlocal.md). These commands are separate from sandboxed `verify`.
