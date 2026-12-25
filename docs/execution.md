@@ -87,6 +87,27 @@ The helper checks names and order against the manifest before running callbacks.
 
 `inspect --last` reports `checks[].stages` separately from sandbox exit. Missing, duplicated, out-of-order or cross-test reports cannot turn a run green. A successful Flutter process with incomplete reports returns exit 3. An assertion failure still returns exit 1, even when teardown succeeds. `not-reported` means unknown. These are consumer claims, not permission checks, independent persistence evidence or proof of backend cleanup. The runner never executes commands from the manifest.
 
+### Expired session, wrong actor and denied action
+
+Copy [access_test.dart](../templates/flutter/access_test.dart), [journey_actions.dart](../templates/flutter/journey_actions.dart) and [journey_stages.dart](../templates/flutter/journey_stages.dart) together into `integration_test/`. Add this entry to the Flutter package's `journeys` mapping and run `appweval journey run --scenario access`:
+
+```yaml
+journeys:
+  access:
+    test: integration_test/access_test.dart
+    assertions: [expired, wrong-actor, denied, allowed]
+    teardown: [close]
+```
+
+The test submits through a Flutter button. A synthetic HTTP peer on private loopback counts identity reads, write requests and state changes separately from the displayed result.
+
+- `expired`: the session expires after the identity read. The submission receives HTTP 401. The client must request sign-in without replaying the write.
+- `wrong-actor`: the identity read returns a different account. No write request may reach the peer, even if that account could write.
+- `denied`: the expected account receives HTTP 403. The UI must distinguish denial from expiry and the peer must record no change.
+- `allowed`: a permitted submission must return HTTP 204 and change state exactly once.
+
+`inspect --last` reports each check and the `close` teardown. To test the guard in a disposable copy, increment `changes` in the peer's forbidden branch without changing the response. The denial message still appears, but `denied` must fail. The peer models session state without credentials. It does not verify real authentication, tenant isolation or Appwrite permissions. Keep those checks in the consumer and independently verify backend results.
+
 ### Layout overflow and outage controls
 
 Copy [layout_test.dart](../templates/flutter/layout_test.dart), [outage_test.dart](../templates/flutter/outage_test.dart), [journey_actions.dart](../templates/flutter/journey_actions.dart) and [journey_stages.dart](../templates/flutter/journey_stages.dart) together into a restored Flutter package's `integration_test/`. Add this entry under its `journeys` mapping to require the outage reports. The layout test uses its discovered name.

@@ -197,6 +197,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 - [x] Demonstrate a `RenderFlex` overflow and corrected layout. Exercise real loopback connection refusal, explicit retry, duplicate tap suppression and teardown after a failed retry on native Linux.
 
+- [x] Exercise expired session, wrong actor and denied action against a synthetic loopback peer on Linux. Confirm no unintended changes and exactly one allowed write.
+
 **Tests:** expired session, wrong actor, missing widget, infinite spinner, layout overflow, denied action, network outage and retry. Verify failed assertions still trigger cleanup.
 
 **Exit:** an agent can start without a developer session, reach a verified screen, demonstrate a controlled failure and rerun after a change.
