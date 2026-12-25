@@ -29,7 +29,18 @@ void checkJourneyDiagnostics() {
   if (overflow.result(1)['reason'] != 'UI step 1 (wait): layout-overflow') {
     throw StateError('Missing overflow diagnostic');
   }
+  final mismatch = Events(journey: true)
+    ..line(message(6, 'APPWEVAL_TARGET_V1:actor'))
+    ..line(finish(6, 'success'))
+    ..line(message(7, 'private\nAPPWEVAL_TARGET_V1:tenant\nprivate'))
+    ..line(finish(7, 'error'));
+  if (mismatch.result(1)['reason'] != 'Journey target check failed: tenant' ||
+      jsonEncode(mismatch.result(1)).contains('private')) {
+    throw StateError('Unsafe or misattributed target failure');
+  }
   for (final invalid in [
+    'APPWEVAL_TARGET_V1:actor:private',
+    'APPWEVAL_TARGET_V1:private',
     'APPWEVAL_UI_V1:1:wait:layout-overflow:private',
     '$marker:secret',
     'APPWEVAL_UI_V1:1:secret:missing',

@@ -87,6 +87,33 @@ The helper checks names and order against the manifest before running callbacks.
 
 `inspect --last` reports `checks[].stages` separately from sandbox exit. Missing, duplicated, out-of-order or cross-test reports cannot turn a run green. A successful Flutter process with incomplete reports returns exit 3. An assertion failure still returns exit 1, even when teardown succeeds. `not-reported` means unknown. These are consumer claims, not permission checks, independent persistence evidence or proof of backend cleanup. The runner never executes commands from the manifest.
 
+### Check the app target before an action
+
+Copy [journey_target.dart](../templates/flutter/journey_target.dart) into your test support directory. `JourneyTarget` compares the settings actually used by the app with independently reviewed expectations. It runs in the consumer test. It cannot authorize network access or replace [operator verification](target-policy.md). Ordinary journeys still run offline. Use synthetic observations in the sandbox.
+
+```dart
+final target = JourneyTarget(
+  expected: (endpoint: reviewedEndpoint, project: reviewedProject),
+  databaseId: reviewedDatabase,
+  functionId: reviewedFunction,
+  session: (actor: expectedActor, tenant: expectedTenant),
+  bindings: readCurrentClients,
+  readSession: readCurrentSession,
+);
+await runJourney(
+  prerequisites: {'aligned': target.check},
+  body: () async {
+    await navigateToForm();
+    await target.check(); // Recheck after navigation, before submitting.
+    await ui.tap(submitButton);
+  },
+);
+```
+
+Declare `prerequisites: [aligned]` in the scenario. Do not derive both sides of the comparison from the same configuration. `readCurrentClients` must synchronously return `JourneyBindings` from the active account, database and optional function clients, including the database ID and effective execution URL. For a direct Appwrite execution, the URL must be exactly `<endpoint>/functions/<functionId>/executions`. Omit `functionId` and return `function: null` if no function participates. Custom gateways and management URLs are not supported.
+
+`readCurrentSession` must return a fresh `JourneySession` for the current user and tenant or `null` if unauthenticated. Do not substitute the CLI operator, cached profile or a session token. Client mismatches stop the check before that callback. The helper checks bindings again after the read and waits up to ten seconds. A timeout does not cancel the underlying read, so keep it read-only. Uncaught failures produce fixed categories such as `Journey target check failed: tenant` without copying identifiers. A match does not prove server-side permissions, active deployment, worker identity or that the target cannot change after the check.
+
 ### Expired session, wrong actor and denied action
 
 Copy [access_test.dart](../templates/flutter/access_test.dart), [journey_actions.dart](../templates/flutter/journey_actions.dart) and [journey_stages.dart](../templates/flutter/journey_stages.dart) together into `integration_test/`. Add this entry to the Flutter package's `journeys` mapping and run `appweval journey run --scenario access`:

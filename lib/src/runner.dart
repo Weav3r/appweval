@@ -16,8 +16,12 @@ class Events {
   int passed = 0, skipped = 0, failed = 0;
   bool? done;
   String? hint;
-  final _uiSteps = <int, String>{};
-  String? _uiFailure;
+  final _journeyHints = <int, String>{};
+  String? _journeyFailure;
+  static final _targetMarker = RegExp(
+    r'^APPWEVAL_TARGET_V1:(expectation|bindings|account-client|database|function|timeout|session|actor|tenant)$',
+    multiLine: true,
+  );
   static final _uiMarker = RegExp(
     r'^APPWEVAL_UI_V1:([1-9][0-9]{0,3}):(wait|gone|condition|tap|input|scroll):'
     r'(missing|ambiguous|not-hittable|still-present|not-ready|not-accepted|viewport-unavailable|layout-overflow|exception)$',
@@ -46,13 +50,17 @@ class Events {
     if (journey &&
         testId is int &&
         failed == 0 &&
-        _uiSteps.length < 64 &&
+        _journeyHints.length < 64 &&
         (event['type'] == 'print' || event['type'] == 'error')) {
       final message = event[event['type'] == 'print' ? 'message' : 'error'];
       if (message is String) {
+        final target = _targetMarker.firstMatch(message);
         final match = _uiMarker.firstMatch(message);
-        if (match != null) {
-          _uiSteps[testId] = 'UI step ${match[1]} (${match[2]}): ${match[3]}';
+        if (target != null) {
+          _journeyHints[testId] = 'Journey target check failed: ${target[1]}';
+        } else if (match != null) {
+          _journeyHints[testId] =
+              'UI step ${match[1]} (${match[2]}): ${match[3]}';
         }
       }
     }
@@ -66,9 +74,9 @@ class Events {
       hint ??= event['isFailure'] == true ? 'Assertion failed' : 'Test error';
     }
     if (event['type'] == 'testDone') {
-      final marker = _uiSteps.remove(testId);
+      final marker = _journeyHints.remove(testId);
       if (event['result'] != 'success') {
-        if (failed == 0) _uiFailure = marker;
+        if (failed == 0) _journeyFailure = marker;
         failed++;
       } else if (event['skipped'] == true) {
         skipped++;
@@ -120,7 +128,7 @@ class Events {
       if (testOutcome != 'passed')
         'reason':
             stopped ??
-            (failed > 0 ? _uiFailure : null) ??
+            (failed > 0 ? _journeyFailure : null) ??
             (stages?.started == true ? stages?.problem : null) ??
             hint ??
             stages?.problem ??

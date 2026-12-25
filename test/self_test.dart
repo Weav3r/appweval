@@ -3,6 +3,7 @@ import 'dart:io';
 import 'discovery.dart';
 import 'journey_diagnostics.dart';
 import 'journey_stages.dart';
+import 'journey_target.dart';
 import 'synthetic_capture.dart';
 import 'target_policy.dart';
 
@@ -15,6 +16,7 @@ Future<void> main(List<String> args) async {
   checkJourneyDiagnostics();
   checkSyntheticCapture();
   await checkJourneyStages();
+  await checkJourneyTarget();
   final tmp = Directory.systemTemp.createTempSync('appweval-');
   try {
     final primary = '${tmp.path}/primary';
