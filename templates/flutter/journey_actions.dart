@@ -1,5 +1,6 @@
 // Optional test support. Copy into integration_test/support/ and import from
 // your Flutter tests. No appweval package or app-specific selectors required.
+import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -107,11 +108,21 @@ class JourneyActions {
   }) async {
     final step = ++_step;
     Never fail(String state) => throw JourneyFailure._(step, action, state);
+    void checkFrame() {
+      final error = tester.takeException();
+      if (error == null) return;
+      if (error is FlutterError &&
+          error.message.startsWith('A RenderFlex overflowed by ')) {
+        fail('layout-overflow');
+      }
+      fail('exception');
+    }
+
     final clock = tester.binding.clock;
     final deadline = clock.fromNowBy(timeout);
     Future<void> wait(String? Function() check) async {
       while (true) {
-        if (tester.takeException() != null) fail('exception');
+        checkFrame();
         final state = check();
         if (state == null) return;
         final remaining = deadline.difference(clock.now());
@@ -129,7 +140,7 @@ class JourneyActions {
       if (perform != null) {
         await perform();
         await tester.pump();
-        if (tester.takeException() != null) fail('exception');
+        checkFrame();
         if (confirm != null) await wait(confirm);
       }
     } on JourneyFailure {

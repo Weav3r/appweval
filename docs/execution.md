@@ -87,6 +87,24 @@ The helper checks names and order against the manifest before running callbacks.
 
 `inspect --last` reports `checks[].stages` separately from sandbox exit. Missing, duplicated, out-of-order or cross-test reports cannot turn a run green. A successful Flutter process with incomplete reports returns exit 3. An assertion failure still returns exit 1, even when teardown succeeds. `not-reported` means unknown. These are consumer claims, not permission checks, independent persistence evidence or proof of backend cleanup. The runner never executes commands from the manifest.
 
+### Layout overflow and outage controls
+
+Copy [layout_test.dart](../templates/flutter/layout_test.dart), [outage_test.dart](../templates/flutter/outage_test.dart), [journey_actions.dart](../templates/flutter/journey_actions.dart) and [journey_stages.dart](../templates/flutter/journey_stages.dart) together into a restored Flutter package's `integration_test/`. Add this entry under its `journeys` mapping to require the outage reports. The layout test uses its discovered name.
+
+```yaml
+journeys:
+  outage:
+    test: integration_test/outage_test.dart
+    prerequisites: [offline]
+    assertions: [recovered, single-retry]
+    teardown: [close]
+```
+
+- `appweval journey run --scenario layout` deliberately overflows an 80-pixel row. The helper must report `layout-overflow` even though the target exists. The test then uses `Flexible` and verifies the corrected width. Only this control expects an overflow. Leave `JourneyFailure` uncaught in ordinary tests. The diagnostic recognizes Flutter's `RenderFlex` overflow, not every form of clipping.
+- `appweval journey run --scenario outage` makes a real HTTP request to a closed loopback port inside the sandbox. It checks that the UI offers retry, starts the listener on the same port and taps retry. The server holds the response until a second tap on the disabled control. Recovery requires two attempts in total and exactly one request reaching the server. Teardown closes the client and listener even after failure. This exercises connection refusal, not a live service or device connectivity.
+
+For a negative control in a disposable copy, close the listener immediately before the retry tap. The bounded request wait should fail, both assertions should stay `not-reported` and `close` should still pass. The toolkit does not replay actions automatically. Use your consumer's own state and duplicate-write checks when adapting this pattern.
+
 ### Check local persistence from a fresh process
 
 A screen can show the right value even if a write failed. Use a named assertion to start a separate Dart VM that opens the stored data without the widget tree, controller or application cache. This checks local persistence inside one Linux journey. It does not establish a new authenticated session, prove a backend write or preserve storage between runs.

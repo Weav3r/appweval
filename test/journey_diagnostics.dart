@@ -23,7 +23,14 @@ void checkJourneyDiagnostics() {
       events.result(1, stopped: 'timeout')['reason'] != 'timeout') {
     throw StateError('Incorrect or unsafe journey diagnostic');
   }
+  final overflow = Events(journey: true)
+    ..line(message(4, 'APPWEVAL_UI_V1:1:wait:layout-overflow'))
+    ..line(finish(4, 'error'));
+  if (overflow.result(1)['reason'] != 'UI step 1 (wait): layout-overflow') {
+    throw StateError('Missing overflow diagnostic');
+  }
   for (final invalid in [
+    'APPWEVAL_UI_V1:1:wait:layout-overflow:private',
     '$marker:secret',
     'APPWEVAL_UI_V1:1:secret:missing',
     'APPWEVAL_UI_V1:12345:wait:missing',

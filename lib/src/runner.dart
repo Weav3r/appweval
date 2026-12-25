@@ -20,7 +20,7 @@ class Events {
   String? _uiFailure;
   static final _uiMarker = RegExp(
     r'^APPWEVAL_UI_V1:([1-9][0-9]{0,3}):(wait|gone|condition|tap|input|scroll):'
-    r'(missing|ambiguous|not-hittable|still-present|not-ready|not-accepted|viewport-unavailable|exception)$',
+    r'(missing|ambiguous|not-hittable|still-present|not-ready|not-accepted|viewport-unavailable|layout-overflow|exception)$',
     multiLine: true,
   );
 
