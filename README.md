@@ -71,7 +71,9 @@ cli=.dart_tool/appweval
 "$cli" logout --project "$PROJECT_ID"
 ```
 
-`doctor` stays offline unless you pass `--authenticated --actor ID`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. It checks project identity and any database, table and function requirements in the [trusted target registry](docs/target-policy.md#development-configuration-selection). The consumer YAML selects a reviewed project; it cannot authorize one. Without resource requirements, preflight checks identity only. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
+To avoid repeating the Console account ID, set `operatorActor: 'ACCOUNT_ID'` for the project in your private `targets.yaml`. Omit `--actor` during interactive preflight or authenticated doctor to choose reuse, a one-time replacement, or cancel. For an explicitly approved noninteractive read, use `--actor @saved`. The CLI still authenticates and the selected account must match. See [operator selection](docs/target-policy.md#operator-account-selection).
+
+`doctor` stays offline unless you pass `--authenticated`. Use `--worktree` for a separate consumer checkout. `operator preflight` skips package discovery. It checks project identity and any database, table and function requirements in the [trusted target registry](docs/target-policy.md#development-configuration-selection). The consumer YAML selects a reviewed project; it cannot authorize one. Without resource requirements, preflight checks identity only. See [session scope and recovery](docs/fixtures.md#supervised-todo-operations).
 
 ### Verify rows from an existing fixture workflow
 

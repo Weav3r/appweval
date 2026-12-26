@@ -19,6 +19,7 @@ targets:
   inventory-demo:
     endpoint: https://inventory.invalid/v1
     organization: warehouse
+    operatorActor: test-operator
     operations: [preflight]
     database:
       id: stock
@@ -40,6 +41,10 @@ targets:
     ('inventory.invalid', 'user@inventory.invalid'),
     ('/v1', '/v1?override'),
     ('plain:', 'inventory-demo:'),
+    ('test-operator', 'null'),
+    ('test-operator', '"@saved"'),
+    ('test-operator', 'bad id'),
+    ('test-operator', '123'),
     ('[preflight]', '[identity]'),
     ('[identity]', '[identity, identity]'),
     ('[identity]', '[fixtures]'),
@@ -52,6 +57,11 @@ targets:
     ('inventory-demo:', 'appweval-todo:'),
   ]) {
     refuses(() => parseOperatorPolicy(policy.replaceFirst(from, to)));
+  }
+  final saved = parseOperatorPolicy(policy);
+  if (saved['inventory-demo']!.operatorActor != 'test-operator' ||
+      saved['plain']!.operatorActor != null) {
+    throw StateError('Operator selection escaped its project');
   }
   final inventory = policy.replaceFirst(
     'operations: [preflight]',

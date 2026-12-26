@@ -482,6 +482,7 @@ def terminal(args, env, prompts, expected=0):
                     output += os.read(master, 4096)
                 assert password.encode() not in output and b'dummy-test-session' not in output
                 assert status == expected and not errors, (status, len(requests), errors)
+                return output
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -1025,6 +1026,24 @@ def test_supervised():
         terminal(['/appweval', 'login', '--project', project], env, login_prompts)
         assert signed_in == {primary}
         assert check(project)['resources'] == 'verified configuration'
+        args = ['/appweval', 'operator', 'preflight', '--config', f'/work/{project}.yaml']
+        reuse = [*args, '--actor', '@saved']
+        before = len(requests)
+        invoke(reuse, 2, env)  # No implicit fallback to an authenticated account.
+        targets[project]['operatorActor'] = 'fixture-operator'
+        save()
+        invoke(args, 2, env)  # No TTY, no implicit consent.
+        terminal(args, env, [(b'euse saved ID', 'c')], 2)
+        assert len(requests) == before
+        assert b'fixture-operator' not in terminal(args, env, [(b'euse saved ID', 'r')])
+        assert b'fixture-operator' not in invoke(reuse, 0, env)
+        targets[project]['operatorActor'] = 'different-operator'
+        save()
+        assert json.loads(invoke(reuse, 2, env))['reason'] == 'Unexpected CLI actor or account status'
+        original_policy = policy.read_bytes()
+        output = terminal(args, env, [(b'euse saved ID', 'n'), (b'account ID (hidden)', 'fixture-operator')])
+        assert b'fixture-operator' not in output and b'different-operator' not in output
+        assert policy.read_bytes() == original_policy
         assert check(second_project)['resources'] == 'not configured'
         targets[project]['organization'] = 'fixture-second-org'
         save()

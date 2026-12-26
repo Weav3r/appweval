@@ -4,6 +4,8 @@ targets:
   inventory-demo:
     endpoint: https://sandbox.example.invalid/v1
     organization: test-organization
+    # Optional Console account ID, independently reviewed per project.
+    operatorActor: 'example-operator'
     operations: [identity, preflight]
     database:
       id: stock

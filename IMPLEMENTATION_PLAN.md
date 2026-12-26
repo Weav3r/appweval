@@ -162,6 +162,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] [Review pilot fixture workflows](docs/pilots.md#phase-4-fixture-review) and check token output and exact-session retirement against the isolated CLI peer. Neither pilot workflow is approved for automated mutation.
 - [x] Separate reviewed target records from operator dispatch and share read-only function, database and table checks. Test an unrelated synthetic contract without authorizing it as a live project.
 - [x] Load supervised targets, exact endpoints, operation permissions and optional resource checks from private runtime YAML. Verify enrollment and removal with the same binary and keep write adapters pinned.
+- [x] Allow per-project operator ID reuse on supervised reads with explicit selection, cancellation and a one-run override. Preserve independent account checks and explicit write approvals.
 - [x] Exercise the compiled supervised CLI against three runtime-selected projects on two isolated HTTPS endpoints, including policy reload, permission drift and independent logout.
 - [x] Add a project-independent supervised receipt verifier for existing consumer workflows. Reconcile scoped run and row ID inventories before and after consumer cleanup without executing consumer code or granting write access.
 - [ ] Validate the generic handoff with independently approved consumer workflows. Keep seeding, cleanup and business rules in the consumers; do not add project-specific toolkit commands or adapters. Require verified targets and ownership before writes.

@@ -267,14 +267,19 @@ Map<String, String> parse(List<String> args) {
   if (journey && args[1] == 'run' && !options.containsKey('--scenario')) {
     block('Supply --scenario NAME; use journey list to discover tests');
   }
-  if (options.containsKey('--authenticated') !=
-          options.containsKey('--actor') ||
+  if (options.containsKey('--authenticated') &&
+      !options.containsKey('--actor') &&
+      (!stdin.hasTerminal || !stderr.hasTerminal)) {
+    block('Choose --actor @saved or --actor ACCOUNT_ID');
+  }
+  if (options.containsKey('--actor') &&
+          !options.containsKey('--authenticated') ||
       options.containsKey('--authenticated') &&
           (options.containsKey('--check-policy') ||
               options.containsKey('--profile') ||
               !options.containsKey('--config')))
     block(
-      'Use doctor --authenticated --actor ACCOUNT_ID --config FILE separately from offline options',
+      'Use doctor --authenticated [--actor ACCOUNT_ID|@saved] --config FILE separately from offline options',
     );
   if (requiredFlag != null && !options.containsKey(requiredFlag)) block(usage);
   if (options.containsKey('--changed')

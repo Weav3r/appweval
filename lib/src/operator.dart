@@ -322,10 +322,46 @@ Future<void> operatorCommand(
   );
 }
 
+Future<String> _selectOperator(
+  String? supplied,
+  String? saved,
+  String project,
+) async {
+  if (supplied == '@saved')
+    return saved ?? block('No saved operator for this project');
+  if (supplied == null && saved != null) {
+    if (!stdin.hasTerminal || !stderr.hasTerminal) {
+      block('Choose --actor @saved or --actor ACCOUNT_ID');
+    }
+    stderr.write(
+      'Operator for $project: [r]euse saved ID, [n]ew ID for this run, or [c]ancel? ',
+    );
+    await stderr.flush();
+    final answer = stdin.readLineSync()?.trim().toLowerCase();
+    if (answer == 'r') return saved;
+    if (answer != 'n') block('Operator selection cancelled');
+    final echo = stdin.echoMode;
+    try {
+      stdin.echoMode = false;
+      stderr.write('Operator account ID (hidden): ');
+      await stderr.flush();
+      supplied = stdin.readLineSync()?.trim();
+    } finally {
+      stdin.echoMode = echo;
+      stderr.writeln();
+    }
+  }
+  if (supplied == null ||
+      !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,35}$').hasMatch(supplied)) {
+    block('Supply --actor ACCOUNT_ID');
+  }
+  return supplied;
+}
+
 Future<void> supervisedProject(
   String canonical,
   DevelopmentLink? selection,
-  String? actor,
+  String? suppliedActor,
   Map<String, Object> report, {
   required String root,
   List<String>? command,
@@ -336,7 +372,7 @@ Future<void> supervisedProject(
   bool applySchema = false,
   bool continueAfterNumericId = false,
 }) async {
-  final offlinePlan = schemaSource != null && actor == null;
+  final offlinePlan = schemaSource != null && suppliedActor == null;
   if (offlinePlan) report['profile'] = 'offline';
   if (selection == null) block('No Appwrite development configuration');
   final project = selection.project;
@@ -364,14 +400,11 @@ Future<void> supervisedProject(
   final plan = schemaSource == null
       ? null
       : schemaPlan(schemaSource, project, link);
-  if (plan != null && actor == null) {
+  if (plan != null && suppliedActor == null) {
     report['identity'] = 'not checked';
     report['schema'] = plan;
     return;
   }
-  if (actor == null ||
-      !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,35}$').hasMatch(actor))
-    block('Supply --actor ACCOUNT_ID');
   final hasAdapter = _CliFixture.supports(target);
   if (!hasAdapter &&
       plan == null &&
@@ -389,6 +422,14 @@ Future<void> supervisedProject(
   if (grant == null || !grant.operations.contains(permission)) {
     block('Operation not permitted by operator policy');
   }
+  // Write and recovery workflows retain their explicit operator requirement.
+  final actor = await _selectOperator(
+    suppliedActor,
+    const {'identity', 'preflight', 'fixture-read'}.contains(permission)
+        ? grant.operatorActor
+        : null,
+    project,
+  );
   final receipt = operation == 'verify-fixture'
       ? _FixtureReceipt.read(
           base,

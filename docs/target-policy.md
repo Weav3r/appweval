@@ -56,6 +56,18 @@ Pass the same absolute `--config-file` path to every project-scoped Appwrite CLI
 
 **Fixture harness coverage:** Appwrite CLI 28.19.0 selected the synthetic development project despite conflicting ambient selectors. The production decoy was refused before a request, and both bases and the shared resource file stayed unchanged. A server-side 401 on account lookup blocked preparation and cleanup. These tests use a disposable login, not a developer profile.
 
+## Operator account selection
+
+Optionally add `operatorActor: 'ACCOUNT_ID'` beside `organization` in a project's private `targets.yaml` entry. Use the independently reviewed Appwrite Console account ID, not an application user, organization ID, email, password or API key. Quote numeric IDs. The setting is per project even when projects share a CLI login.
+
+For `operator preflight`, `operator verify-fixture` and `doctor --authenticated`:
+
+- With a saved ID, omit `--actor` in a private terminal. Choose `r` to reuse it, `n` to enter another ID without echo for this run only, or `c` to cancel. Empty input cancels. The prompt does not display the ID.
+- Without a terminal, explicitly choose `--actor @saved` or `--actor ACCOUNT_ID`. A missing or invalid saved ID never falls back to the active session. An explicit ID takes precedence without changing the file.
+- The selected ID is an expectation. A mismatch stops the check, not a request to switch logins. Change the private file yourself to replace the saved ID permanently.
+
+`operator check`, ordinary `doctor` and `schema-plan` without `--actor` stay offline. For an authenticated schema plan, `--actor @saved` is explicit. Write and recovery commands still require an explicit account ID and all existing approvals.
+
 ## Supervised live work
 
 1. Obtain approval for the operation. Use the existing Appwrite CLI and `appwrite login`. Keep the login outside the checkout and credentials out of arguments, application code, logs and evidence. Never pass a developer session to candidate code.

@@ -16,6 +16,7 @@ typedef FixtureReadPolicy = ({
 });
 
 typedef OperatorGrant = ({
+  String? operatorActor,
   FixtureReadPolicy? fixtureRead,
   String endpoint,
   ReviewedTarget target,
@@ -163,6 +164,7 @@ Map<String, OperatorGrant> parseOperatorPolicy(String text) {
     final spec = fields(entry.value, {
       'endpoint',
       'organization',
+      'operatorActor',
       'operations',
       'fixtureRead',
       'database',
@@ -231,6 +233,9 @@ Map<String, OperatorGrant> parseOperatorPolicy(String text) {
       block('Fixture reads require preflight and an explicit scope');
     }
     grants[project] = (
+      operatorActor: spec.containsKey('operatorActor')
+          ? _id(spec['operatorActor'])
+          : null,
       fixtureRead: operations.contains('fixture-read')
           ? _fixtureRead(spec['fixtureRead'], target.database)
           : null,
