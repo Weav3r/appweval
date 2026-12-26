@@ -87,6 +87,37 @@ The helper checks names and order against the manifest before running callbacks.
 
 `inspect --last` reports `checks[].stages` separately from sandbox exit. Missing, duplicated, out-of-order or cross-test reports cannot turn a run green. A successful Flutter process with incomplete reports returns exit 3. An assertion failure still returns exit 1, even when teardown succeeds. `not-reported` means unknown. These are consumer claims, not permission checks, independent persistence evidence or proof of backend cleanup. The runner never executes commands from the manifest.
 
+### Debug-only function override
+
+Use this when a Flutter test needs an HTTP response without reaching a live function. Copy [journey_function.dart](../templates/flutter/journey_function.dart), [function_test.dart](../templates/flutter/function_test.dart), [journey_actions.dart](../templates/flutter/journey_actions.dart) and [journey_stages.dart](../templates/flutter/journey_stages.dart) into `integration_test/`. Add the following under the package and run `appweval journey run --scenario function`:
+
+```yaml
+journeys:
+  function:
+    test: integration_test/function_test.dart
+    prerequisites: [isolated]
+    assertions: [invoked, management-blocked]
+    teardown: [close]
+```
+
+For your own app, inject `function.invoke` into the existing test entry point instead of the normal function call. Keep the override in test code and leave production clients unchanged. The test supplies only synthetic JSON and a handler:
+
+```dart
+final function = await JourneyFunction.start((input) async {
+  return (status: 200, body: {'ready': true});
+});
+try {
+  await launchTestApp(invoke: function.invoke);
+  // Exercise the UI and assert the result before closing the listener.
+} finally {
+  await function.close();
+}
+```
+
+Each instance binds an ephemeral IPv4 loopback port in the Linux journey's private network namespace. Only `POST /invoke` accepts JSON. The helper refuses other routes, queries, cookies, authorization and Appwrite headers. Its client accepts no custom URL or headers, uses no proxy, follows no redirects and performs no automatic retries. JSON requests and responses are limited to 64 KiB each. The ten-second client deadline does not cancel work already started by the handler. Use synthetic, side-effect-free handlers only.
+
+The helper refuses profile and product builds. The `APPWEVAL_DART` environment marker prevents accidental standalone use; Bubblewrap, not the marker, isolates the test. Do not set the marker yourself to start a listener. This is a simulated function, not a proxy to appwlocal, a substitute for `JourneyTarget` or permission to use live resources. No runtime, dashboard or management port is forwarded. Android and physical devices are not supported.
+
 ### Check the app target before an action
 
 Copy [journey_target.dart](../templates/flutter/journey_target.dart) into your test support directory. `JourneyTarget` compares the settings actually used by the app with independently reviewed expectations. It runs in the consumer test. It cannot authorize network access or replace [operator verification](target-policy.md). Ordinary journeys still run offline. Use synthetic observations in the sandbox.

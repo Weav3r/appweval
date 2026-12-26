@@ -46,6 +46,8 @@ Use the name from `journey list`. Add `--package NAME` for duplicate names. Omit
 
 The optional [pre-action target check](docs/execution.md#check-the-app-target-before-an-action) compares active client destinations, actor and tenant without granting access. The [access example](docs/execution.md#expired-session-wrong-actor-and-denied-action) distinguishes session expiry, wrong accounts and denied writes using a synthetic HTTP peer. The [layout overflow and outage examples](docs/execution.md#layout-overflow-and-outage-controls) exercise narrow layouts, connection refusal and a single explicit retry in the sandbox.
 
+The [debug function override](docs/execution.md#debug-only-function-override) tests a Flutter action against one synthetic JSON endpoint inside the sandbox. It does not expose the host or an appwlocal dashboard.
+
 [Widget screenshots](docs/execution.md#opt-in-synthetic-widget-screenshots) are off by default. Use `--capture-synthetic NAME` only for a reviewed synthetic widget. A passing journey saves one private PNG.
 
 ## Synthetic functions
@@ -98,6 +100,7 @@ From this repository root, run `.dart_tool/appweval fixture preflight --todo --j
 ```sh
 dart analyze bin lib test
 dart test/self_test.dart
+env -u APPWEVAL_DART dart test/function_guard.dart  # standalone endpoint refusal
 dart test/cancel_probe.dart
 dart compile exe bin/appweval.dart -o .dart_tool/appweval
 dart test/self_test.dart .dart_tool/appweval
