@@ -33,6 +33,14 @@ void registerJourneyDebug(
   );
   final previous = FlutterError.onError;
   var status = 'ready';
+  // Preserve the app's handling decision. A child isolate has its own error
+  // channel; never imply that observing the root covers the whole process.
+  final dispatcher = controller.binding.platformDispatcher;
+  final previousAsync = dispatcher.onError;
+  dispatcher.onError = (error, stack) {
+    status = 'root-isolate-error';
+    return previousAsync?.call(error, stack) ?? false;
+  };
   FlutterError.onError = (details) {
     final error = details.exception;
     status =

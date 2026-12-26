@@ -219,7 +219,7 @@ Map<String, String> parse(List<String> args) {
     '--json',
     if (action == 'doctor') '--authenticated',
     if (action == 'inspect') '--last',
-    if (journey && args[1] == 'run') '--trace',
+    if (action == 'invoke' || (journey && args[1] == 'run')) '--trace',
     ?requiredFlag,
     if (select) ...['--changed', '--analyze'],
   };

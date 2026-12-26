@@ -13,7 +13,12 @@ class DebugSession {
   );
   static const _targetErrors = {'missing', 'ambiguous', 'refused', 'exception'};
   static const _states = {
-    'status': {'ready', 'layout-overflow', 'framework-error'},
+    'status': {
+      'ready',
+      'layout-overflow',
+      'framework-error',
+      'root-isolate-error',
+    },
     'inspect': {..._targetErrors, 'not-hittable', 'hittable'},
     'tap': {..._targetErrors, 'not-hittable', 'tapped'},
     'route': {..._targetErrors, 'current', 'inactive', 'no-route'},

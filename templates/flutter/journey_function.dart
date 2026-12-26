@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'journey_request.dart';
 
 typedef JourneyReply = ({int status, Object? body});
 
@@ -10,9 +11,8 @@ typedef JourneyReply = ({int status, Object? body});
 class JourneyFunction {
   static const _deadline = Duration(seconds: 10);
   static const _limit = 64 * 1024;
-  static const _run = String.fromEnvironment('APPWEVAL_TRACE_RUN');
-  static const _header = 'x-appweval-request';
-  static int _sequence = 0;
+  static const _run = JourneyRequest.run;
+  static const _header = 'x-request-id';
   final HttpServer _server;
   final Uri endpoint;
   bool _closed = false;
@@ -21,6 +21,10 @@ class JourneyFunction {
 
   static Future<JourneyFunction> start(
     FutureOr<JourneyReply> Function(Object?) handle,
+  ) => startWithRequest((input, _) => handle(input));
+
+  static Future<JourneyFunction> startWithRequest(
+    FutureOr<JourneyReply> Function(Object?, String?) handle,
   ) async {
     // The environment marker prevents accidental standalone use. Namespace
     // isolation is provided by the runner, not by this marker.
@@ -60,7 +64,7 @@ class JourneyFunction {
             response.headers.set(_header, token);
           }
           final reply = await Future.sync(
-            () => handle(jsonDecode(input)),
+            () => handle(jsonDecode(input), response.headers.value(_header)),
           ).timeout(_deadline);
           final output = reply.body == null
               ? <int>[]
@@ -98,7 +102,7 @@ class JourneyFunction {
   }
 
   /// No caller-selected origin, path, headers, redirects, proxy or retries.
-  Future<JourneyReply> invoke(Object? input) async {
+  Future<JourneyReply> invoke(Object? input, {JourneyRequest? trace}) async {
     if (_closed) throw StateError('Synthetic function closed');
     final List<int> bytes;
     try {
@@ -110,24 +114,17 @@ class JourneyFunction {
     final client = HttpClient()
       ..autoUncompress = false
       ..findProxy = (_) => 'DIRECT';
-    final sequence = ++_sequence;
-    final trace = _run.isNotEmpty && sequence <= 9999;
-    final token = '$_run.$sequence';
-    void record(String status) {
-      if (trace)
-        print('APPWEVAL_TRACE_V1:$_run:request:$sequence:invoke:$status');
-    }
-
-    var linked = false;
+    final attempt = trace ?? JourneyRequest();
+    String? token, echo;
     Future<JourneyReply> post() async {
       final request = await client.postUrl(endpoint);
-      if (trace) request.headers.set(_header, token);
+      if (token != null) request.headers.set(_header, token);
       request.followRedirects = false;
       request.headers.contentType = ContentType.json;
       request.contentLength = bytes.length;
       request.add(bytes);
       final response = await request.close();
-      linked = trace && response.headers.value(_header) == token;
+      echo = response.headers.value(_header);
       if (response.headers.contentType?.mimeType != 'application/json' ||
           response.statusCode >= 300 && response.statusCode < 400) {
         throw StateError('Invalid invocation response');
@@ -145,13 +142,16 @@ class JourneyFunction {
     }
 
     try {
-      record('started');
-      final result = await post().timeout(_deadline);
-      record(linked ? 'http-${result.status}' : 'unlinked');
+      token = attempt.begin();
+      final JourneyReply result;
+      try {
+        result = await post().timeout(_deadline);
+      } catch (_) {
+        attempt.finish(echo: echo);
+        throw StateError('Synthetic invocation failed');
+      }
+      attempt.finish(echo: echo, status: result.status);
       return result;
-    } catch (_) {
-      record(linked ? 'reply-error' : 'unconfirmed');
-      throw StateError('Synthetic invocation failed');
     } finally {
       client.close(force: true);
     }

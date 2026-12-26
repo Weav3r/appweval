@@ -132,10 +132,14 @@ Future<void> runtimeCommand(
     if (action == 'invoke') {
       if (lease == null || fn['status'] != 'running')
         block('Invocation requires an owned running example');
-      final id = await dashboard.invoke(path);
-      final run = await dashboard.runOf(id);
+      final trace = options.containsKey('--trace');
+      final id = await dashboard.invoke(path, trace: trace);
+      if (trace && id == lease['probe'])
+        block('Dashboard reused the readiness probe');
+      final run = await dashboard.runOf(id, tracedPath: trace ? path : null);
       if (run['id'] != lease['run'] || run['started'] != lease['started'])
         block('Invocation ran on a different runtime');
+      if (trace) output['archiveLink'] = 'execution-id';
       if (output['applicationPassed'] != true) exitCode = 1;
       return;
     }

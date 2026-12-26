@@ -89,7 +89,7 @@ The helper checks names and order against the manifest before running callbacks.
 
 ### Debug-only function override
 
-Use this when a Flutter test needs an HTTP response without reaching a live function. Copy [journey_function.dart](../templates/flutter/journey_function.dart), [function_test.dart](../templates/flutter/function_test.dart), [journey_actions.dart](../templates/flutter/journey_actions.dart) and [journey_stages.dart](../templates/flutter/journey_stages.dart) into `integration_test/`. Add the following under the package and run `appweval journey run --scenario function`:
+Use this when a Flutter test needs an HTTP response without reaching a live function. Copy [journey_function.dart](../templates/flutter/journey_function.dart), [journey_request.dart](../templates/flutter/journey_request.dart), [function_test.dart](../templates/flutter/function_test.dart), [journey_actions.dart](../templates/flutter/journey_actions.dart) and [journey_stages.dart](../templates/flutter/journey_stages.dart) into `integration_test/`. Add the following under the package and run `appweval journey run --scenario function`:
 
 ```yaml
 journeys:

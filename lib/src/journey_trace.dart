@@ -9,12 +9,20 @@ class JourneyTrace {
   static final _request = RegExp(
     r'^request:([1-9][0-9]{0,3}):invoke:(started|http-[245][0-9]{2}|reply-error|unlinked|unconfirmed)$',
   );
+  static final _origin = RegExp(
+    r'^origin:([1-9][0-9]{0,3}):tap:([1-9][0-9]{0,3})$',
+  );
+  static final _receipt = RegExp(
+    r'^receipt:([1-9][0-9]{0,3}):worker:(completed|failed|unsupported-version)$',
+  );
   final _clock = Stopwatch()..start();
   final _events = <Map<String, Object>>[];
   final _tests = <int, int>{};
   final _finished = <int>{};
   final _pending = <(int, String, int), String>{};
   final _requests = <int>{};
+  final _origins = <int, int>{};
+  final _echoed = <(int, int)>{};
   bool _truncated = false, _invalid = false;
   int? _failedTest;
 
@@ -29,6 +37,10 @@ class JourneyTrace {
       'kind': kind,
       'name': name,
       if (number != null) 'number': number,
+      if ((kind == 'request' || kind == 'worker') &&
+          _origins.containsKey(number))
+        'tapStep': _origins[number]!,
+      if (kind == 'worker') 'link': 'consumer-matched-ids',
       if (kind == 'request' && status != 'started')
         'link': status.startsWith('http-') || status == 'reply-error'
             ? 'echoed-id'
@@ -79,6 +91,29 @@ class JourneyTrace {
       return;
     }
     final data = text.substring(header.length);
+    final origin = _origin.firstMatch(data);
+    if (origin != null) {
+      final number = int.parse(origin[1]!);
+      final tap = int.parse(origin[2]!);
+      if (_pending[(id, 'request', number)] != 'invoke' ||
+          _pending[(id, 'ui', tap)] != 'tap' ||
+          _origins.containsKey(number)) {
+        _invalid = true;
+      } else {
+        _origins[number] = tap;
+      }
+      return;
+    }
+    final receipt = _receipt.firstMatch(data);
+    if (receipt != null) {
+      final number = int.parse(receipt[1]!);
+      if (!_echoed.remove((id, number))) {
+        _invalid = true;
+      } else {
+        _add(id, 'worker', 'result', receipt[2]!, number);
+      }
+      return;
+    }
     final ui = _ui.firstMatch(data);
     final match = ui ?? _request.firstMatch(data);
     if (match == null) {
@@ -101,6 +136,8 @@ class JourneyTrace {
       return;
     } else {
       _pending.remove(key);
+      if (kind == 'request' && status.startsWith('http-'))
+        _echoed.add((id, number));
     }
     _add(id, kind, name, status, number);
   }
@@ -110,7 +147,10 @@ class JourneyTrace {
     for (var i = 0; i < _events.length; i++) {
       final e = _events[i];
       if (_failedTest != null && e['test'] != _failedTest) continue;
-      if (_failedTest != null && e['status'] == 'failed') {
+      // Worker outcomes, like HTTP statuses, may be expected negative controls.
+      if (_failedTest != null &&
+          e['kind'] != 'worker' &&
+          e['status'] == 'failed') {
         first = i + 1;
         break;
       }

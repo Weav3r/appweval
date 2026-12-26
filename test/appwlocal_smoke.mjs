@@ -87,7 +87,7 @@ http.createServer(async (req,res) => {
     return res.end(JSON.stringify({synthetic:true,clean:true,receipts:1}));
   }
   if(req.url==='/error') res.statusCode=500;
-  res.end(req.url.startsWith('/large')?'x'.repeat(131072):JSON.stringify({ok:true}));
+  res.end(req.url.startsWith('/large')?'x'.repeat(131072):JSON.stringify({ok:true,requestId:req.headers['x-request-id']}));
 }).listen(port,'127.0.0.1',()=>console.log('Visit http://localhost:'+port+'/ to execute your function.'));
 `,
       {mode: 0o700});
@@ -189,7 +189,11 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
     assert.ok(JSON.parse(result.body).publicRowsHidden === true);
   }
   if (!board) {
-    assert.equal((await check('invoke', 1, '--path', '/error')).functionStatus, 500);
+    const failure = await check('invoke', 1, '--path', '/error', '--trace');
+    assert.equal(failure.functionStatus, 500);
+    assert.equal(failure.archiveLink, 'execution-id');
+    assert.equal(failure.runId, up.runId);
+    if (!docker) assert.equal(failure.requestEcho, 'matched');
     assert.equal(
         (await check('invoke', 3, '--path', '/large?kb=128')).reason,
         'Incomplete function response');

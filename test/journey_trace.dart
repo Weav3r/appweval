@@ -55,6 +55,44 @@ void checkJourneyTrace() {
       jsonEncode(summary).contains('private') ||
       invalid.result(0, stopped: 'timeout')['reason'] != 'timeout')
     throw StateError('Unsafe trace handling');
+  final receipts = Events(journey: true, trace: JourneyTrace(run))
+    ..line(marker(5, 'ui:2:tap:started'))
+    ..line(marker(5, 'request:7:invoke:started'))
+    ..line(marker(5, 'origin:7:tap:2'))
+    ..line(marker(5, 'ui:2:tap:passed'))
+    ..line(marker(5, 'request:7:invoke:http-503'))
+    ..line(marker(5, 'receipt:7:worker:unsupported-version'))
+    ..line(done(5, 'error'));
+  final linked = receipts.result(1)['timeline'] as Map;
+  final eventsWithOrigin = linked['events'] as List;
+  if (linked.containsKey('invalidMarkers') ||
+      eventsWithOrigin[3]['tapStep'] != 2 ||
+      eventsWithOrigin[4]['link'] != 'consumer-matched-ids' ||
+      eventsWithOrigin[4]['tapStep'] != 2 ||
+      eventsWithOrigin[4]['number'] != 7 ||
+      eventsWithOrigin[4]['status'] != 'unsupported-version') {
+    throw StateError('Missing explicit receipt linkage');
+  }
+  final forged = Events(journey: true, trace: JourneyTrace(run))
+    ..line(marker(1, 'ui:1:tap:started'))
+    ..line(marker(2, 'request:3:invoke:started'))
+    ..line(marker(2, 'origin:3:tap:1'))
+    ..line(marker(2, 'receipt:3:worker:completed'))
+    ..line(marker(2, 'request:3:invoke:unlinked'))
+    ..line(marker(2, 'receipt:3:worker:completed'))
+    ..line(marker(1, 'request:4:invoke:started'))
+    ..line(marker(1, 'request:4:invoke:http-200'))
+    ..line(marker(2, 'receipt:4:worker:completed'))
+    ..line(marker(1, 'receipt:4:worker:private'))
+    ..line(marker(1, 'receipt:4:worker:completed'))
+    ..line(marker(1, 'receipt:4:worker:failed'));
+  final rejected = forged.result(0)['timeline'] as Map;
+  if (rejected['invalidMarkers'] != true ||
+      (rejected['events'] as List).where((e) => e['kind'] == 'worker').length !=
+          1 ||
+      jsonEncode(rejected).contains(RegExp('private|tapStep'))) {
+    throw StateError('Untrusted receipt attribution');
+  }
   final bounded = Events(journey: true, trace: JourneyTrace(run));
   for (var i = 1; i <= 200; i++) {
     bounded.line(marker(i, 'ui:1:tap:started'));

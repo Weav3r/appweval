@@ -37,10 +37,13 @@ class JourneyActions {
   Future<void> waitUntil(bool Function() condition) =>
       _run('condition', () => condition() ? null : 'not-ready');
 
-  Future<void> tap(Finder target) => _run(
+  Future<void> tap(Finder target, {void Function(int)? onDispatch}) => _run(
     'tap',
     () => _match(target, hit: true),
-    perform: () => tester.tap(target),
+    perform: () {
+      onDispatch?.call(_step);
+      return tester.tap(target);
+    },
   );
 
   /// Send once, then confirm the edit before moving to the next step.

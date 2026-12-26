@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'config.dart';
 import 'evidence.dart';
@@ -258,13 +259,22 @@ class Dashboard {
     }
   }
 
-  Future<int> invoke(String path) async {
+  Future<int> invoke(String path, {bool trace = false}) async {
     final task = path == '/check';
+    // Never accept a caller-selected ID or reuse one from a Flutter journey.
+    String? token;
+    if (trace) {
+      final random = Random.secure();
+      token =
+          'aw-${List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+      output['requestId'] = token;
+    }
     final result = await api(
       'invoke',
       post: {
         'method': task ? 'POST' : 'GET',
         'path': path,
+        if (trace) 'headers': 'x-request-id: $token',
         if (task) 'body': jsonEncode({'title': 'Review'}),
       },
     );
@@ -282,6 +292,11 @@ class Dashboard {
     } on FormatException {
       /* health can be text */
     }
+    if (trace) {
+      output['requestEcho'] = json is Map && json['requestId'] == token
+          ? 'matched'
+          : 'unverified';
+    }
     final valid = path == '/health'
         ? body == 'ok'
         : json is Map &&
@@ -294,7 +309,7 @@ class Dashboard {
     return id;
   }
 
-  Future<Map> runOf(int executionId) async {
+  Future<Map> runOf(int executionId, {String? tracedPath}) async {
     final detail = await api('execution?id=$executionId');
     final run = detail['run'];
     final execution = detail['execution'];
@@ -311,6 +326,22 @@ class Dashboard {
         run['ended'] != null ||
         run['status'] != 'running')
       block('Cannot confirm active dashboard run');
+    if (tracedPath != null) {
+      final sequence = execution['function_sequence'];
+      if (execution['trigger'] != 'manual' ||
+          execution['path'] != tracedPath ||
+          execution['method'] != (tracedPath == '/check' ? 'POST' : 'GET') ||
+          execution['status'] is! int ||
+          execution['status'] != output['functionStatus'] ||
+          execution['error'] != null ||
+          sequence is! int ||
+          sequence < 1 ||
+          execution['duration'] is! int ||
+          execution['duration'] < 0) {
+        block('Dashboard execution metadata mismatch');
+      }
+      output['functionSequence'] = sequence;
+    }
     return run;
   }
 }

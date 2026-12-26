@@ -42,7 +42,14 @@ const server = createServer(async (request, response) => {
   if (url.pathname === '/api/execution') {
     const id = Number(url.searchParams.get('id'));
     return reply({
-      execution: {id, run: 11, workspace: 7, function: fn.id},
+      execution: {id, run: 11, workspace: 7, function: fn.id,
+        method: scenario === 'wrong-method' ? 'POST' : 'GET',
+        trigger: scenario === 'scheduled' ? 'scheduled' : 'manual',
+        path: scenario === 'wrong-path' ? '/error' : '/',
+        function_sequence: scenario === 'no-sequence' ? null : id + 10,
+        status: scenario === 'wrong-status' ? 500 : 200,
+        duration: scenario === 'pending' ? null : 4,
+        error: scenario === 'archive-error' ? 'PRIVATE' : null},
       run: {
         id: 11,
         started: 1234,
@@ -77,11 +84,13 @@ const server = createServer(async (request, response) => {
     if (scenario === 'warming') scenario = 'success';
     return reply({error: 'PRIVATE', executionId: ++executionId}, 502);
   }
+  const requestId = data.headers?.split(': ')[1];
+  if (data.headers) assert.match(data.headers, /^x-request-id: aw-[0-9a-f]{32}$/);
   reply({
-    executionId: ++executionId,
+    executionId: scenario === 'reused' ? 2 : ++executionId,
     status: 200,
     truncated: false,
-    body: JSON.stringify({ok: scenario !== 'invalid'})
+    body: JSON.stringify({ok: scenario !== 'invalid', requestId: scenario === 'echo' ? requestId : 'PRIVATE'})
   });
 });
 server.listen(0, '127.0.0.1');
@@ -156,6 +165,20 @@ try {
   fn.status = 'running';
   scenario = 'invalid';
   assert.equal((await check('invoke', 1)).applicationPassed, false);
+  scenario = 'echo';
+  const linked = await check('invoke', 0, '', '--trace');
+  assert.equal(linked.requestEcho, 'matched');
+  assert.equal(linked.archiveLink, 'execution-id');
+  assert.equal(linked.functionSequence, linked.executionId + 10);
+  for (scenario of ['wrong-status', 'wrong-path', 'wrong-method', 'scheduled', 'no-sequence',
+                    'pending', 'archive-error']) {
+    const mismatch = await check('invoke', 2, /metadata mismatch/, '--trace');
+    assert.equal(mismatch.archiveLink, undefined);
+    assert.equal(mismatch.requestEcho, 'unverified');
+    assert.notEqual(mismatch.requestId, linked.requestId);
+  }
+  scenario = 'reused';
+  await check('invoke', 2, /reused/, '--trace');
   scenario = 'transport';
   const last = executionId;
   const dropped = await check('invoke', 3, /rejected/);

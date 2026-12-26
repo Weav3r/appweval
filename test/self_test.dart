@@ -18,6 +18,15 @@ Future<void> main(List<String> args) async {
   checkJourneyDiagnostics();
   await checkDebugSession();
   checkJourneyTrace();
+  final receipts = await Process.run(Platform.resolvedExecutable, [
+    '--disable-dart-dev',
+    '-DAPPWEVAL_TRACE_RUN=1000000000000000-123456789abc',
+    Platform.script.resolve('journey_request.dart').toFilePath(),
+  ]);
+  check(
+    receipts.exitCode == 0 && receipts.stdout == '' && receipts.stderr == '',
+    'Request receipt controls',
+  );
   checkSyntheticCapture();
   await checkJourneyStages();
   await checkJourneyTarget();

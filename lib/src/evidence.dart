@@ -205,9 +205,12 @@ class Evidence {
             final number = event['number'] == null
                 ? ''
                 : ' #${event['number']}';
+            final origin = event['tapStep'] == null
+                ? ''
+                : ' from tap #${event['tapStep']}';
             final link = event['link'] == null ? '' : ' (${event['link']})';
             summary.writeln(
-              '    - $n. +${event['ms']} ms · test ${event['test']} · ${event['kind']}$number `${event['name']}`: ${event['status']}$link$mark',
+              '    - $n. +${event['ms']} ms · test ${event['test']} · ${event['kind']}$number `${event['name']}`: ${event['status']}$origin$link$mark',
             );
           }
           if (timeline['invalidMarkers'] == true)

@@ -255,6 +255,9 @@ packages:
   check(!missing.containsKey('run'), 'Missing debug companion launched');
   put('$tree/integration_test/auth/login_debug.dart', 'debug only');
   await cli([...debug, '--trace'], 2);
+  await cli([...debug, '--attach', 'external'], 2);
+  await cli([...debug, '--device', 'external'], 2);
+  await cli([...debug, '--service-uri', 'external'], 2);
   await cli([...debug, '--capture-synthetic', 'other'], 2);
   final list = await cli(['journey', 'list'], 0);
   check(
