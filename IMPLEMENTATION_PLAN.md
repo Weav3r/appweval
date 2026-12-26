@@ -163,6 +163,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Separate reviewed target records from operator dispatch and share read-only function, database and table checks. Test an unrelated synthetic contract without authorizing it as a live project.
 - [x] Load supervised targets, exact endpoints, operation permissions and optional resource checks from private runtime YAML. Verify enrollment and removal with the same binary and keep write adapters pinned.
 - [x] Allow per-project operator ID reuse on supervised reads with explicit selection, cancellation and a one-run override. Preserve independent account checks and explicit write approvals.
+- [ ] TODO (deferred): when private directory access is available, save the supplied Console ID as `operatorActor` under `appweval-rfg` in `~/.local/state/appweval/targets.yaml`. Preserve mode 0600 and the existing grants. Verify reuse with an approved read-only preflight. Never commit the ID.
 - [x] Exercise the compiled supervised CLI against three runtime-selected projects on two isolated HTTPS endpoints, including policy reload, permission drift and independent logout.
 - [x] Add a project-independent supervised receipt verifier for existing consumer workflows. Reconcile scoped run and row ID inventories before and after consumer cleanup without executing consumer code or granting write access.
 - [ ] Validate the generic handoff with independently approved consumer workflows. Keep seeding, cleanup and business rules in the consumers; do not add project-specific toolkit commands or adapters. Require verified targets and ownership before writes.
@@ -236,7 +237,9 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [ ] Submit through Flutter, independently verify the deterministic persisted vote, retry and confirm exactly one vote. Test self-vote, cross-assembly and weighted eligibility refusals, duplicate behavior and the five-vote UTC-day cap.
 - [ ] Check UTC date filtering and visible errors for refused votes. Do not send real notifications.
 
-**Release gate:** run each journey twice from clean fixture state and once in another worktree. Require correct negative results, verified teardown, no cross-run contamination and no manual intervention after provisioning. Publish a short runbook for each pilot. Do not claim end-to-end coverage until the gate passes.
+- [x] Write [local pilot runbooks](docs/pilot-runs.md) and verify the focused offline commands against both selected checkouts.
+
+**Release gate:** run each journey twice from clean fixture state and once in another worktree. Require correct negative results, verified teardown, no cross-run contamination and no manual intervention after provisioning. Publish the runbooks after review. Do not claim end-to-end coverage until the gate passes.
 
 ## Phase 7. Interactive debugging and tracing
 

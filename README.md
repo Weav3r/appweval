@@ -117,4 +117,4 @@ Optional: `bash test/appwrite_cli.sh "$RFG_CHECKOUT"` also checks all 152 planne
 
 Tests use temporary worktrees, a synthetic SDK and loopback HTTP fakes. The cancellation probe stops its own sleep process. No live service, Flutter installation or credentials are required for self-tests.
 
-See [progress](PROGRESS.md), [pilots](docs/pilots.md), [decisions](docs/decisions.md), [safety](SECURITY.md) and the [implementation checklist](IMPLEMENTATION_PLAN.md).
+See [progress](PROGRESS.md), [pilot runbooks](docs/pilot-runs.md), [pilot history](docs/pilots.md), [decisions](docs/decisions.md), [safety](SECURITY.md) and the [implementation checklist](IMPLEMENTATION_PLAN.md).

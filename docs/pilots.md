@@ -1,6 +1,6 @@
 # Pilot baseline
 
-Historical baseline. For newer revisions and integration blockers, see the [fixture review](#phase-4-fixture-review). Paths are relative to `~/Projects` unless noted. These are candidate focused checks after verifying the checkout, local SDK and restored dependencies. None ran here. Do not invoke FVM to download a missing SDK. Both `.fvm/flutter_sdk` links now resolve. The Flutter Git tags and bundled Dart versions were verified directly.
+For current offline commands and live stop conditions, use the [pilot runbooks](pilot-runs.md). The notes below are a historical baseline. For fixture risks, see the [fixture review](#phase-4-fixture-review). Paths are relative to `~/Projects` unless noted. These are candidate focused checks after verifying the checkout, local SDK and restored dependencies. None ran here. Do not invoke FVM to download a missing SDK. Both `.fvm/flutter_sdk` links now resolve. The Flutter Git tags and bundled Dart versions were verified directly.
 
 ## School Report
 
@@ -35,11 +35,11 @@ $HOME/fvm/versions/3.24.3/bin/dart test test/attendance/attendance_confirmation_
 
 Review `scripts/build_dev_apk.sh`, `.handoff/care-dev-sample-fixtures.md` and `api_config/dev_verification/CARE_APP_TEST_BOOTSTRAP.md` before any fixture or build work. The dev APK script uses debug signing for an arm64 release build. Existing Care accounts, grants and records are not disposable fixtures. Never inspect `api_config/appwrite.json`. A dev build flag does not verify the direct database or function target. Do not reuse stored credentials or allow external messages.
 
-**Proposed acceptance:** confirm attendance through Flutter for an eligible member in an open window. Independently verify one stored confirmation, reopen and retry, then verify the count is still one. Deny access from a second assembly. Show a visible rejection for a closed window or ineligible member and verify no write. Existing filtering, submission-gate and router tests do not prove this journey.
+**Acceptance:** use the [swipe-voting runbook](pilot-runs.md#rfg-attendance-voting). Confirmation-window tests do not prove vote submission, persistence or eligibility checks.
 
 ### Deferred RFG issue: attendance suggestions after the Flutter SDK upgrade
 
-The Linux pilot exercised swipe voting, not the proposed confirmation window above. The function returned five valid candidates, but the unmodified screen showed no cards. In `lib/features/dashboard/presentation/attendance/`, `repository/attendance_repo.dart` returns `document.data`. `AttendanceVotingNotifier.build()` in `controller/attendance_controller.dart` then reads `item['data']` again and throws `AttendanceRequestException` because the profile fields are already at the top level.
+The Linux pilot exercised swipe voting. The function returned five valid candidates, but the unmodified screen showed no cards. In `lib/features/dashboard/presentation/attendance/`, `repository/attendance_repo.dart` returns `document.data`. `AttendanceVotingNotifier.build()` in `controller/attendance_controller.dart` then reads `item['data']` again and throws `AttendanceRequestException` because the profile fields are already at the top level.
 
 RFG commit `50d764f` upgraded the Flutter `appwrite` package from 13.0.0 to 20.3.3. In `lib/src/models/document.dart`, `Document.fromMap()` changed from `data: map` to `data: map["data"] ?? map`. For the same wrapped input, the newer SDK removes the wrapper. This explains the observed failure without establishing any change in Appwrite Server 1.8.x versus 1.9.x.
 
