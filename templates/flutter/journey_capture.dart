@@ -12,6 +12,21 @@ Future<void> captureSynthetic(String name) async {
   if (Platform.environment['APPWEVAL_CAPTURE'] != name ||
       !RegExp(r'^[a-z][a-z0-9_-]{0,31}$').hasMatch(name))
     return;
+  final boundary = _review(name);
+  await _capture(name, boundary);
+}
+
+/// Structural check only. Never reads pixels or guarantees safe content.
+bool eligibleSyntheticBoundary(String name) {
+  try {
+    _review(name);
+    return true;
+  } on StateError {
+    return false;
+  }
+}
+
+RenderRepaintBoundary _review(String name) {
   final matches = find.byKey(ValueKey<String>('appweval:$name')).evaluate();
   if (matches.length != 1 || matches.single.widget is! RepaintBoundary) {
     throw StateError('Expected one designated synthetic boundary');
@@ -34,6 +49,10 @@ Future<void> captureSynthetic(String name) async {
   if (size.isEmpty || !size.isFinite || size.width > 640 || size.height > 480) {
     throw StateError('Synthetic capture size refused');
   }
+  return boundary;
+}
+
+Future<void> _capture(String name, RenderRepaintBoundary boundary) async {
   final image = await boundary.toImage(pixelRatio: 1);
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);

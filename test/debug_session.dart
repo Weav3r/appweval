@@ -25,11 +25,20 @@ Future<void> checkDebugSession() async {
           throw StateError('Unexpected extension');
         final action = params['params']['action'];
         calls.add(action);
+        if (action == 'fill' &&
+            jsonEncode(params['params']) !=
+                '{"action":"fill","target":"private"}') {
+          throw StateError('Unexpected input payload');
+        }
         reply = {
           'state': switch (action) {
             'status' => 'ready',
             'tap' => 'tapped',
             'inspect' => 'missing',
+            'route' => 'current',
+            'semantics' => 'editable',
+            'fill' => 'accepted',
+            'boundary' => 'refused',
             _ => throw StateError('Unexpected action'),
           },
         };
@@ -66,18 +75,23 @@ Future<void> checkDebugSession() async {
     session.line(ready);
     input.add(
       utf8.encode(
-        'inspect private\napp.stop\ntap private\nreload\n${eof ? '' : 'detach\ntap after\n'}',
+        'inspect private\napp.stop\nroute private\nsemantics private\n'
+        'fill private secret\nfill private\nboundary private\n'
+        'tap private\nreload\n${eof ? '' : 'detach\ntap after\n'}',
       ),
     );
     unawaited(input.close());
     await stopped.future.timeout(const Duration(seconds: 2));
     await session.close();
     final result = session.result(0, null);
-    if (calls.join(',') != 'status,inspect,tap,reload,stop' ||
+    if (calls.join(',') !=
+            'status,inspect,route,semantics,fill,boundary,tap,reload,stop' ||
         result['outcome'] != 'detached' ||
-        !output.contains('debug: command refused') ||
+        output.where((line) => line == 'debug: command refused').length != 2 ||
+        !output.contains('debug: fill accepted') ||
+        !output.contains('debug: boundary refused') ||
         !output.contains('debug: reload failed') ||
-        jsonEncode([output, result]).contains('private') ||
+        jsonEncode([output, result]).contains(RegExp('private|secret')) ||
         session.result(0, 'timeout')['outcome'] != 'error') {
       throw StateError('Unsafe debug session result');
     }

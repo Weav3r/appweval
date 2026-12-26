@@ -244,7 +244,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 ## Phase 7. Interactive debugging and tracing
 
 - [x] Evaluate the existing Linux integration binding for one-shot traces and discover the installed Dart MCP tool surface in isolation. Record [driver limits](docs/tracing.md#driver-review-and-remaining-limits).
-- [ ] Validate interactive driver support for routes, semantics, input, screenshots, exceptions, hot reload and attach/detach. Choose the smallest supported driver for each platform.
+- [x] Validate Linux modal route state, semantics categories, preset synthetic edits and pixel-free screenshot preflight. Keep image saving in successful one-shot journeys.
+- [ ] Evaluate remaining driver gaps: uncaught isolate exceptions, external attach safety and other platforms. Choose the smallest supported driver for each platform.
 - [x] Implement a [runner-owned Linux session](docs/tracing.md#interactive-linux-session): launch, inspect named widgets, tap, observe framework errors, reload, retry and detach. Keep controls in a debug-only companion. Confirm hot-reload fixes with a clean launch.
 - [ ] Propagate run and request IDs through trusted test paths. Join Flutter steps, Phoenix requests, dashboard executions, queue IDs and worker outputs. Distinguish exact links from inferred ones. Do not attribute whole-run logs to one request.
 - [x] Show a bounded timeline identifying the last successful step and first reported failure. Link synthetic request/response pairs by echoed ID, distinguish them from nearby UI events, and inspect earlier runs by ID.

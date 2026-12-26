@@ -8,25 +8,25 @@ class DebugSession {
   final void Function(String) send, notify, stop;
   DebugSession(this.input, this.send, this.notify, this.stop);
 
-  static final _action = RegExp(r'^(inspect|tap) ([a-z][a-z0-9_-]{0,31})$');
+  static final _action = RegExp(
+    r'^(inspect|tap|route|semantics|fill|boundary) ([a-z][a-z0-9_-]{0,31})$',
+  );
+  static const _targetErrors = {'missing', 'ambiguous', 'refused', 'exception'};
   static const _states = {
     'status': {'ready', 'layout-overflow', 'framework-error'},
-    'inspect': {
-      'missing',
-      'ambiguous',
-      'not-hittable',
-      'hittable',
-      'refused',
-      'exception',
+    'inspect': {..._targetErrors, 'not-hittable', 'hittable'},
+    'tap': {..._targetErrors, 'not-hittable', 'tapped'},
+    'route': {..._targetErrors, 'current', 'inactive', 'no-route'},
+    'semantics': {
+      ..._targetErrors,
+      'editable',
+      'button',
+      'other',
+      'obscured',
+      'read-only',
     },
-    'tap': {
-      'missing',
-      'ambiguous',
-      'not-hittable',
-      'tapped',
-      'refused',
-      'exception',
-    },
+    'fill': {..._targetErrors, 'not-hittable', 'accepted', 'rejected'},
+    'boundary': {'eligible', 'refused', 'exception'},
   };
   final _steps = <Map<String, String>>[];
   StreamSubscription<String>? _commands;
@@ -144,7 +144,9 @@ class DebugSession {
       _record(action, state);
     }
     if (_commands == null) {
-      notify('debug: inspect NAME | tap NAME | status | reload | detach');
+      notify(
+        'debug: inspect NAME | route NAME | semantics NAME | fill NAME | boundary NAME | tap NAME | status | reload | detach',
+      );
       var bytes = 0;
       _commands = input
           .map((chunk) {
