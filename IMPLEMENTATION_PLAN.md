@@ -249,7 +249,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Implement a [runner-owned Linux session](docs/tracing.md#interactive-linux-session): launch, inspect named widgets, tap, observe framework errors, reload, retry and detach. Keep controls in a debug-only companion. Confirm hot-reload fixes with a clean launch.
 - [x] Bind a dispatched Flutter tap to one request, validate execution, enqueue and worker receipts, and reproduce a failed then corrected [offline queue journey](docs/tracing.md#follow-a-queued-request). Distinguish consumer claims from independent evidence.
 - [x] Propagate a generated request ID on a separate owned synthetic `invoke --trace` and check the exact execution against the appwlocal archive. Never attribute whole-run logs to one request.
-- [ ] Join a single Flutter request through Phoenix, a dashboard execution, queue ID and worker output on a trusted path. Phoenix enqueue and audit records currently omit the request ID. Separate probes do not establish this link.
+- [x] Verify opt-in Phoenix request echoes and append-only request-to-job audit metadata with fake tables, including coalesced and requeued jobs. Isolated `appweval/phoenix-safety` commit `f5ae906`, not merged or deployed.
+- [ ] Join a single Flutter request through Phoenix, a dashboard execution, queue ID and worker output on a trusted path. A shared job ID does not identify a worker attempt. Separate probes do not establish this link.
 - [x] Show a bounded timeline identifying the last successful step and first reported failure. Link synthetic request/response pairs by echoed ID, distinguish them from nearby UI events, and inspect earlier runs by ID.
 - [ ] Validate cross-service attribution with independent backend evidence. Prefer metadata instrumentation to raw traffic capture. Consider a development proxy only for remaining gaps.
 
