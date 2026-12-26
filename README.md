@@ -40,11 +40,14 @@ From a configured Flutter checkout, list existing integration tests, then run on
 appweval journey list --config project.yaml
 appweval journey run --config project.yaml --scenario sign-in --timeout 180
 appweval inspect --last --config project.yaml
+appweval inspect --run RUN_ID --config project.yaml
 ```
 
 Use the name from `journey list`. Add `--package NAME` for duplicate names. Omit `--config` when using `.appweval/config.yaml`. See [scenario aliases, prerequisites and isolation](docs/execution.md#linux-flutter-journeys). No operator login or live backend is needed. [Scenario checks](docs/execution.md#scenario-checks-and-teardown) let you declare roles and expected operations, set a deadline and require consumer-reported prerequisites, assertions and teardown. The optional [Flutter actions](docs/execution.md#optional-flutter-actions) add bounded waits, taps, text entry and scrolling to existing tests. A [fresh Dart reader](docs/execution.md#check-local-persistence-from-a-fresh-process) can check local storage independently of what the screen shows.
 
 The optional [pre-action target check](docs/execution.md#check-the-app-target-before-an-action) compares active client destinations, actor and tenant without granting access. The [access example](docs/execution.md#expired-session-wrong-actor-and-denied-action) distinguishes session expiry, wrong accounts and denied writes using a synthetic HTTP peer. The [layout overflow and outage examples](docs/execution.md#layout-overflow-and-outage-controls) exercise narrow layouts, connection refusal and a single explicit retry in the sandbox.
+
+Add `--trace` to `journey run` for a [step and request timeline](docs/tracing.md). Use `inspect --run RUN_ID` to compare an earlier failure with a clean rerun.
 
 The [debug function override](docs/execution.md#debug-only-function-override) tests a Flutter action against one synthetic JSON endpoint inside the sandbox. It does not expose the host or an appwlocal dashboard.
 

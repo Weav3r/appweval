@@ -243,10 +243,12 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 7. Interactive debugging and tracing
 
-- [ ] Evaluate Dart/Flutter MCP tools, VM service, Flutter test bindings and browser automation for route inspection, semantics, input, screenshots, exceptions, hot reload and attach/detach. Choose the smallest supported driver for each platform.
+- [x] Evaluate the existing Linux integration binding for one-shot traces and discover the installed Dart MCP tool surface in isolation. Record [driver limits](docs/tracing.md#driver-review-and-remaining-limits).
+- [ ] Validate interactive driver support for routes, semantics, input, screenshots, exceptions, hot reload and attach/detach. Choose the smallest supported driver for each platform.
 - [ ] Implement a session workflow: launch or explicitly attach, inspect, act, observe, reload, retry and detach. Keep debug controls out of release builds. Confirm hot-reload fixes with a clean launch.
 - [ ] Propagate run and request IDs through trusted test paths. Join Flutter steps, Phoenix requests, dashboard executions, queue IDs and worker outputs. Distinguish exact links from inferred ones. Do not attribute whole-run logs to one request.
-- [ ] Show a timeline identifying the last successful step and first failure. Prefer metadata instrumentation to raw traffic capture. Consider a development proxy only for remaining gaps.
+- [x] Show a bounded timeline identifying the last successful step and first reported failure. Link synthetic request/response pairs by echoed ID, distinguish them from nearby UI events, and inspect earlier runs by ID.
+- [ ] Validate cross-service attribution with independent backend evidence. Prefer metadata instrumentation to raw traffic capture. Consider a development proxy only for remaining gaps.
 
 **Exit:** follow a failed UI request to its backend cause, fix it and preserve sanitized before-and-after results.
 

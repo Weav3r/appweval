@@ -202,6 +202,13 @@ $body
         first.readAsStringSync() == before,
     'first failure overwritten',
   );
+  final previousId = failed['run']['id'] as String;
+  final previous = await cli(['inspect', '--run', previousId], 1);
+  check(previous['run']['id'] == previousId, 'wrong historical run');
+  await cli(['inspect'], 2);
+  await cli(['inspect', '--last', '--run', previousId], 2);
+  await cli(['inspect', '--run', '../$previousId'], 2);
+  await cli(['inspect', '--run', '1000000000000000-000000000000'], 2);
   final dir = retry['evidence'];
   put('$dir/run.json.tmp', 'partial');
   check(
@@ -259,6 +266,8 @@ packages:
   await cli(run, 2); // Ambiguous across two packages.
   await cli(['journey', 'run', '--scenario', '../test/a_test.dart'], 2);
   await cli([...run, '--device', 'other'], 2);
+  await cli(['verify', '--trace'], 2);
+  await cli(['journey', 'list', '--trace'], 2);
   for (final args in [
     ['journey', 'list', '--capture-synthetic', 'badge'],
     ['verify', '--capture-synthetic', 'badge'],

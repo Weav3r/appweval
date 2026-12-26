@@ -24,6 +24,7 @@ Future<void> verify(
   Map<String, Map> packages,
 ) async {
   final journey = action == 'journey';
+  final trace = journey && options.containsKey('--trace');
   final captureName = options['--capture-synthetic'];
   final capture = journey && captureName != null
       ? SyntheticCapture(captureName)
@@ -156,6 +157,7 @@ Future<void> verify(
       '--suite',
       selection.join(','),
     ],
+    if (trace) '--trace',
     if (analyze) '--analyze',
     if (define != null) ...['--dart-define', define],
     '--timeout',
@@ -168,6 +170,7 @@ Future<void> verify(
     'profile': 'offline',
     'platform': Platform.operatingSystem,
     if (journey) 'scenario': options['--scenario']!,
+    if (trace) 'traceRequested': true,
     'configHash': configHash,
     'timeoutSeconds': seconds,
     'startedUtc': DateTime.now().toUtc().toIso8601String(),
@@ -205,7 +208,12 @@ Future<void> verify(
       check['outcome'] = 'running';
       store.save(run);
       check.addAll(
-        await runner.run(sandbox, Duration(seconds: seconds), analyze: analyze),
+        await runner.run(
+          sandbox,
+          Duration(seconds: seconds),
+          analyze: analyze,
+          traceRun: trace ? id : null,
+        ),
       );
       if (capture != null && check['outcome'] == 'passed') {
         check['screenshot'] = store.saveCapture(id, capture);

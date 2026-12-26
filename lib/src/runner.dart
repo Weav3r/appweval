@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'sandbox.dart';
 import 'journey_evidence.dart';
+import 'journey_trace.dart';
 import 'synthetic_capture.dart';
 
 // Child output may contain credentials, personal data or terminal escapes.
@@ -12,7 +13,8 @@ class Events {
   final bool journey;
   final JourneyEvidence? stages;
   final SyntheticCapture? capture;
-  Events({this.journey = false, this.stages, this.capture});
+  final JourneyTrace? trace;
+  Events({this.journey = false, this.stages, this.capture, this.trace});
   int passed = 0, skipped = 0, failed = 0;
   bool? done;
   String? hint;
@@ -44,7 +46,8 @@ class Events {
       return;
     }
     if (event is! Map) return;
-    stages?.event(event);
+    stages?.event(event, record: trace?.stage);
+    trace?.event(event);
     if (journey) capture?.event(event);
     final testId = event['testID'];
     if (journey &&
@@ -124,6 +127,7 @@ class Events {
       'failed': failed,
       'skipped': skipped,
       if (stages != null) 'stages': stages!.describe(),
+      if (trace != null) 'timeline': trace!.describe(),
       if (missingCapture) 'reason': 'Synthetic capture missing or invalid',
       if (testOutcome != 'passed')
         'reason':
@@ -157,10 +161,12 @@ class Runner {
     Sandbox sandbox,
     Duration timeout, {
     bool analyze = false,
+    String? traceRun,
   }) async {
     final watch = Stopwatch()..start();
     final events = Events(
       journey: sandbox.journey,
+      trace: traceRun == null ? null : JourneyTrace(traceRun),
       capture: sandbox.capture,
       stages: sandbox.scenario?.tracked == true
           ? JourneyEvidence(sandbox.scenario!)
@@ -168,7 +174,7 @@ class Runner {
     );
     final child = await Process.start(
       '/usr/bin/bwrap',
-      sandbox.args,
+      sandbox.launchArgs(traceRun),
       includeParentEnvironment: false,
     );
     _active = child;

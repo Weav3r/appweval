@@ -95,7 +95,8 @@ Future<void> dispatch(
   if (linked != null) report['linked'] = linked;
   if (action == 'inspect') {
     final store = Evidence(root, canonical, linked?['path'], existing: true);
-    final run = store.last();
+    final id = options['--run'];
+    final run = id == null ? store.last() : store.read(id);
     report['run'] = run;
     report['evidence'] = '${store.path}/${run['id']}';
     exitCode = statusCode(run['outcome']);
@@ -188,7 +189,7 @@ const runtimeActions = {'up', 'status', 'invoke', 'down'};
 
 Map<String, String> parse(List<String> args) {
   const usage =
-      'Expected doctor, init --dry-run, journey list|run, plan, verify, inspect --last, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
+      'Expected doctor, init --dry-run, journey list|run, plan, verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
   if (args.isEmpty ||
       ![
         'init',
@@ -206,14 +207,12 @@ Map<String, String> parse(List<String> args) {
   final journey = action == 'journey';
   if (journey && !const {'list', 'run'}.contains(args.elementAtOrNull(1)))
     block(usage);
-  final requiredFlag = const {
-    'init': '--dry-run',
-    'inspect': '--last',
-    'rerun': '--failed',
-  }[action];
+  final requiredFlag = const {'init': '--dry-run', 'rerun': '--failed'}[action];
   final flags = {
     '--json',
     if (action == 'doctor') '--authenticated',
+    if (action == 'inspect') '--last',
+    if (journey && args[1] == 'run') '--trace',
     ?requiredFlag,
     if (select) ...['--changed', '--analyze'],
   };
@@ -235,6 +234,7 @@ Map<String, String> parse(List<String> args) {
             '--check-policy',
             '--actor',
           ],
+          if (action == 'inspect') '--run',
           if (journey) '--package',
           if (journey && args[1] == 'run') ...[
             '--scenario',
@@ -281,6 +281,10 @@ Map<String, String> parse(List<String> args) {
     block(
       'Use doctor --authenticated [--actor ACCOUNT_ID|@saved] --config FILE separately from offline options',
     );
+  if (action == 'inspect' &&
+      options.containsKey('--last') == options.containsKey('--run')) {
+    block('Select exactly one of --last or --run ID');
+  }
   if (requiredFlag != null && !options.containsKey(requiredFlag)) block(usage);
   if (options.containsKey('--changed')
       ? options.containsKey('--suite')

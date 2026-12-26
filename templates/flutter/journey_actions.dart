@@ -107,6 +107,13 @@ class JourneyActions {
     Future<void> Function()? advance,
   }) async {
     final step = ++_step;
+    const run = String.fromEnvironment('APPWEVAL_TRACE_RUN');
+    void trace(String status) {
+      if (run.isNotEmpty)
+        print('APPWEVAL_TRACE_V1:$run:ui:$step:$action:$status');
+    }
+
+    trace('started');
     Never fail(String state) => throw JourneyFailure._(step, action, state);
     void checkFrame() {
       final error = tester.takeException();
@@ -143,9 +150,12 @@ class JourneyActions {
         checkFrame();
         if (confirm != null) await wait(confirm);
       }
+      trace('passed');
     } on JourneyFailure {
+      trace('failed');
       rethrow;
     } catch (_) {
+      trace('failed');
       fail('exception');
     }
   }

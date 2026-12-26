@@ -275,6 +275,19 @@ class Sandbox {
     ]);
   }
 
+  List<String> launchArgs(String? traceRun) {
+    if (traceRun == null) return args;
+    if (!journey || !RegExp(r'^\d{16}-[a-f0-9]{12}$').hasMatch(traceRun)) {
+      block('Invalid journey trace request');
+    }
+    // The single integration test is the final Flutter positional argument.
+    return [
+      ...args.take(args.length - 1),
+      '--dart-define=APPWEVAL_TRACE_RUN=$traceRun',
+      args.last,
+    ];
+  }
+
   void _linux(String base, String sdk) {
     if (!Platform.isLinux) block('Linux required for Flutter journeys');
     // The native build calls the SDK launcher again. It needs rev-parse HEAD

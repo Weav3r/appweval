@@ -74,9 +74,14 @@ class Evidence {
   Map last() {
     final ids = _ids();
     if (ids.isEmpty) block('No run for this checkout and configuration');
-    final id = ids.last;
+    return read(ids.last);
+  }
+
+  Map read(String id) {
+    if (!_id.hasMatch(id)) block('Invalid run identifier');
     final file = File(local(path, '$id/run.json'));
-    if (!file.existsSync()) block('Interrupted before first journal write');
+    if (!file.existsSync())
+      block('Run unavailable or interrupted before first journal write');
     final data = jsonDecode(readSmall(file.path));
     if (data is! Map ||
         data['version'] != 1 ||
@@ -177,6 +182,35 @@ class Evidence {
         summary.writeln(
           '- ${check['suite']}: ${check['outcome']} ($counts, ${check['durationMs'] ?? 0} ms) ${check['reason'] ?? ''}',
         );
+        final timeline = check['timeline'];
+        if (timeline is Map) {
+          summary.writeln(
+            '  - Journey timeline (runner arrival order, milliseconds):',
+          );
+          for (final (index, event) in (timeline['events'] as List).indexed) {
+            final n = index + 1;
+            final mark = n == timeline['firstFailed']
+                ? ' **first failure**'
+                : n == timeline['lastPassed']
+                ? ' **last passed**'
+                : '';
+            final number = event['number'] == null
+                ? ''
+                : ' #${event['number']}';
+            final link = event['link'] == null ? '' : ' (${event['link']})';
+            summary.writeln(
+              '    - $n. +${event['ms']} ms · test ${event['test']} · ${event['kind']}$number `${event['name']}`: ${event['status']}$link$mark',
+            );
+          }
+          if (timeline['invalidMarkers'] == true)
+            summary.writeln('    - Invalid trace markers ignored.');
+          if (timeline['truncated'] == true)
+            summary.writeln('    - Event limit reached.');
+          if (timeline['unfinished'] != null)
+            summary.writeln(
+              '    - Unfinished events: ${timeline['unfinished']}',
+            );
+        }
         if (check['screenshot'] != null) {
           summary.writeln(
             '  - Private synthetic widget: `synthetic.png` (capture omitted from repeat command)',

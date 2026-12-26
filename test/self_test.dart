@@ -4,6 +4,7 @@ import 'discovery.dart';
 import 'journey_diagnostics.dart';
 import 'journey_stages.dart';
 import 'journey_target.dart';
+import 'journey_trace.dart';
 import 'synthetic_capture.dart';
 import 'target_policy.dart';
 
@@ -14,6 +15,7 @@ void check(bool ok, String label) {
 Future<void> main(List<String> args) async {
   checkTargetPolicy();
   checkJourneyDiagnostics();
+  checkJourneyTrace();
   checkSyntheticCapture();
   await checkJourneyStages();
   await checkJourneyTarget();

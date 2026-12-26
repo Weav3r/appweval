@@ -10,6 +10,9 @@ typedef JourneyReply = ({int status, Object? body});
 class JourneyFunction {
   static const _deadline = Duration(seconds: 10);
   static const _limit = 64 * 1024;
+  static const _run = String.fromEnvironment('APPWEVAL_TRACE_RUN');
+  static const _header = 'x-appweval-request';
+  static int _sequence = 0;
   final HttpServer _server;
   final Uri endpoint;
   bool _closed = false;
@@ -47,6 +50,15 @@ class JourneyFunction {
               .bind(request)
               .join()
               .timeout(_deadline);
+          final token = request.headers.value(_header);
+          if (_run.isNotEmpty &&
+              token != null &&
+              token.startsWith('$_run.') &&
+              RegExp(
+                r'^[1-9][0-9]{0,3}$',
+              ).hasMatch(token.substring(_run.length + 1))) {
+            response.headers.set(_header, token);
+          }
           final reply = await Future.sync(
             () => handle(jsonDecode(input)),
           ).timeout(_deadline);
@@ -98,13 +110,24 @@ class JourneyFunction {
     final client = HttpClient()
       ..autoUncompress = false
       ..findProxy = (_) => 'DIRECT';
+    final sequence = ++_sequence;
+    final trace = _run.isNotEmpty && sequence <= 9999;
+    final token = '$_run.$sequence';
+    void record(String status) {
+      if (trace)
+        print('APPWEVAL_TRACE_V1:$_run:request:$sequence:invoke:$status');
+    }
+
+    var linked = false;
     Future<JourneyReply> post() async {
       final request = await client.postUrl(endpoint);
+      if (trace) request.headers.set(_header, token);
       request.followRedirects = false;
       request.headers.contentType = ContentType.json;
       request.contentLength = bytes.length;
       request.add(bytes);
       final response = await request.close();
+      linked = trace && response.headers.value(_header) == token;
       if (response.headers.contentType?.mimeType != 'application/json' ||
           response.statusCode >= 300 && response.statusCode < 400) {
         throw StateError('Invalid invocation response');
@@ -122,8 +145,12 @@ class JourneyFunction {
     }
 
     try {
-      return await post().timeout(_deadline);
+      record('started');
+      final result = await post().timeout(_deadline);
+      record(linked ? 'http-${result.status}' : 'unlinked');
+      return result;
     } catch (_) {
+      record(linked ? 'reply-error' : 'unconfirmed');
       throw StateError('Synthetic invocation failed');
     } finally {
       client.close(force: true);

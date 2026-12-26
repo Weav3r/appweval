@@ -21,7 +21,7 @@ class JourneyEvidence {
   static bool _done(Map<String, String> items) =>
       !items.containsValue('not-reported');
 
-  void event(Map event) {
+  void event(Map event, {void Function(int, String, String, String)? record}) {
     final id = event['testID'];
     if (id is! int) return;
     if (event['type'] == 'testDone' && id == _test) {
@@ -70,6 +70,7 @@ class JourneyEvidence {
     } else {
       _invalid = true;
     }
+    if (!_invalid) record?.call(id, phase, key, status);
   }
 
   void _record(Map<String, String> items, String key, String status) {

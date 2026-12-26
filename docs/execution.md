@@ -50,7 +50,7 @@ The runner invokes the pinned Flutter tools with `test --no-pub --machine -d lin
 
 Each run has a fresh home, private Wayland compositor, temporary Linux build directory and isolated network. The sandbox stages the standard Linux CMake files, runner sources, generated plugin registrations and optional `.flutter-plugins-dependencies`. It excludes existing build outputs and `linux/flutter/ephemeral`. The native build can read the SDK's Git HEAD, current ref or packed refs and index, not its Git config, hooks or object history. Review the integration test directory, native sources and plugin metadata before running. Host display sockets, operator sessions, arbitrary environment variables and live services are not forwarded. Projects requiring additional native inputs or external services may not run in this profile.
 
-`--timeout` covers compilation, launch and tests. `inspect --last` shows the scenario, test path, input fingerprint, SDK pins, duration, counts and sanitized result. Repeat with `journey run`, not `rerun --failed`. A UI pass only establishes the selected test's result; it is not an independent backend assertion.
+`--timeout` covers compilation, launch and tests. `inspect --last` shows the scenario, test path, input fingerprint, SDK pins, duration, counts and sanitized result. Add `--trace` to [record a bounded timeline](tracing.md). Use `inspect --run RUN_ID` for an earlier run in the same evidence directory. Repeat with `journey run`, not `rerun --failed`. A UI pass only establishes the selected test's result; it is not an independent backend assertion.
 
 ### Scenario checks and teardown
 
