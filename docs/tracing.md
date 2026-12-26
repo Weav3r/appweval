@@ -89,6 +89,24 @@ detach
 
 `boundary` checks a name in the companion's `boundaries` set against the keyed `appweval:NAME` widget. It runs the same structural checks as capture without reading pixels. Expect `refused` for the form and `eligible` for the receipt. Eligibility cannot rule out sensitive text or custom painting. After human review, use a fresh `appweval journey run --scenario form --capture-synthetic receipt` for an image. Debug sessions never save screenshots.
 
+## Paired offline trace
+
+`dart test/trace_path.dart CHECKOUT` runs a deliberate failure and a fresh successful launch. This is a dedicated Linux contract test, not a `journey run` option. Use a reviewed disposable Flutter checkout with offline `test`, a `client` package and exact copies of `trace_path_test.dart`, `journey_actions.dart` and `journey_request.dart` from `templates/flutter/` in `integration_test/`. Ordinary journeys have no paired channel.
+
+Use trusted sources only. The test expects `../appwlocal` and two reviewed test executables built with the existing resolved consumer dependencies. For the isolated Phoenix `60dd2ee` and School Report `4fb162f` worktrees, from the toolkit root:
+
+```sh
+out=$PWD/.dart_tool
+(cd "$out/phoenix-safety/phoenix" && dart compile exe test/support/trace_enqueue.dart -o "$out/trace-enqueue")
+(cd "$out/school-worker/appwrite/school_functions/recompute_workers" && dart compile exe test/support/trace_worker.dart -o "$out/trace-worker")
+node test/trace_backend.mjs self-test
+dart test/trace_path.dart CHECKOUT
+```
+
+The Flutter sandbox and the backend sandbox have separate networks. Two disposable FIFOs carry one run-scoped request and a small reply. The backend accepts only `<run>.1`, selects the operation itself and starts a fresh appwlocal dashboard with a synthetic CLI. It checks the invocation against the archive, the Phoenix echo against a new enqueue audit and queue row, and the worker receipt against a fresh verifier process reading the captured claim and final fake-table snapshot. The dashboard stops before delivery. The runner checks backend stdout separately from Flutter markers. Never use untrusted fixture binaries or interpret a marker as backend proof.
+
+Use `appweval inspect --worktree CHECKOUT --run ID` for either result. A 202 means enqueued. `checks[0].backend.settlement: unconfirmed` with `status-write-failed` means the summary exists but the job stayed running. The second launch removes the injected fault and requires terminal success and verified output. Each archive starts at execution 1. Only the run-scoped join identifies a request. This tests a synthetic handoff between fake stores, not deployed execution, durable attempt history or live worker fencing.
+
 ## Driver review and remaining limits
 
 - **Linux:** the existing Flutter integration binding drives input and semantics, exposes pending exceptions and supports explicit widget capture. It works in the private desktop without a host management port. Route changes need a consumer assertion or observer; the binding does not infer navigation from a tap.

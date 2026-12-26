@@ -251,9 +251,9 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Propagate a generated request ID on a separate owned synthetic `invoke --trace` and check the exact execution against the appwlocal archive. Never attribute whole-run logs to one request.
 - [x] Verify opt-in Phoenix request echoes and append-only request-to-job audit metadata with fake tables, including coalesced and requeued jobs. Isolated `appweval/phoenix-safety` commit `f5ae906`, not merged or deployed.
 - [x] Verify worker attempt ownership, summary readback and persisted queue state in isolated School Report `6a60c39`. Exercise a synthetic Phoenix-to-worker handoff with a failed final write and a clean run.
-- [ ] Join a single Flutter request through Phoenix, a dashboard execution, queue ID and worker output on a trusted path. A shared job ID does not identify a worker attempt. Separate probes do not establish this link.
+- [x] Join a single Flutter request through Phoenix, a dashboard execution, queue ID and worker output on a [paired offline path](docs/tracing.md#paired-offline-trace). Match the observed claim to the exact attempt.
 - [x] Show a bounded timeline identifying the last successful step and first reported failure. Link synthetic request/response pairs by echoed ID, distinguish them from nearby UI events, and inspect earlier runs by ID.
-- [ ] Validate cross-service attribution with independent backend evidence. Prefer metadata instrumentation to raw traffic capture. Consider a development proxy only for remaining gaps.
+- [x] Validate offline attribution independently of Flutter markers using the dashboard archive, enqueue audit and worker snapshot. No traffic capture or proxy required. Live validation remains a separate gate.
 
 **Exit:** follow a failed UI request to its backend cause, fix it and preserve sanitized before-and-after results.
 

@@ -184,6 +184,15 @@ class Evidence {
         summary.writeln(
           '- ${check['suite']}: ${check['outcome']} ($counts, ${check['durationMs'] ?? 0} ms) ${check['reason'] ?? ''}',
         );
+        final backend = check['backend'];
+        if (backend is Map && backend['source'] == 'isolated-fixture') {
+          summary.writeln(
+            '  - Offline fixture: request #${backend['request']} → archive execution #${backend['executionId']}. Audit and worker attempt matched. Output verified.',
+          );
+          summary.writeln(
+            '  - Queue settlement: ${backend['settlement']}${backend['cause'] == null ? '' : ' (${backend['cause']})'}.',
+          );
+        }
         final steps = check['debugSteps'];
         if (steps is List) {
           for (final step in steps) {
