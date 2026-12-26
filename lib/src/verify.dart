@@ -9,7 +9,7 @@ import 'sandbox.dart';
 import 'synthetic_capture.dart';
 
 int statusCode(Object? outcome) => switch (outcome) {
-  'passed' => 0,
+  'passed' || 'detached' => 0,
   'failed' => 1,
   'blocked' || 'skipped' => 2,
   'cancelled' => 130,
@@ -24,6 +24,7 @@ Future<void> verify(
   Map<String, Map> packages,
 ) async {
   final journey = action == 'journey';
+  final debug = journey && options['journey'] == 'debug';
   final trace = journey && options.containsKey('--trace');
   final captureName = options['--capture-synthetic'];
   final capture = journey && captureName != null
@@ -99,7 +100,8 @@ Future<void> verify(
           define: define,
           analyze: analyze,
           journey: journey,
-          scenario: scenario,
+          debug: debug,
+          scenario: debug ? null : scenario,
           capture: capture,
         );
       } on FormatException catch (e) {
@@ -124,11 +126,14 @@ Future<void> verify(
         'reason': journey && blockers.isNotEmpty
             ? blockers.first
             : 'Prerequisites blocked; run doctor',
-      if (journey) 'test': spec['tests'].single,
+      if (debug)
+        'debugTarget': spec['tests'].single
+      else if (journey)
+        'test': spec['tests'].single,
       if (capture != null) 'requestedCapture': capture.name,
       if (scenario != null && scenario.actors.isNotEmpty)
         'declaredActors': scenario.actors,
-      if (scenario != null && scenario.tracked)
+      if (!debug && scenario != null && scenario.tracked)
         'stages': JourneyEvidence(scenario).describe(),
       if (sandbox != null) 'inputs': sandbox.fingerprint,
       for (final k in ['flutter', 'dart', 'go'])
@@ -147,7 +152,7 @@ Future<void> verify(
   final repeat = [
     if (journey) ...[
       'journey',
-      'run',
+      debug ? 'debug' : 'run',
       '--package',
       selection.single,
       '--scenario',
@@ -171,6 +176,7 @@ Future<void> verify(
     'platform': Platform.operatingSystem,
     if (journey) 'scenario': options['--scenario']!,
     if (trace) 'traceRequested': true,
+    if (debug) 'debug': true,
     'configHash': configHash,
     'timeoutSeconds': seconds,
     'startedUtc': DateTime.now().toUtc().toIso8601String(),
@@ -219,7 +225,9 @@ Future<void> verify(
         check['screenshot'] = store.saveCapture(id, capture);
       }
       stderr.writeln(
-        '$name: ${check['outcome']} (${check['passed']} passed, ${check['failed']} failed, ${check['skipped']} skipped)',
+        debug
+            ? '$name: ${check['outcome']} (debug only)'
+            : '$name: ${check['outcome']} (${check['passed']} passed, ${check['failed']} failed, ${check['skipped']} skipped)',
       );
       store.save(run);
     }
@@ -230,6 +238,7 @@ Future<void> verify(
       'failed',
       'blocked',
       'skipped',
+      'detached',
       'passed',
     ].firstWhere(results.contains);
     run['cleanup'] = sandboxes.isEmpty ? 'not required' : 'sandbox exited';

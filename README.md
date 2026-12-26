@@ -47,6 +47,8 @@ Use the name from `journey list`. Add `--package NAME` for duplicate names. Omit
 
 The optional [pre-action target check](docs/execution.md#check-the-app-target-before-an-action) compares active client destinations, actor and tenant without granting access. The [access example](docs/execution.md#expired-session-wrong-actor-and-denied-action) distinguishes session expiry, wrong accounts and denied writes using a synthetic HTTP peer. The [layout overflow and outage examples](docs/execution.md#layout-overflow-and-outage-controls) exercise narrow layouts, connection refusal and a single explicit retry in the sandbox.
 
+For a scenario with a reviewed `_debug.dart` companion, use `appweval journey debug --scenario NAME` to [inspect and tap named widgets, check framework errors and hot reload](docs/tracing.md#interactive-linux-session). `detach` stops the private Linux app. A debug session is not a test result.
+
 Add `--trace` to `journey run` for a [step and request timeline](docs/tracing.md). Use `inspect --run RUN_ID` to compare an earlier failure with a clean rerun.
 
 The [debug function override](docs/execution.md#debug-only-function-override) tests a Flutter action against one synthetic JSON endpoint inside the sandbox. It does not expose the host or an appwlocal dashboard.

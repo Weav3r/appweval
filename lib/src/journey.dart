@@ -2,7 +2,12 @@ import 'dart:io';
 import 'config.dart';
 
 // Scenarios are existing integration_test files, never commands from YAML.
-typedef Journey = ({String package, String name, JourneySpec spec});
+typedef Journey = ({
+  String package,
+  String name,
+  JourneySpec spec,
+  String? debugTarget,
+});
 
 List<Journey> discoverJourneys(
   Map<String, Map> specs,
@@ -36,7 +41,14 @@ List<Journey> discoverJourneys(
           path.substring(0, path.length - '_test.dart'.length);
       if (name.isEmpty || !names.add(name)) block('Ambiguous journey scenario');
       final scenario = spec['journeys']?[name] as JourneySpec?;
+      final debug = test.replaceFirst(RegExp(r'_test\.dart$'), '_debug.dart');
+      final companion = '${dir.parent.path}/$debug';
       found.add((
+        debugTarget:
+            FileSystemEntity.typeSync(companion, followLinks: false) ==
+                FileSystemEntityType.file
+            ? debug
+            : null,
         package: entry.key,
         name: name,
         spec: scenario ?? JourneySpec.parse(test),

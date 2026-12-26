@@ -50,6 +50,7 @@ class Sandbox {
   ];
   final command = <String>[];
   final bool journey;
+  final bool debug;
   final JourneySpec? scenario;
   final SyntheticCapture? capture;
   final _hashes = <String>[];
@@ -98,6 +99,7 @@ class Sandbox {
     String? define,
     bool analyze = false,
     this.journey = false,
+    this.debug = false,
     this.scenario,
     this.capture,
   }) {
@@ -113,8 +115,14 @@ class Sandbox {
             define != null ||
             tests.length != 1 ||
             !tests.single.startsWith('integration_test/') ||
-            !tests.single.endsWith('_test.dart'))) {
+            !tests.single.endsWith(debug ? '_debug.dart' : '_test.dart'))) {
       block('Expected a single Flutter integration test');
+    }
+    if (debug &&
+        (!journey ||
+            capture != null ||
+            !File(local(base, tests.single)).existsSync())) {
+      block('Expected a reviewed debug companion');
     }
     if (Directory(sdk).resolveSymbolicLinksSync() != sdk)
       block('Expected a canonical installed SDK');
@@ -246,11 +254,16 @@ class Sandbox {
         ]);
         command.addAll([
           '$sdk/bin/cache/flutter_tools.snapshot',
-          'test',
+          debug ? 'run' : 'test',
           '--no-pub',
           '--machine',
           if (journey) ...['-d', 'linux'],
-          if (journey && scenario?.tracked == true)
+          if (debug) ...[
+            '--debug',
+            '--dart-define=APPWEVAL_DEBUG=true',
+            '--target',
+          ],
+          if (!debug && journey && scenario?.tracked == true)
             '--dart-define=APPWEVAL_STAGES=${scenario!.signature}',
           if (define != null) '--dart-define=$define',
           ...tests,
@@ -277,7 +290,9 @@ class Sandbox {
 
   List<String> launchArgs(String? traceRun) {
     if (traceRun == null) return args;
-    if (!journey || !RegExp(r'^\d{16}-[a-f0-9]{12}$').hasMatch(traceRun)) {
+    if (!journey ||
+        debug ||
+        !RegExp(r'^\d{16}-[a-f0-9]{12}$').hasMatch(traceRun)) {
       block('Invalid journey trace request');
     }
     // The single integration test is the final Flutter positional argument.

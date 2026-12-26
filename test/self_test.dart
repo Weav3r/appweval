@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'discovery.dart';
+import 'debug_session.dart';
 import 'journey_diagnostics.dart';
 import 'journey_stages.dart';
 import 'journey_target.dart';
@@ -15,6 +16,7 @@ void check(bool ok, String label) {
 Future<void> main(List<String> args) async {
   checkTargetPolicy();
   checkJourneyDiagnostics();
+  await checkDebugSession();
   checkJourneyTrace();
   checkSyntheticCapture();
   await checkJourneyStages();

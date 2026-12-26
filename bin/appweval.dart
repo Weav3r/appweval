@@ -124,6 +124,7 @@ Future<void> dispatch(
             'package': j.package,
             'scenario': j.name,
             'test': j.spec.test,
+            if (j.debugTarget != null) 'debugTarget': j.debugTarget!,
             'timeoutSeconds': j.spec.timeout ?? 120,
             if (j.spec.actors.isNotEmpty) 'declaredActors': j.spec.actors,
             'prerequisites': j.spec.prerequisites,
@@ -141,7 +142,12 @@ Future<void> dispatch(
     specs.removeWhere((key, _) => key != selected.package);
     specs[selected.package] = {
       ...specs[selected.package]!,
-      'tests': [selected.spec.test],
+      'tests': [
+        options['journey'] == 'debug'
+            ? selected.debugTarget ??
+                  block('Missing reviewed _debug.dart companion')
+            : selected.spec.test,
+      ],
       'selectedJourney': selected.spec,
     };
   }
@@ -189,7 +195,7 @@ const runtimeActions = {'up', 'status', 'invoke', 'down'};
 
 Map<String, String> parse(List<String> args) {
   const usage =
-      'Expected doctor, init --dry-run, journey list|run, plan, verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
+      'Expected doctor, init --dry-run, journey list|run|debug, plan, verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
   if (args.isEmpty ||
       ![
         'init',
@@ -205,7 +211,8 @@ Map<String, String> parse(List<String> args) {
   final action = args.first;
   final select = action == 'plan' || action == 'verify';
   final journey = action == 'journey';
-  if (journey && !const {'list', 'run'}.contains(args.elementAtOrNull(1)))
+  if (journey &&
+      !const {'list', 'run', 'debug'}.contains(args.elementAtOrNull(1)))
     block(usage);
   final requiredFlag = const {'init': '--dry-run', 'rerun': '--failed'}[action];
   final flags = {
@@ -236,11 +243,8 @@ Map<String, String> parse(List<String> args) {
           ],
           if (action == 'inspect') '--run',
           if (journey) '--package',
-          if (journey && args[1] == 'run') ...[
-            '--scenario',
-            '--timeout',
-            '--capture-synthetic',
-          ],
+          if (journey && args[1] != 'list') ...['--scenario', '--timeout'],
+          if (journey && args[1] == 'run') '--capture-synthetic',
           if (select) ...['--base', '--suite'],
           if (select || action == 'rerun') ...['--timeout', '--dart-define'],
         };
@@ -264,7 +268,7 @@ Map<String, String> parse(List<String> args) {
       !RegExp(r'^[a-z][a-z0-9_-]{0,31}$').hasMatch(capture)) {
     block('Expected a public synthetic capture name');
   }
-  if (journey && args[1] == 'run' && !options.containsKey('--scenario')) {
+  if (journey && args[1] != 'list' && !options.containsKey('--scenario')) {
     block('Supply --scenario NAME; use journey list to discover tests');
   }
   if (options.containsKey('--authenticated') &&

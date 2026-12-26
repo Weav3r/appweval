@@ -176,12 +176,20 @@ class Evidence {
         '# Offline checks: ${report['outcome']}\n\nRun `$id` at `${report['revision']}`. Cleanup: ${report['cleanup']}.\n\n',
       );
       for (final check in report['checks']) {
-        final counts = report['analyze'] == true
+        final counts = report['debug'] == true
+            ? 'debug only, not a test result'
+            : report['analyze'] == true
             ? 'analysis'
             : '${check['passed'] ?? 0} passed, ${check['failed'] ?? 0} failed, ${check['skipped'] ?? 0} skipped';
         summary.writeln(
           '- ${check['suite']}: ${check['outcome']} ($counts, ${check['durationMs'] ?? 0} ms) ${check['reason'] ?? ''}',
         );
+        final steps = check['debugSteps'];
+        if (steps is List) {
+          for (final step in steps) {
+            summary.writeln('  - ${step['action']}: ${step['state']}');
+          }
+        }
         final timeline = check['timeline'];
         if (timeline is Map) {
           summary.writeln(

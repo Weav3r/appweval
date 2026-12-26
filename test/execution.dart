@@ -243,10 +243,26 @@ packages:
     '$tree/lib/integration_test/sign-in_test.dart',
     'another integration test',
   );
+  const debug = [
+    'journey',
+    'debug',
+    '--package',
+    'client',
+    '--scenario',
+    'sign-in',
+  ];
+  final missing = await cli(debug, 2);
+  check(!missing.containsKey('run'), 'Missing debug companion launched');
+  put('$tree/integration_test/auth/login_debug.dart', 'debug only');
+  await cli([...debug, '--trace'], 2);
+  await cli([...debug, '--capture-synthetic', 'other'], 2);
   final list = await cli(['journey', 'list'], 0);
   check(
     list['journeys'].length == 2 &&
-        list['journeys'][0]['scenario'] == 'sign-in',
+        list['journeys'][0]['scenario'] == 'sign-in' &&
+        list['journeys'][0]['debugTarget'] ==
+            'integration_test/auth/login_debug.dart' &&
+        !list['journeys'][1].containsKey('debugTarget'),
     'journey discovery',
   );
   config.writeAsStringSync(

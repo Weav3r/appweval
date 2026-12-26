@@ -28,11 +28,36 @@ A response with `link: echoed-id` matched the request token, including the run I
 
 In a disposable copy of the [synthetic function example](execution.md#debug-only-function-override), make the handler return `(status: 503, body: {'ready': false})` instead of success. Run with `--trace`. Expect a matched 503, a passed tap, a failed wait for the ready state, and successful teardown. Note the failed run ID. Restore the original handler and relaunch. The matched response should now be 200 and the wait should pass. Inspect both runs by ID. The second test deliberately exercises error handling, so do not confuse its expected refusal with the first test's response.
 
+## Interactive Linux session
+
+`journey list` shows `debugTarget` when `integration_test/foo_test.dart` has a sibling `foo_debug.dart`. Review both before launch. The companion has its own `main()` and runs instead of the test. It must set up its own synthetic state. Scenario prerequisites, assertions and teardown do **not** run.
+
+For a working example, copy `function_debug.dart`, `journey_debug.dart`, `function_test.dart`, `journey_actions.dart`, `journey_function.dart` and `journey_stages.dart` from `templates/flutter/` into the integration tests of a disposable Linux Flutter package. Use the package's existing offline configuration and installed dependencies. Run from the checkout:
+
+```sh
+appweval journey debug --scenario function --timeout 180
+```
+
+After `debug: status ready`, type one command per line. Agents can keep stdin open and read responses from stderr. Stdout carries the final JSON report only.
+
+```text
+inspect check
+tap check
+inspect ready
+status
+detach
+```
+
+- Register up to 64 public finder aliases with `registerJourneyDebug` before `runApp`. Use lowercase letters, digits, `_` or `-`, starting with a letter (32 characters maximum). `inspect` checks uniqueness and center hit testing. `tap` sends a gesture only to a unique hittable match. It does not wait for async work or prove the callback succeeded. Inspect again to check the effect.
+- `status` reports the last observed `FlutterError.onError` category, or `ready` if none. It preserves the previous handler. It does not cover all isolate errors, and a reload does not clear it.
+- To try a repair, start with `_reply` returning 503 and `ready: false` in the disposable companion. Tap `check`, then `inspect failed`. Restore the 200 response and `ready: true` in the checkout. Type `reload`, then `tap failed` and `inspect ready`. Flutter can accept a reload without updating an existing closure or rerunning `main()`. Check the result and confirm with a fresh launch and `journey run --scenario function --trace`.
+- `detach` or stdin EOF stops the owned app and exits the sandbox. Exit 0 and `detached` mean the session closed normally, **not** that any test passed. `inspect --run RUN_ID` shows `debugSteps` without target names. The revision and input fingerprint describe launch, not later edits. The session deadline includes compilation. Input is limited to 8 KiB and 63 commands plus detach.
+
 ## Driver review and remaining limits
 
 - **Linux:** the existing Flutter integration binding drives input and semantics, exposes pending exceptions and supports explicit widget capture. It works in the private desktop without a host management port. Route changes need a consumer assertion or observer; the binding does not infer navigation from a tap.
 - **Dart MCP:** a sandboxed SDK 3.11.0 `initialize` and `tools/list` probe advertised launch, stop, runtime errors, widget inspection, Flutter driver, reload and restart. Discovery is not a working attach session. The server also offers unrelated project tools. Do not give the app a general MCP endpoint or retain protocol logs.
-- **VM service and Flutter tooling:** the installed SDK has isolate inspection, reload and attach APIs. A service URI can confer debugger access. Do not accept arbitrary URIs or expose one in reports. A future interactive session must limit access to its own sandbox, handle teardown and confirm any reload fix with a clean launch.
+- **Flutter tooling:** `journey debug` uses the app ID from its own sandboxed `flutter run --machine`, one debug-only service extension, `LiveWidgetController`, hot reload and stop. No external attach, restart, raw daemon commands or service URIs. Route and semantics inspection, text entry and screenshots remain outside this session protocol.
 - **Web and devices:** browser automation cannot inspect a native GTK window. Chrome, Android and iOS drivers have not been validated. No fallback to browser or widget tests is implied.
 
 Interactive attach, live reload and cross-service tracing are not implemented by `--trace`.

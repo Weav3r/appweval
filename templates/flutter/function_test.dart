@@ -28,7 +28,7 @@ void main() {
         },
       },
       body: () async {
-        await tester.pumpWidget(_screen(function!.invoke));
+        await tester.pumpWidget(functionScreen(function!.invoke));
         await ui.tap(find.text('Check'));
         await ui.waitFor(find.text('Ready'));
       },
@@ -105,14 +105,14 @@ void main() {
 }
 
 // In a consumer, inject the callback through the existing test entry point.
-Widget _screen(Future<JourneyReply> Function(Object?) invoke) {
+Widget functionScreen(Future<JourneyReply> Function(Object?) invoke) {
   var label = 'Check';
   return MaterialApp(
     home: Scaffold(
       body: Center(
         child: StatefulBuilder(
           builder: (context, update) => TextButton(
-            onPressed: label == 'Check'
+            onPressed: label == 'Check' || label == 'Failed'
                 ? () async {
                     update(() => label = 'Pending');
                     final reply = await invoke({'action': 'check'});

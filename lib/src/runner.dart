@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'sandbox.dart';
+import 'debug_session.dart';
 import 'journey_evidence.dart';
 import 'journey_trace.dart';
 import 'synthetic_capture.dart';
@@ -178,13 +179,34 @@ class Runner {
       includeParentEnvironment: false,
     );
     _active = child;
-    unawaited(child.stdin.close());
+    if (!sandbox.debug) unawaited(child.stdin.close());
     String? stopped;
     void stop(String cause) {
       stopped ??= cause;
       child.kill(ProcessSignal.sigkill);
     }
 
+    final session = sandbox.debug
+        ? DebugSession(
+            stdin,
+            (message) {
+              try {
+                child.stdin.writeln(message);
+              } on StateError {
+                stop('Debug channel closed');
+              }
+            },
+            stderr.writeln,
+            stop,
+          )
+        : null;
+    if (session != null) {
+      unawaited(
+        child.stdin.done.catchError((Object _) {
+          stop('Debug channel closed');
+        }),
+      );
+    }
     if (cancelled) stop('cancelled');
     final timer = Timer(timeout, () => stop('timeout'));
     var bytes = 0;
@@ -202,7 +224,7 @@ class Runner {
     final out = bounded(child.stdout)
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .forEach(events.line);
+        .forEach(session?.line ?? events.line);
     final err = bounded(child.stderr)
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
@@ -217,17 +239,26 @@ class Runner {
       await Future.wait([out, err]);
       if (sandbox.journey && code == 125)
         stopped ??= 'Headless display unavailable';
+      final reason = cancelled ? 'cancelled' : stopped;
       return {
-        ...events.result(
-          code,
-          stopped: cancelled ? 'cancelled' : stopped,
-          analyze: analyze,
-        ),
+        ...?session?.result(code, reason),
+        if (session == null)
+          ...events.result(code, stopped: reason, analyze: analyze),
         'durationMs': watch.elapsedMilliseconds,
       };
     } finally {
       timer.cancel();
       _active = null;
+      if (session != null) {
+        await session.close();
+        // A cancelled sandbox may already have closed the pipe. The done
+        // listener above handles channel failures while the child is alive.
+        try {
+          await child.stdin.close();
+        } on IOException {
+          // Preserve the recorded process outcome.
+        }
+      }
     }
   }
 }
