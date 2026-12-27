@@ -1,5 +1,7 @@
 {
   "project": "Task board",
+  "repository": "appweval",
+  "folder": "examples/task_board",
   "configHash": "5d168ad200472466612ade8d8e6fa76997738dd1a7df715a8a29263cba7110b4",
   "checks": [
     {

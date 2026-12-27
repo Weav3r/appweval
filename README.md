@@ -110,15 +110,17 @@ Use `appweval inspect --last --summary` or `appweval inspect --run ID --summary`
 
 This is the last saved state, not a heartbeat. `running` on a check means it started; an unfinished journal retains `interrupted` until finalized. During a check, the runner samples changes in test counts and bounded trace events once per second. For traced UI actions the summary reports the first failing action if available, otherwise the last recorded one, without input values or widget labels. Sandbox exit is not proof of backend cleanup. Use ordinary `inspect` privately for details. This option alone starts no server.
 
-To follow a run locally, compile the current CLI to `.dart_tool/appweval` and use the reviewed appwlocal `appweval/monitor` branch (`71cd409` or compatible). Start the monitor before the tests, from the trusted toolkit checkout:
+To follow a run locally, compile the current CLI to `.dart_tool/appweval` and use the reviewed appwlocal `appweval/monitor` branch (`06b42e3` or compatible). Start the monitor before the tests, from the trusted toolkit checkout:
 
 ```bash
 tools/monitor "$PWD" --config examples/task-board.yaml | \
-  APPWLOCAL_MONITOR_CONTEXT="$PWD/examples/task-board.monitor.json" \
+  APPWLOCAL_MONITOR_WORKTREE="$PWD" APPWLOCAL_MONITOR_CONTEXT="$PWD/examples/task-board.monitor.json" \
   node .dart_tool/appwlocal-monitor/server.mjs --monitor 0
 ```
 
 Open the printed loopback URL. In a second terminal run `tools/ci consumer "$PWD" --config examples/task-board.yaml`. For another project use its absolute worktree and the same `--config` and `--link` as its checks. The feed polls the latest saved journal every two seconds. It can miss intermediate states and short runs. The last eight observed runs are held in memory. Select a run to pin its summary, or choose **Follow latest**. The feed indicator measures recent snapshots, not test liveness. Ctrl+C stops the pipeline.
+
+`APPWLOCAL_MONITOR_WORKTREE` opts into displaying the selected worktree locally. Set it to the same checkout as the feed. The monitor matches the canonical path hash before showing `~/…` (just the folder name outside home). Omit it if folder names are sensitive. The context file can also name the repository and the app folder relative to the worktree.
 
 For meaningful labels, supply a trusted description file like [the Task board example](examples/task-board.monitor.json). Use only public text. Pin `configHash` to the SHA-256 of the reviewed config. Each label matches a suite, `mode` (default `tests`), optional `scenario` and exact `define` override. The feed sends an opaque selection digest, never those raw inputs. Review the labels when the config or test intent changes. Without a match, the dashboard shows generic test types. Descriptions explain the intended checks; they do not attest to the result.
 
