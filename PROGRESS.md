@@ -684,3 +684,8 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 - Recorded the reuse tenet in `AGENTS.md`, the README and decision 003. `function list` uses Git inventory and existing checkout and local-path checks. It reads one selected modern or legacy manifest and only the relevant function include. No dashboard, build, login or deployment. Supervised commands still refuse legacy bases.
 - Both reviewed appwlocal sample manifests returned the expected runtime and existing entrypoint (Go 1.23, Dart 3.5). The toolkit example returned an empty inventory. Source and compiled tests covered isolated worktrees, explicit selection, protected legacy refusal, malformed input, duplicate IDs, includes, traversal, symlinks, redaction and unchanged fixture snapshots. Full `tools/ci` passed (72 files), and the local CLI was rebuilt.
 - Next: select required function IDs from an explicit inventory. Runtime authorization, freshness and owned invocation remain separate. No consumer or live resource changes.
+
+## Phase 3 follow-up: function selection
+
+- `plan --functions ID,ID` reuses the manifest inventory, preserves request order and reports per-ID source and entrypoint blockers without starting anything. Tested malformed and duplicate selectors, case-sensitive lookup, missing files, ambiguous manifests, included definitions, mixed valid and invalid requests, and rejection of suite flags.
+- Full `tools/ci` passed (72 files, source and compiled tests). Rebuilt the local CLI and planned both appwlocal example functions separately (Go 1.23 and Dart 3.5), with no blockers. No runtime or live operations. Next: match the exact workspace and selected IDs through appwlocal state, keeping execution approval separate.

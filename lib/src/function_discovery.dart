@@ -3,12 +3,22 @@ import 'dart:io';
 import 'changes.dart';
 import 'config.dart';
 
-// Inventory only. Never register a workspace or read deployment credentials.
+final _functionId = RegExp(r'^[A-Za-z0-9_][A-Za-z0-9._-]{0,35}$');
+
+// Read-only. Never register a workspace or read deployment credentials.
 Future<void> discoverFunctions(
   String root,
   String? selected,
-  Map<String, Object> report,
-) async {
+  Map<String, Object> report, {
+  String? ids,
+}) async {
+  final requested = ids?.split(',');
+  if (requested != null &&
+      (requested.length > 512 ||
+          !requested.every(_functionId.hasMatch) ||
+          requested.toSet().length != requested.length)) {
+    block('Invalid or duplicate function ID selection');
+  }
   final names = (await gitCommand(root, [
     'ls-files',
     '--cached',
@@ -19,7 +29,9 @@ Future<void> discoverFunctions(
     ':(glob)**/appwrite.config.json',
     ':(glob)**/appwrite.json',
   ])).split('\x00').where((p) => p.isNotEmpty).toSet().toList()..sort();
-  report['scope'] = 'offline-function-inventory';
+  report['scope'] = requested == null
+      ? 'offline-function-inventory'
+      : 'offline-function-plan';
   if (names.isEmpty) block('No Appwrite manifest in this worktree');
   if (selected == null && names.length != 1) {
     report['manifests'] = names;
@@ -50,14 +62,11 @@ Future<void> discoverFunctions(
   }
   if (rows is! List || rows.length > 512)
     block('Expected at most 512 function definitions');
-  final seen = <String>{};
-  final functions = <Map<String, Object>>[];
+  final functions = <String, Map<String, Object>>{};
   for (final row in rows) {
     if (row is! Map) block('Invalid function definition');
     final id = row[r'$id'];
-    if (id is! String ||
-        !RegExp(r'^[A-Za-z0-9_][A-Za-z0-9._-]{0,35}$').hasMatch(id) ||
-        !seen.add(id))
+    if (id is! String || !_functionId.hasMatch(id) || functions.containsKey(id))
       block('Missing, invalid or duplicate function ID');
     final name = row['name'] ?? id;
     final runtime = row['runtime'];
@@ -71,7 +80,7 @@ Future<void> discoverFunctions(
     final source = local(dir, path);
     final entry = row['entrypoint'];
     final file = entry == null || entry == '' ? null : appwriteRelative(entry);
-    functions.add({
+    functions[id] = {
       'id': id,
       'name': name,
       'runtime': runtime,
@@ -84,8 +93,28 @@ Future<void> discoverFunctions(
       'hasBuildCommand':
           row['commands'] is String &&
           (row['commands'] as String).trim().isNotEmpty,
-    });
+    };
   }
   report['manifest'] = manifest;
-  report['functions'] = functions;
+  if (requested == null) {
+    report['functions'] = functions.values.toList();
+    return;
+  }
+  final plan = <Map<String, Object>>[];
+  for (final id in requested) {
+    final fn = functions[id];
+    final blockers = <String>[
+      if (fn == null)
+        'Unknown function ID'
+      else if (fn['sourcePresent'] != true)
+        'Missing source directory'
+      else if (fn['entrypointPresent'] == false)
+        'Missing declared entrypoint',
+    ];
+    plan.add({'id': id, ...?fn, 'blockers': blockers});
+    if (blockers.isNotEmpty) exitCode = 2;
+  }
+  report['plan'] = plan;
+  report['effects'] =
+      'Offline source checks only. No builds, starts or invocations.';
 }

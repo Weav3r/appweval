@@ -114,6 +114,25 @@ packages:
       found['entrypointPresent'] != true ||
       found['hasBuildCommand'] != true)
     throw StateError('Wrong function inventory');
+  const plan = ['plan', '--functions'];
+  const invoice = [...plan, 'invoice'];
+  await run(invoice, code: 0, reason: 'offline-function-plan');
+  for (final invalid in [
+    'invoice,invoice',
+    'invoice,',
+    ',invoice',
+    '../invoice',
+  ]) {
+    await run([...plan, invalid], reason: 'Invalid or duplicate');
+  }
+  await run([...plan, 'Invoice'], reason: 'Unknown function ID');
+  await run([...invoice, '--suite', 'sample'], reason: 'separately');
+  await run([
+    'plan',
+    '--manifest',
+    'ops/appwrite.config.json',
+  ], reason: 'with --functions');
+  await run(['verify', '--functions', 'invoice']);
   final legacy = put(
     '$tree/appwrite.json',
     jsonEncode({
@@ -121,6 +140,13 @@ packages:
     }),
   );
   await run(list, reason: 'Multiple Appwrite');
+  await run(invoice, reason: 'Multiple Appwrite');
+  await run([
+    ...invoice,
+    '--manifest',
+    'appwrite.json',
+  ], reason: 'Missing source directory');
+  await run([...invoice, '--manifest', 'ops/appwrite.config.json'], code: 0);
   final old = await run([...list, '--manifest', 'appwrite.json'], code: 0);
   if (old['functions'].single['sourcePresent'] != false)
     throw StateError('Wrong manifest root');
@@ -138,6 +164,24 @@ packages:
   );
   if ((await run(list, code: 0))['functions'].length != 2)
     throw StateError('Missing included function');
+  final pair = await run([...plan, 'other,invoice'], code: 0);
+  if (pair['plan'].map((f) => f['id']).join(',') != 'other,invoice')
+    throw StateError('Selection reordered');
+  resource.writeAsStringSync(
+    jsonEncode([
+      fn,
+      {...fn, r'$id': 'other', 'entrypoint': 'missing.dart'},
+    ]),
+  );
+  final single = await run(invoice, code: 0);
+  if (single['plan'].single['id'] != 'invoice')
+    throw StateError('Unexpected selection');
+  final partial = await run([
+    ...plan,
+    'invoice,other,unknown',
+  ], reason: 'Missing declared entrypoint');
+  if (partial['plan'].last['blockers'].single != 'Unknown function ID')
+    throw StateError('Missing blocker');
   resource.writeAsStringSync(jsonEncode([fn, fn]));
   await run(list, reason: 'duplicate');
   resource.writeAsStringSync(

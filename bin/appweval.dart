@@ -73,8 +73,13 @@ Future<void> dispatch(
       block('Worktree does not belong to project');
   }
   final root = selected['root']!;
-  if (action == 'function') {
-    await discoverFunctions(root, options['--manifest'], report);
+  if (action == 'function' || options.containsKey('--functions')) {
+    await discoverFunctions(
+      root,
+      options['--manifest'],
+      report,
+      ids: options['--functions'],
+    );
     return;
   }
   final config = local(root, '.appweval/config.yaml');
@@ -201,7 +206,7 @@ const runtimeActions = {'up', 'status', 'invoke', 'down'};
 
 Map<String, String> parse(List<String> args) {
   const usage =
-      'Expected doctor, init --dry-run, function list [--manifest PATH], journey list|run|debug, plan, verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
+      'Expected doctor, init --dry-run, function list [--manifest PATH], journey list|run|debug, plan [--functions IDS [--manifest PATH]], verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
   if (args.isEmpty ||
       ![
         'init',
@@ -244,7 +249,8 @@ Map<String, String> parse(List<String> args) {
           '--worktree',
           '--profile',
           '--project',
-          if (functions) '--manifest',
+          if (functions || action == 'plan') '--manifest',
+          if (action == 'plan') '--functions',
           if (action != 'init' && !functions) ...['--config', '--link'],
           if (action == 'doctor') ...[
             '--appwlocal',
@@ -273,6 +279,24 @@ Map<String, String> parse(List<String> args) {
     } else {
       block(usage);
     }
+  }
+  if (action == 'plan' &&
+      options.containsKey('--manifest') &&
+      !options.containsKey('--functions')) {
+    block('Use --manifest with --functions');
+  }
+  if (options.containsKey('--functions') &&
+      options.keys.any(
+        (key) => !const {
+          '--functions',
+          '--manifest',
+          '--worktree',
+          '--project',
+          '--profile',
+          '--json',
+        }.contains(key),
+      )) {
+    block('Plan functions separately from test suites');
   }
   final capture = options['--capture-synthetic'];
   if (capture != null &&

@@ -72,6 +72,15 @@ Discovery uses Git to find tracked and non-ignored untracked `appwrite.config.js
 
 The selected manifest can supply `functions` inline or via a local `includes.functions` JSON array. Paths are relative to the manifest directory, entrypoints to the function directory. Linked paths, traversal and duplicate IDs are refused. The local inventory shows ID, name, runtime, path, source and declared entrypoint presence, and whether a build command exists. Keep this metadata private. Commands, variables and project settings are not printed. Missing source is reported, not repaired. Listing a function neither authorizes it nor proves it can run.
 
+### Select functions by ID
+
+```bash
+.dart_tool/appweval plan --worktree /absolute/path/to/project \
+  --manifest appwrite/appwrite.config.json --functions phoenix,pdf-worker
+```
+
+Use exact, case-sensitive `$id` values from `function list`, separated by commas without spaces. Omit `--manifest` if discovery finds one manifest. This is a standalone offline plan, not a test suite selection. It needs no YAML and cannot be combined with suite flags. The `plan` array preserves request order and gives each ID its own `blockers`. Unknown IDs, missing source directories or missing declared entrypoints block the plan (exit 2). Empty, malformed and duplicate IDs are refused. A pass does not establish runtime readiness or authorize execution.
+
 ## Synthetic functions
 
 `up`, `status`, `invoke` and `down` support two pinned examples on a dedicated appwlocal dashboard. See [setup, safety and smoke tests](docs/appwlocal.md). These commands are separate from sandboxed `verify`.
