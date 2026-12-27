@@ -106,14 +106,13 @@ class RunnerFault implements Exception {
   RunnerFault(this.message);
 }
 
-class Dashboard {
+class DashboardApi {
   final String origin;
-  final Example example;
   final Duration timeout;
   final client = HttpClient()..findProxy = (_) => 'DIRECT';
   final output = <String, Object>{};
   late String workspace;
-  Dashboard(this.origin, this.example, this.timeout) {
+  DashboardApi(this.origin, this.timeout) {
     final uri = Uri.tryParse(origin);
     if (uri == null ||
         !RegExp(r'^http://127\.0\.0\.1:[1-9][0-9]{0,4}$').hasMatch(origin) ||
@@ -132,9 +131,7 @@ class Dashboard {
       if (post != null) {
         request.headers.set('Origin', origin);
         request.headers.contentType = ContentType.json;
-        request.write(
-          jsonEncode({'workspace': workspace, 'id': example.id, ...post}),
-        );
+        request.write(jsonEncode(post));
       }
       final response = await request.close();
       final bytes = <int>[];
@@ -168,13 +165,13 @@ class Dashboard {
     return send().timeout(timeout);
   }
 
-  Future<Map> state() async {
+  Future<Map> workspaceState(String root, {String? function}) async {
     final overview = await api('state');
     final list = overview['workspaces'];
     if (list is! List ||
         list.length != 1 ||
         list.single is! Map ||
-        list.single['project'] != example.root ||
+        list.single['project'] != root ||
         list.single['error'] != null)
       block('Expected one exact, dedicated workspace');
     final key = list.single['id'];
@@ -184,15 +181,34 @@ class Dashboard {
       block('Dashboard workspace changed');
     workspace = key;
     output['workspace'] = key;
-    final detail = (await api(
-      'state?workspace=$key&function=${example.id}',
-    ))['workspace'];
+    final focus = function == null ? '' : '&function=$function';
+    final detail = (await api('state?workspace=$key$focus'))['workspace'];
     if (detail is! Map ||
         detail['id'] != key ||
-        detail['project'] != example.root ||
-        detail['projectId'] != null ||
-        detail['error'] != null)
+        detail['project'] != root ||
+        detail['error'] != null) {
       block('Unexpected dashboard target');
+    }
+    return detail;
+  }
+}
+
+class Dashboard extends DashboardApi {
+  final Example example;
+  Dashboard(String origin, this.example, Duration timeout)
+    : super(origin, timeout);
+
+  @override
+  Future<Map> api(String route, {Map? post}) => super.api(
+    route,
+    post: post == null
+        ? null
+        : {'workspace': workspace, 'id': example.id, ...post},
+  );
+
+  Future<Map> state() async {
+    final detail = await workspaceState(example.root, function: example.id);
+    if (detail['projectId'] != null) block('Unexpected dashboard target');
     final functions = detail['functions'];
     if (functions is! List || functions.length != 1 || functions.single is! Map)
       block('Ambiguous dashboard function');

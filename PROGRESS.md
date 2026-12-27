@@ -689,3 +689,8 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 
 - `plan --functions ID,ID` reuses the manifest inventory, preserves request order and reports per-ID source and entrypoint blockers without starting anything. Tested malformed and duplicate selectors, case-sensitive lookup, missing files, ambiguous manifests, included definitions, mixed valid and invalid requests, and rejection of suite flags.
 - Full `tools/ci` passed (72 files, source and compiled tests). Rebuilt the local CLI and planned both appwlocal example functions separately (Go 1.23 and Dart 3.5), with no blockers. No runtime or live operations. Next: match the exact workspace and selected IDs through appwlocal state, keeping execution approval separate.
+
+## Phase 3 follow-up: read-only workspace matching
+
+- `plan --functions ... --origin ...` reuses appwlocal state reads. Verified two selected IDs in order out of three functions on a disposable real dashboard. No functions started. Entrypoints are checked locally because the API omits them. No runtime or endpoint verification is implied.
+- Source and compiled tests verified GET-only requests, local refusal before network access, workspace drift, project mismatch, missing and duplicate IDs, and runtime/path mismatches. The initial source command timed out at 55 seconds; full `tools/ci` passed with a longer allowance. `node test/appwlocal_contract.mjs` passed. Next: require independent execution approval and freshness evidence before starting any selected consumer function.

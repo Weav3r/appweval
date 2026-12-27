@@ -167,6 +167,71 @@ packages:
   final pair = await run([...plan, 'other,invoice'], code: 0);
   if (pair['plan'].map((f) => f['id']).join(',') != 'other,invoice')
     throw StateError('Selection reordered');
+  await run([
+    ...invoice,
+    '--origin',
+    'https://example.invalid',
+  ], reason: 'loopback');
+  await run([
+    'plan',
+    '--origin',
+    'http://127.0.0.1:4173',
+  ], reason: 'with --functions');
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final origin = 'http://127.0.0.1:${server.port}';
+  final match = [...plan, 'other,invoice', '--origin', origin];
+  final row = {'id': 'invoice', 'path': './service', 'runtime': 'dart-3.11'};
+  final workspace = <String, Object>{'id': '3', 'project': '$tree/ops'};
+  final detail = <String, Object>{
+    ...workspace,
+    'logs': 'secret-canary',
+    'functions': [
+      row,
+      {...row, 'id': 'other'},
+    ],
+  };
+  final requests = <String>[];
+  server.listen((req) async {
+    requests.add('${req.method} ${req.uri}');
+    req.response.write(
+      jsonEncode(
+        req.uri.hasQuery
+            ? {'workspace': detail}
+            : {
+                'workspaces': [workspace],
+              },
+      ),
+    );
+    await req.response.close();
+  });
+  try {
+    await run([...plan, 'missing', '--origin', origin]);
+    final matched = await run(match, code: 0);
+    if (matched['workspace'] != '3' ||
+        !matched['plan'].every((f) => f['dashboardMatched'] == true) ||
+        requests.join(',') != 'GET /api/state,GET /api/state?workspace=3')
+      throw StateError('Unexpected dashboard plan');
+    detail['projectId'] = 'secret-canary';
+    await run(match, reason: 'inventory mismatch');
+    detail.remove('projectId');
+    detail['functions'] = [row, row];
+    await run(match, reason: 'ambiguous dashboard function');
+    detail['functions'] = [
+      {...row, 'runtime': 'go-1.23'},
+      {...row, 'id': 'other', 'path': 'other'},
+    ];
+    await run(match, reason: 'definition mismatch');
+    detail['project'] = tree;
+    await run(match, reason: 'Unexpected dashboard target');
+    workspace['project'] = tree;
+    await run(match, reason: 'dedicated workspace');
+    if (requests.any(
+      (s) => !['GET /api/state', 'GET /api/state?workspace=3'].contains(s),
+    ))
+      throw StateError('Unexpected dashboard request');
+  } finally {
+    await server.close(force: true);
+  }
   resource.writeAsStringSync(
     jsonEncode([
       fn,

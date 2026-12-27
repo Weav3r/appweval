@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'appwlocal.dart';
 import 'dart:io';
 import 'changes.dart';
 import 'config.dart';
@@ -11,6 +13,7 @@ Future<void> discoverFunctions(
   String? selected,
   Map<String, Object> report, {
   String? ids,
+  String? origin,
 }) async {
   final requested = ids?.split(',');
   if (requested != null &&
@@ -117,4 +120,51 @@ Future<void> discoverFunctions(
   report['plan'] = plan;
   report['effects'] =
       'Offline source checks only. No builds, starts or invocations.';
+  if (origin == null || exitCode != 0) return;
+  report['scope'] = 'loopback-function-plan';
+  report['effects'] =
+      'Read appwlocal state only. No builds, starts or invocations.';
+  if (base.endsWith('/appwrite.json') &&
+      FileSystemEntity.typeSync(
+            '$dir/appwrite.config.json',
+            followLinks: false,
+          ) !=
+          FileSystemEntityType.notFound) {
+    block('appwlocal prefers appwrite.config.json in this directory');
+  }
+  final dashboard = DashboardApi(origin, const Duration(seconds: 5));
+  try {
+    final detail = await dashboard.workspaceState(dir);
+    final remote = detail['functions'];
+    if (detail['projectId'] != config['projectId'] ||
+        remote is! List ||
+        remote.any((f) => f is! Map || f['id'] is! String)) {
+      block('Dashboard project or function inventory mismatch');
+    }
+    report['workspace'] = dashboard.workspace;
+    for (final item in plan) {
+      final matches = remote.where((f) => f['id'] == item['id']).toList();
+      final blockers = item['blockers'] as List<String>;
+      if (matches.length != 1) {
+        blockers.add('Missing or ambiguous dashboard function');
+      } else {
+        final fn = matches.single as Map;
+        if (fn['runtime'] != item['runtime'] ||
+            appwriteRelative(fn['path'], root: true) != item['path'] ||
+            (fn['entrypoint'] != null &&
+                fn['entrypoint'] != '' &&
+                appwriteRelative(fn['entrypoint']) != item['entrypoint'])) {
+          blockers.add('Dashboard function definition mismatch');
+        }
+      }
+      item['dashboardMatched'] = blockers.isEmpty;
+      if (blockers.isNotEmpty) exitCode = 2;
+    }
+  } on TimeoutException {
+    throw RunnerFault('Dashboard state timeout');
+  } on IOException {
+    throw RunnerFault('Dashboard state unavailable');
+  } finally {
+    dashboard.client.close(force: true);
+  }
 }

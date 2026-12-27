@@ -79,6 +79,7 @@ Future<void> dispatch(
       options['--manifest'],
       report,
       ids: options['--functions'],
+      origin: options['--origin'],
     );
     return;
   }
@@ -206,7 +207,7 @@ const runtimeActions = {'up', 'status', 'invoke', 'down'};
 
 Map<String, String> parse(List<String> args) {
   const usage =
-      'Expected doctor, init --dry-run, function list [--manifest PATH], journey list|run|debug, plan [--functions IDS [--manifest PATH]], verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
+      'Expected doctor, init --dry-run, function list [--manifest PATH], journey list|run|debug, plan [--functions IDS [--manifest PATH] [--origin URL]], verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
   if (args.isEmpty ||
       ![
         'init',
@@ -250,7 +251,7 @@ Map<String, String> parse(List<String> args) {
           '--profile',
           '--project',
           if (functions || action == 'plan') '--manifest',
-          if (action == 'plan') '--functions',
+          if (action == 'plan') ...['--functions', '--origin'],
           if (action != 'init' && !functions) ...['--config', '--link'],
           if (action == 'doctor') ...[
             '--appwlocal',
@@ -281,15 +282,16 @@ Map<String, String> parse(List<String> args) {
     }
   }
   if (action == 'plan' &&
-      options.containsKey('--manifest') &&
+      (options.containsKey('--manifest') || options.containsKey('--origin')) &&
       !options.containsKey('--functions')) {
-    block('Use --manifest with --functions');
+    block('Use --manifest or --origin with --functions');
   }
   if (options.containsKey('--functions') &&
       options.keys.any(
         (key) => !const {
           '--functions',
           '--manifest',
+          '--origin',
           '--worktree',
           '--project',
           '--profile',

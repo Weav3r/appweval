@@ -81,6 +81,18 @@ The selected manifest can supply `functions` inline or via a local `includes.fun
 
 Use exact, case-sensitive `$id` values from `function list`, separated by commas without spaces. Omit `--manifest` if discovery finds one manifest. This is a standalone offline plan, not a test suite selection. It needs no YAML and cannot be combined with suite flags. The `plan` array preserves request order and gives each ID its own `blockers`. Unknown IDs, missing source directories or missing declared entrypoints block the plan (exit 2). Empty, malformed and duplicate IDs are refused. A pass does not establish runtime readiness or authorize execution.
 
+### Match a dedicated appwlocal workspace
+
+```bash
+.dart_tool/appweval plan --worktree /absolute/path/to/project \
+  --manifest appwrite/appwrite.config.json --functions phoenix,pdf-worker \
+  --origin http://127.0.0.1:4173
+```
+
+Omit `--origin` to stay offline. With it, a successful local selection triggers two read-only requests to the specified dedicated loopback dashboard: `GET /api/state` and `GET /api/state?workspace=ID`. The only workspace must point to the manifest directory. Its ID, path and configured project ID must agree. Each requested function must match once by ID, source path and runtime. Other functions are ignored. If both manifest names exist in the directory, use the modern one, as appwlocal does.
+
+`dashboardMatched` describes metadata only. The current API omits entrypoints, so those are checked on disk only. This does not verify the running build, credentials, endpoint, ownership or readiness. No workspace registration, function start or invocation occurs. A mismatch blocks the plan (2); an unavailable dashboard is an infrastructure error (3).
+
 ## Synthetic functions
 
 `up`, `status`, `invoke` and `down` support two pinned examples on a dedicated appwlocal dashboard. See [setup, safety and smoke tests](docs/appwlocal.md). These commands are separate from sandboxed `verify`.
