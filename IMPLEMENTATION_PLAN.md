@@ -270,7 +270,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 - [x] Expose sanitized summaries through opt-in [read-only local appwlocal monitoring](README.md#read-only-monitoring-snapshot): reviewed project and suite descriptions, worktree tags, sampled counts and traced actions, bounded assertion diagnostics, links to recent snapshots and sandbox cleanup. Remote monitoring is opt-in; actual phone access remains unverified.
 - [x] Implement opt-in retry and cancellation for one approved offline suite with session ownership, plan checks, a selected controller and local audit. Verify on loopback.
-- [ ] Verify Tailscale authentication and authorization across devices, including phone controls and a read-only peer. Review tailnet restrictions. No arbitrary shell execution, raw archives or filesystem browsing.
+- [x] Verify retry and cancellation from the selected phone over Tailscale, including audit history and sandbox exit.
+- [ ] Verify read-only access from a second tailnet peer and review tailnet restrictions. No arbitrary shell execution, raw archives or filesystem browsing.
 - [x] Add [local toolkit CI](README.md#local-ci) for unit tests, fake API contracts, redaction, schema compatibility and cancellation. Run consumer checks separately, starting with offline Flutter and function tests. Record baseline failures explicitly. Remote CI remains deferred.
 - [ ] Use protected runners for live tests, least-privilege credentials, concurrency limits and expiring evidence. Never expose test credentials to untrusted pull-request code.
 

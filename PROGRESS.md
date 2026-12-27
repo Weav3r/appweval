@@ -654,3 +654,8 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 - Isolated appwlocal `41f7c91` adds selected-peer controls without changing either read-only CLI mode. The toolkit launches one pinned offline suite, limits retries to three and records session actions and parent attempts privately. Updated both READMEs, API and security guidance after approval.
 - Desktop checks passed: toolkit CI, isolated appwlocal 25/25, and `node test/controlled_monitor.mjs`. The deliberate two-versus-one receipt failure was retried, the retry cancelled and sandbox exit confirmed. Wrong peer, origin, stale attempt, duplicate action and plan drift were refused. Preview showed the deliberate failure with retry available.
 - After approval all seven focused monitor tests passed again. This session cannot reach the Tailscale daemon or desktop and `tools/ci` stopped because Dart is not on PATH. No phone control session started here. Next: on the host, confirm the phone address, stop the owned read-only listener if still active, launch [controlled mode](README.md#retry-or-cancel-one-offline-suite), and verify phone actions and viewer isolation across devices.
+
+## Phase 9: phone controls verified
+
+- The user confirmed the selected Android phone worked over Tailscale. The session audit linked the deliberate receipt failure to two retries. The first reproduced the failure. The second received cancellation and finalized as cancelled. Independent `inspect --summary` for `1798389600635804-284dbe7c387a` returned 130 and `sandbox exited`.
+- The desktop received summaries without controls. Next: verify a second remote tailnet peer can view results but cannot act. The desktop observation and loopback refusal test do not establish that remote check.
