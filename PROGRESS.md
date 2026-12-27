@@ -648,3 +648,9 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 
 - The desktop session now has the Tailscale daemon, display, dependency cache and Bubblewrap. Launched the read-only Task board monitor. The CLI and `tailscale0` addresses matched. Port 4174 listened only on that address. The browser launch reported no error. The host received HTTP 200 and a fresh snapshot of the previous 29 passing simulated tests, without the worktree path.
 - All required toolkit CI checks passed and the isolated appwlocal suite passed 24/24 without skips. Next gate: confirm the dashboard loads from the phone. A same-host request does not prove cross-device access or tailnet policy enforcement.
+
+## Phase 9: approved offline controls
+
+- Isolated appwlocal `41f7c91` adds selected-peer controls without changing either read-only CLI mode. The toolkit launches one pinned offline suite, limits retries to three and records session actions and parent attempts privately. Updated both READMEs, API and security guidance after approval.
+- Desktop checks passed: toolkit CI, isolated appwlocal 25/25, and `node test/controlled_monitor.mjs`. The deliberate two-versus-one receipt failure was retried, the retry cancelled and sandbox exit confirmed. Wrong peer, origin, stale attempt, duplicate action and plan drift were refused. Preview showed the deliberate failure with retry available.
+- After approval all seven focused monitor tests passed again. This session cannot reach the Tailscale daemon or desktop and `tools/ci` stopped because Dart is not on PATH. No phone control session started here. Next: on the host, confirm the phone address, stop the owned read-only listener if still active, launch [controlled mode](README.md#retry-or-cancel-one-offline-suite), and verify phone actions and viewer isolation across devices.

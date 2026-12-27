@@ -247,6 +247,7 @@ Map<String, String> parse(List<String> args) {
           if (journey && args[1] != 'list') ...['--scenario', '--timeout'],
           if (journey && args[1] == 'run') '--capture-synthetic',
           if (select) ...['--base', '--suite'],
+          if (action == 'verify') '--require-plan',
           if (select || action == 'rerun') ...['--timeout', '--dart-define'],
         };
   final options = <String, String>{if (journey) 'journey': args[1]};

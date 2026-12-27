@@ -173,6 +173,20 @@ $body
   await cli(['verify'], 2);
   link.deleteSync();
   script('exit 3');
+  final pinned =
+      (await cli(['plan', '--suite', 'sample'], 0))['planId'] as String;
+  final savedSource = source.readAsStringSync();
+  source.writeAsStringSync('changed after approval');
+  final drift = await cli([
+    'verify',
+    '--suite',
+    'sample',
+    '--require-plan',
+    pinned,
+  ], 2);
+  check(!drift.containsKey('run'), 'changed plan started a run');
+  source.writeAsStringSync(savedSource);
+  await cli(['verify', '--analyze', '--require-plan', pinned], 2);
   await cli(['verify', '--analyze'], 1);
   script(done);
   await cli(['verify'], 2);

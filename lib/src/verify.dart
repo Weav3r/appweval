@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'changes.dart';
 import 'config.dart';
@@ -143,9 +144,33 @@ Future<void> verify(
   report['plan'] = plan;
   report['effects'] =
       'Offline test sandbox: read-only sources and SDK, temporary build files, private evidence on execution.';
-  if (action == 'plan') {
-    if (sandboxes.length != selection.length) exitCode = 2;
-    return;
+  final requiredPlan = options['--require-plan'];
+  if (action == 'plan' || requiredPlan != null) {
+    final pin = digest(
+      jsonEncode([
+        root,
+        report['revision'],
+        linked,
+        config,
+        configHash,
+        checks,
+        plan,
+        seconds,
+        define,
+        analyze,
+      ]),
+    );
+    if (action == 'plan') {
+      if (sandboxes.length != selection.length) {
+        exitCode = 2;
+      } else {
+        report['planId'] = pin;
+      }
+      return;
+    }
+    if (sandboxes.length != selection.length || pin != requiredPlan) {
+      block('Plan changed; review the offline inputs again');
+    }
   }
   final store = state();
   final id = store.begin();
@@ -197,6 +222,7 @@ Future<void> verify(
   try {
     report['evidence'] = '${store.path}/$id';
     store.save(run);
+    if (requiredPlan != null) stderr.writeln('APPWEVAL_RUN:$id');
     stderr.writeln(
       'Offline sandbox: ${selection.join(', ')}. Temporary writes only; saving private evidence.',
     );

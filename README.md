@@ -135,6 +135,23 @@ APPWLOCAL_MONITOR_CONTEXT="$PWD/examples/task-board.monitor.json" \
 
 The launcher requests your desktop browser once after binding. Bookmark the printed `http://<Tailscale IPv4>:4174/` on the phone. Leave this terminal running for subsequent checks; Ctrl+C stops it. Ordinary `verify` never starts a listener. No separate password is required. Anyone allowed by your existing tailnet policy to reach this device on TCP 4174 can see the summaries and reviewed descriptions. The server matches the CLI address to `tailscale0`, omits the local worktree display path, and does not fall back to LAN or wildcard binding. Do not proxy or forward the monitor, or expose the function management dashboard. See [security policy](SECURITY.md).
 
+### Retry or cancel one offline suite
+
+Use the trusted appwlocal monitor checkout at `41f7c91` or compatible in `.dart_tool/appwlocal-monitor` and rebuild the toolkit CLI (`dart compile exe bin/appweval.dart -o .dart_tool/appweval`). Stop the read-only monitor first: both tailnet modes use port 4174. Verify the phone’s IPv4 in Tailscale before selecting it. From the trusted toolkit root:
+
+```bash
+read -rp 'Controller Tailscale IPv4: ' phone
+APPWLOCAL_MONITOR_CONTEXT="$PWD/examples/task-board.monitor.json" \
+APPWLOCAL_MONITOR_OPEN=1 node tools/controlled-monitor.mjs \
+  "$phone" "$PWD" "$PWD/examples/task-board.yaml" board EXPECTED_RECEIPTS=2
+```
+
+This immediately runs the Task board widget suite with a deliberate mismatch (two receipts expected, one produced). Omit `EXPECTED_RECEIPTS=2` for the normal check. For another project, use its absolute worktree, absolute config (or `-` for the default), one suite and matching public context, or omit the context. For desktop-only testing use `127.0.0.1` instead of the phone address and open the printed loopback URL.
+
+On the selected phone open the printed URL. Choose **Retry failed suite** after the sandbox exits, then **Cancel this run** while the retry runs. Confirm the final outcome and cleanup in recent runs. Acceptance alone does not prove cancellation. Only a failed test with confirmed sandbox exit is retryable, up to three retries per session. A changed plan blocks launch. Review and restart locally to change inputs or expectations. Other permitted viewers get summaries only.
+
+Ctrl+C stops the session. The launcher prints the private `.dart_tool/control-*/audit.jsonl` path for attempt IDs, parent links, actions and outcomes. Keep this local. `node test/controlled_monitor.mjs` exercises the failure and cancellation path on loopback using the restored example.
+
 ## Local CI
 
 Run `tools/ci` in a reviewed toolkit checkout for the required offline checks below, including source and compiled self-tests. It stops on failure and removes its temporary executables. It does not install hooks, push code or run the optional browser, appwlocal or Appwrite CLI probes.
