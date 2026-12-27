@@ -8,6 +8,7 @@ import 'journey_stages.dart';
 import 'journey_target.dart';
 import 'journey_trace.dart';
 import 'synthetic_capture.dart';
+import 'scoring.dart';
 import 'target_policy.dart';
 
 void check(bool ok, String label) {
@@ -15,6 +16,7 @@ void check(bool ok, String label) {
 }
 
 Future<void> main(List<String> args) async {
+  checkScoring();
   checkTargetPolicy();
   checkJourneyDiagnostics();
   await checkDebugSession();

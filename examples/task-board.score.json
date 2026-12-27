@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "baseline": "1eb7a6e857ef7fead56e3def225e7fcbb6ad0e25",
+  "flutter": "3.41.0",
+  "frameworkRevision": "44a626f4f0027bc38a46dc68aed5964b05a83c18",
+  "dart": "3.11.0",
+  "editable": ["examples/task_board/backend/lib/worker.dart"],
+  "checks": {
+    "guest-completion": {
+      "root": "examples/task_board", "runner": "flutter", "expected": 2,
+      "dependencies": ["backend"], "tests": ["test/board_test.dart"]
+    },
+    "backend-contracts": {
+      "root": "examples/task_board/backend", "runner": "dart", "expected": 27,
+      "tests": ["test/tasks_test.dart", "test/tables_board_test.dart", "test/retirement_test.dart", "test/visibility_test.dart", "test/guest_board_test.dart"]
+    }
+  }
+}

@@ -4,7 +4,7 @@ Offline test planning and execution for Flutter and Appwrite worktrees. `doctor`
 
 For a small runnable example, start with [Task board](examples/task_board/README.md). It has a Flutter client, an offline Dart backend and a native Linux test. It needs no Appwrite project.
 
-For agents, see [first offline evaluation](docs/onboarding.md) and the [appweval skill](.agents/skills/appweval/SKILL.md). The guide includes a deliberate failure and a verified retry.
+For agents, see [first offline evaluation](docs/onboarding.md) and the [appweval skill](.agents/skills/appweval/SKILL.md). The guide includes a deliberate failure and a verified retry. These runs are exploratory. To evaluate two Git commits against the same operator-selected tests and fixtures, see [offline scoring](docs/scoring.md).
 
 ## Try it
 
