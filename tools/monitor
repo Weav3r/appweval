@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Feed a local appwlocal monitor on stdout. No listener or raw journal access.
+set -eu
+cd "$(dirname "$0")/.."
+if [[ ${1:-} != /* ]]; then
+  echo 'Usage: tools/monitor /WORKTREE [--config FILE] [--link DIR]' >&2
+  exit 2
+fi
+target=(--worktree "$1")
+shift
+while (( $# )); do
+  [[ $# -ge 2 && ( $1 == --config || $1 == --link ) && $2 != -* ]] || exit 2
+  target+=("$1" "$2")
+  shift 2
+done
+[[ -x .dart_tool/appweval ]] || exit 2
+while :; do
+  # inspect preserves the saved outcome. A failed test is still a valid record.
+  code=0
+  record=$(timeout 5 .dart_tool/appweval inspect --last --summary "${target[@]}" 2>/dev/null) || code=$?
+  [[ $code == 0 || $code == 1 || $code == 2 || $code == 3 || $code == 130 ]] || exit "$code"
+  printf '%s\n' "$record" || exit 1
+  sleep 2
+done

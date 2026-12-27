@@ -108,7 +108,17 @@ From this repository root, run `.dart_tool/appweval fixture preflight --todo --j
 
 Use `appweval inspect --last --summary` or `appweval inspect --run ID --summary` with the same worktree, config and link used for the run. This local JSON view returns short hashes of project and worktree paths, run ID, outcome, check numbers and states, first failed trace position when available, and sandbox cleanup. It preserves the original exit code. A blocked lookup has no run ID. Names, paths, command lines, raw assertions, labels, logs and screenshots are excluded.
 
-This is the last saved state, not a heartbeat. `running` on a check means it started; an unfinished journal retains `interrupted` until finalized. Sandbox exit is not proof of backend cleanup. Use ordinary `inspect` privately for details. No HTTP endpoint, dashboard integration or remote access is enabled by this option.
+This is the last saved state, not a heartbeat. `running` on a check means it started; an unfinished journal retains `interrupted` until finalized. Sandbox exit is not proof of backend cleanup. Use ordinary `inspect` privately for details. This option alone starts no server.
+
+To follow a run locally, compile the current CLI to `.dart_tool/appweval` and use the reviewed appwlocal `appweval/monitor` branch (`c42c759` or compatible). Start the monitor before the tests, from the trusted toolkit checkout:
+
+```bash
+tools/monitor "$PWD" --config examples/task-board.yaml | node .dart_tool/appwlocal-monitor/server.mjs --monitor 0
+```
+
+Open the printed loopback URL. In a second terminal run `tools/ci consumer "$PWD" --config examples/task-board.yaml`. For another project use its absolute worktree and the same `--config` and `--link` as its checks. The feed polls the latest saved journal every two seconds. It can miss intermediate states and short runs. The last eight observed runs are held in memory. Select a run to pin its summary, or choose **Follow latest**. The feed indicator measures recent snapshots, not test liveness. Ctrl+C stops the pipeline.
+
+This opt-in dashboard has no management routes or authentication. Use it only on a trusted local machine. Do not proxy, forward or expose it to phones or the network.
 
 ## Local CI
 

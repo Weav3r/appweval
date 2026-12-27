@@ -268,7 +268,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 9. Phone monitoring and CI
 
-- [ ] Expose sanitized summaries through an opt-in appwlocal integration. Start read-only: project, worktree, current step, failed assertion, evidence links and cleanup status.
+- [ ] Expose sanitized summaries through an opt-in appwlocal integration. [Read-only local monitoring](README.md#read-only-monitoring-snapshot) shows project and worktree tags, check state, first failed event position, links to recent snapshots and sandbox cleanup. Per-step progress and safe assertion detail remain open.
 - [ ] Require authentication and authorization before remote access. Review tailnet restrictions. No arbitrary shell execution, raw archives or filesystem browsing. Later allow rerun and cancellation only for approved scenarios with ownership checks and an audit log.
 - [x] Add [local toolkit CI](README.md#local-ci) for unit tests, fake API contracts, redaction, schema compatibility and cancellation. Run consumer checks separately, starting with offline Flutter and function tests. Record baseline failures explicitly. Remote CI remains deferred.
 - [ ] Use protected runners for live tests, least-privilege credentials, concurrency limits and expiring evidence. Never expose test credentials to untrusted pull-request code.
