@@ -72,16 +72,6 @@ class ProjectLink {
     'messages',
   };
 
-  static String _jsonPath(Object? input) {
-    final path = relative(
-      input is String && input.startsWith('./') ? input.substring(2) : input,
-    );
-    if (!path.endsWith('.json') || path.split('/').last == 'appwrite.json') {
-      block('Expected a local, non-legacy Appwrite JSON file');
-    }
-    return path;
-  }
-
   Object? _load(String name) {
     if (_files.containsKey(name)) block('Repeated Appwrite config reference');
     final text = readSmall(local(_root, name), limit: 1048576);
@@ -94,7 +84,7 @@ class ProjectLink {
   }
 
   ProjectLink.validate(this._root, String base, String project, String endpoint)
-    : _base = _jsonPath(base) {
+    : _base = appwriteJsonPath(base) {
     final config = _load(_base);
     if (config is! Map ||
         config['projectId'] != project ||
@@ -107,7 +97,7 @@ class ProjectLink {
     final parent = _base.substring(0, _base.lastIndexOf('/') + 1);
     for (final entry in includes.entries) {
       if (config.containsKey(entry.key)) block('Ambiguous Appwrite resource');
-      final rows = _load('$parent${_jsonPath(entry.value)}');
+      final rows = _load('$parent${appwriteJsonPath(entry.value)}');
       if (rows is! List || rows.any((item) => item is! Map)) {
         block('Expected an Appwrite resource array');
       }

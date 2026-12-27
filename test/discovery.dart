@@ -89,6 +89,79 @@ packages:
     return data;
   }
 
+  const list = ['function', 'list'];
+  await run(list, reason: 'No Appwrite manifest');
+  final fn = {
+    r'$id': 'invoice',
+    'name': 'Invoice',
+    'runtime': 'dart-3.11',
+    'path': './service',
+    'entrypoint': 'lib/main.dart',
+    'commands': 'secret-canary',
+  };
+  final manifest = put(
+    '$tree/ops/appwrite.config.json',
+    jsonEncode({
+      'projectId': 'secret-canary',
+      'functions': [fn],
+    }),
+  );
+  put('$tree/ops/service/lib/main.dart', 'void main() {}');
+  final inventory = await run(list, code: 0);
+  final found = inventory['functions'].single;
+  if (inventory['manifest'] != 'ops/appwrite.config.json' ||
+      found['id'] != 'invoice' ||
+      found['entrypointPresent'] != true ||
+      found['hasBuildCommand'] != true)
+    throw StateError('Wrong function inventory');
+  final legacy = put(
+    '$tree/appwrite.json',
+    jsonEncode({
+      'functions': [fn],
+    }),
+  );
+  await run(list, reason: 'Multiple Appwrite');
+  final old = await run([...list, '--manifest', 'appwrite.json'], code: 0);
+  if (old['functions'].single['sourcePresent'] != false)
+    throw StateError('Wrong manifest root');
+  await run([...list, '--manifest', '../appwrite.json']);
+  legacy.deleteSync();
+  manifest.writeAsStringSync(
+    '{"includes":{"functions":"./functions.json","tables":"missing.json"}}',
+  );
+  final resource = put(
+    '$tree/ops/functions.json',
+    jsonEncode([
+      fn,
+      {...fn, r'$id': 'other'},
+    ]),
+  );
+  if ((await run(list, code: 0))['functions'].length != 2)
+    throw StateError('Missing included function');
+  resource.writeAsStringSync(jsonEncode([fn, fn]));
+  await run(list, reason: 'duplicate');
+  resource.writeAsStringSync(
+    jsonEncode([
+      {...fn, 'path': '../escape'},
+    ]),
+  );
+  await run(list, reason: 'Unsafe');
+  resource.deleteSync();
+  Link(resource.path).createSync(manifest.path);
+  await run(list, reason: 'Symlink');
+  manifest.writeAsStringSync('{"includes":{"functions":"../escape.json"}}');
+  await run(list, reason: 'Unsafe');
+  manifest.writeAsStringSync(
+    '{"functions":[],"includes":{"functions":"functions.json"}}',
+  );
+  await run(list, reason: 'Ambiguous');
+  manifest.writeAsStringSync('{secret-canary');
+  await run(list, reason: 'Invalid input');
+  manifest.writeAsStringSync('{}');
+  await run(list, code: 0, reason: '"functions":[]');
+  manifest.deleteSync();
+  put('$tree/api_config/appwrite.json', '{secret-canary');
+  await run(list, reason: 'Protected legacy');
   await run(['init', '--dry-run'], code: 0, reason: 'wouldCreate');
   final external = put('$home/example.yaml', valid);
   await run(['doctor', '--config', external.path], code: 0);

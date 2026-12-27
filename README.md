@@ -57,6 +57,21 @@ The [debug function override](docs/execution.md#debug-only-function-override) te
 
 [Widget screenshots](docs/execution.md#opt-in-synthetic-widget-screenshots) are off by default. Use `--capture-synthetic NAME` only for a reviewed synthetic widget. A passing journey saves one private PNG.
 
+## Discover Appwrite functions
+
+**Core tenet:** If Flutter, Dart, Git, Appwrite CLI or appwlocal already provides the capability, appweval should consume it rather than reimplement it. See [decision 003](docs/decisions.md#003-reuse-existing-capabilities).
+
+```bash
+.dart_tool/appweval function list --worktree /absolute/path/to/project
+# If several manifests are listed, select one relative to the Git root:
+.dart_tool/appweval function list --worktree /absolute/path/to/project \
+  --manifest appwrite/appwrite.config.json
+```
+
+Discovery uses Git to find tracked and non-ignored untracked `appwrite.config.json` and legacy `appwrite.json` files, including nested directories. It needs no appweval YAML, login or running dashboard. Missing or ambiguous manifests return exit 2. A valid manifest with no functions returns an empty list. The protected `api_config/appwrite.json` path is never opened. Legacy discovery does not change the stricter operator policy.
+
+The selected manifest can supply `functions` inline or via a local `includes.functions` JSON array. Paths are relative to the manifest directory, entrypoints to the function directory. Linked paths, traversal and duplicate IDs are refused. The local inventory shows ID, name, runtime, path, source and declared entrypoint presence, and whether a build command exists. Keep this metadata private. Commands, variables and project settings are not printed. Missing source is reported, not repaired. Listing a function neither authorizes it nor proves it can run.
+
 ## Synthetic functions
 
 `up`, `status`, `invoke` and `down` support two pinned examples on a dedicated appwlocal dashboard. See [setup, safety and smoke tests](docs/appwlocal.md). These commands are separate from sandboxed `verify`.

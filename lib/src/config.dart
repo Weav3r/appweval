@@ -16,6 +16,19 @@ String relative(Object? value, {bool root = false}) {
   return value;
 }
 
+String appwriteRelative(Object? input, {bool root = false}) => relative(
+  input is String && input.startsWith('./') ? input.substring(2) : input,
+  root: root,
+);
+
+String appwriteJsonPath(Object? input) {
+  final path = appwriteRelative(input);
+  if (!path.endsWith('.json') || path.split('/').last == 'appwrite.json') {
+    block('Expected a local, non-legacy Appwrite JSON file');
+  }
+  return path;
+}
+
 String local(String base, String path) {
   if (path == '.') return base;
   var current = base;

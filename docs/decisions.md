@@ -1,4 +1,10 @@
-# Phase 0 decisions
+# Design decisions
+
+## 003. Reuse existing capabilities
+
+If Flutter, Dart, Git, Appwrite CLI or appwlocal already provides the capability, appweval should consume it rather than reimplement it.
+
+Git selects sources, development tools resolve dependencies and execute tests, the Appwrite CLI manages approved backend operations, and appwlocal builds and runs functions. appweval selects checks, enforces safety and ownership, coordinates the tools, verifies outcomes and reports evidence. If an existing operation would require credentials or execute code during offline discovery, use read-only metadata or report a blocker. Do not introduce a parallel runtime, build system or admin client.
 
 ## 001. Prototype runtime, not a distribution commitment
 

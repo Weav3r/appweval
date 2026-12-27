@@ -7,6 +7,7 @@ import 'package:appweval/src/config.dart';
 import 'package:appweval/src/diagnostics.dart';
 import 'package:appweval/src/evidence.dart';
 import 'package:appweval/src/fixtures.dart';
+import 'package:appweval/src/function_discovery.dart';
 import 'package:appweval/src/target_policy.dart';
 import 'package:appweval/src/verify.dart';
 import 'package:appweval/src/journey.dart';
@@ -72,6 +73,10 @@ Future<void> dispatch(
       block('Worktree does not belong to project');
   }
   final root = selected['root']!;
+  if (action == 'function') {
+    await discoverFunctions(root, options['--manifest'], report);
+    return;
+  }
   final config = local(root, '.appweval/config.yaml');
   final exists =
       FileSystemEntity.typeSync(config, followLinks: false) !=
@@ -196,10 +201,11 @@ const runtimeActions = {'up', 'status', 'invoke', 'down'};
 
 Map<String, String> parse(List<String> args) {
   const usage =
-      'Expected doctor, init --dry-run, journey list|run|debug, plan, verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
+      'Expected doctor, init --dry-run, function list [--manifest PATH], journey list|run|debug, plan, verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
   if (args.isEmpty ||
       ![
         'init',
+        'function',
         'journey',
         'doctor',
         'plan',
@@ -212,6 +218,8 @@ Map<String, String> parse(List<String> args) {
   final action = args.first;
   final select = action == 'plan' || action == 'verify';
   final journey = action == 'journey';
+  final functions = action == 'function';
+  if (functions && args.elementAtOrNull(1) != 'list') block(usage);
   if (journey &&
       !const {'list', 'run', 'debug'}.contains(args.elementAtOrNull(1)))
     block(usage);
@@ -236,7 +244,8 @@ Map<String, String> parse(List<String> args) {
           '--worktree',
           '--profile',
           '--project',
-          if (action != 'init') ...['--config', '--link'],
+          if (functions) '--manifest',
+          if (action != 'init' && !functions) ...['--config', '--link'],
           if (action == 'doctor') ...[
             '--appwlocal',
             '--check-policy',
@@ -251,7 +260,7 @@ Map<String, String> parse(List<String> args) {
           if (select || action == 'rerun') ...['--timeout', '--dart-define'],
         };
   final options = <String, String>{if (journey) 'journey': args[1]};
-  for (var i = journey ? 2 : 1; i < args.length; i++) {
+  for (var i = journey || functions ? 2 : 1; i < args.length; i++) {
     final key = args[i];
     if (options.containsKey(key)) block(usage);
     if (flags.contains(key)) {
