@@ -2,6 +2,8 @@
 
 **Core tenet:** If Flutter, Dart, Git, Appwrite CLI or appwlocal already provides the capability, appweval should consume it rather than reimplement it. Before adding a subsystem, identify the existing tool and the smallest integration needed for evaluation.
 
+Local function execution is a settled design decision. Use appweval’s existing appwlocal HTTP adapter. For standard starts, appwlocal calls `appwrite run functions`. Do not propose a second runner or a direct CLI fallback. Revisit only if a concrete requirement cannot be met through the existing API.
+
 When starting a function on a reviewed host-accessible appwlocal dashboard, open its validated loopback origin in the user's browser with `xdg-open` so they can follow the run. Open once per dashboard session. Never expose a sandbox dashboard, forward a port or start an extra service for this. If opening fails, tell the user.
 
 Read PROGRESS.md and SECURITY.md first. Keep the toolkit independent of consumer packages. Reuse Git, project toolchains, existing tests and appwlocal rather than duplicating them. Use the existing Appwrite CLI and reviewed project workflows for resource deployment, fixtures, backend verification and cleanup. Never add a project-specific host service or run provisioning or deployment as part of normal verification. Keep business assertions in consumer tests.
