@@ -104,6 +104,21 @@ Optional: `bash test/appwrite_cli.sh` compiles the [offline fixture command harn
 
 From this repository root, run `.dart_tool/appweval fixture preflight --todo --json` to compare `examples/task_board/appwrite.config.json` with the [built-in test allowlist](docs/target-policy.md#task-board-only). No root access, system configuration or login is needed. A match does not enable live writes. Without `--todo`, preflight stays blocked until both pilots have approved targets. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle or `.dart_tool/appweval fixture cycle --json` to run it once with a fresh synthetic fixture. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
 
+## Local CI
+
+Run `tools/ci` in a reviewed toolkit checkout for the required offline checks below, including source and compiled self-tests. It stops on failure and removes its temporary executables. It does not install hooks, push code or run the optional browser, appwlocal or Appwrite CLI probes.
+
+Run consumer checks separately after restoring the toolkit and consumer dependencies:
+
+```sh
+tools/ci consumer "$PWD" --config examples/task-board.yaml
+tools/ci consumer /absolute/path/to/project --suite client
+```
+
+This calls offline `verify` and preserves its JSON, evidence and exit status. Review `plan` first. Relative config paths are resolved from the toolkit root. Keep output private. A failing baseline is a failure, not an exemption.
+
+For an optional local Git gate, call `tools/hooks/pre-commit` from your existing pre-commit hook in this **trusted toolkit checkout only**. It refuses unstaged tracked changes, then runs toolkit CI against the working tree, including untracked files. It is not a clean-room evaluation of the index. Do not enable it for untrusted branches or replace existing hooks. Test it without committing via `git -c core.hooksPath=tools/hooks hook run pre-commit`.
+
 ## Self-tests
 
 ```sh

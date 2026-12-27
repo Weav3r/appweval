@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Optional local gate for this trusted toolkit checkout only.
+set -euo pipefail
+if ! git diff --quiet --no-ext-diff --; then
+  echo 'Local CI blocked: tracked unstaged changes would affect the check.' >&2
+  exit 2
+fi
+# Git exports its index and worktree to hooks. Tests create their own repos.
+unset $(git rev-parse --local-env-vars)
+exec ./tools/ci toolkit

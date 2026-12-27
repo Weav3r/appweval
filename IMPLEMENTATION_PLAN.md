@@ -270,7 +270,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 - [ ] Expose sanitized summaries through an opt-in appwlocal integration. Start read-only: project, worktree, current step, failed assertion, evidence links and cleanup status.
 - [ ] Require authentication and authorization before remote access. Review tailnet restrictions. No arbitrary shell execution, raw archives or filesystem browsing. Later allow rerun and cancellation only for approved scenarios with ownership checks and an audit log.
-- [ ] Add toolkit CI for unit tests, fake API contracts, redaction, schema compatibility and cancellation. Add consumer CI separately, starting with offline Flutter and function checks. Record baseline failures explicitly.
+- [x] Add [local toolkit CI](README.md#local-ci) for unit tests, fake API contracts, redaction, schema compatibility and cancellation. Run consumer checks separately, starting with offline Flutter and function tests. Record baseline failures explicitly. Remote CI remains deferred.
 - [ ] Use protected runners for live tests, least-privilege credentials, concurrency limits and expiring evidence. Never expose test credentials to untrusted pull-request code.
 
 **Exit:** a phone user can distinguish a product failure from a blocked environment and see cleanup state. CI reproduces the local offline check.

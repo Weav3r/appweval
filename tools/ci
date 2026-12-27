@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Local checks only. Run the toolkit lane only from reviewed sources.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case ${1:-toolkit} in
+  consumer)
+    shift
+    if [[ ${1:-} != /* ]]; then
+      echo 'Expected an absolute consumer worktree path' >&2
+      exit 2
+    fi
+    tree=$1
+    shift
+    exec dart bin/appweval.dart verify --profile offline --worktree "$tree" "$@"
+    ;;
+  toolkit) [[ $# -le 1 ]] || exit 2 ;;
+  *) echo 'Usage: tools/ci [toolkit | consumer /WORKTREE [verify options]]' >&2; exit 2 ;;
+esac
+
+# Keep the installed CLI and other runs untouched, including on failure.
+umask 077
+dart pub get --offline --enforce-lockfile
+out=$(mktemp -d "$PWD/.dart_tool/ci.XXXXXXXX")
+trap 'rm -rf -- "$out"' EXIT
+dart format --output=none --set-exit-if-changed bin lib test templates/flutter
+dart analyze bin lib test
+dart test/self_test.dart
+env -u APPWEVAL_DART dart test/function_guard.dart
+dart test/cancel_probe.dart
+dart compile exe bin/appweval.dart -o "$out/appweval"
+dart test/self_test.dart "$out/appweval"
+dart test/execution.dart "$out/appweval"
+dart test/fixtures.dart "$out/appweval"
+dart test/schema_apply.dart
+dart compile exe test/cancel_probe.dart -o "$out/cancel"
+"$out/cancel"
+echo 'PASS: local toolkit CI (offline)'
