@@ -283,7 +283,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Separate exploratory checks from scored evaluation for reviewed offline Dart and Flutter submissions. Pin evaluator, acceptance suite, fixture, toolchain and baseline revisions outside candidate control. Isolate candidate code, credentials, device sessions and data namespaces. Worktrees alone are not security boundaries.
 - [x] Compare two synthetic branches against identical criteria. Record behavioural outcomes, regressions, retries, duration, blockers and cleanup. Never average away a mandatory failure. Retain first failures and identify flaky retries.
 - [x] Apply the comparison to two independently authored agent submissions.
-- [ ] Onboard a third Flutter + Appwrite project with `init --dry-run`. Remove any remaining pilot-specific assumptions. Publish adapter documentation and a configuration upgrade policy.
+- [x] Onboard a third Flutter + Appwrite Function project with `init --dry-run` (Split Tab, offline handler). No pilot-specific toolkit changes were needed. Include [adapter documentation and the configuration upgrade policy](docs/onboarding.md#adapt-a-flutter-client-and-a-function) in the repository.
 
 **Exit:** two branches can be compared under the same trusted criteria without sharing accounts, runtime state or fixtures.
 
