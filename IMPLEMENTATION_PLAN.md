@@ -282,7 +282,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Ship a [reusable agent skill](.agents/skills/appweval/SKILL.md) and [short consumer instructions](docs/onboarding.md): identify risk, reproduce, implement, run focused checks, exercise the affected boundary, inspect failures, retry and report evidence. Document permission boundaries.
 - [x] Separate exploratory checks from scored evaluation for reviewed offline Dart and Flutter submissions. Pin evaluator, acceptance suite, fixture, toolchain and baseline revisions outside candidate control. Isolate candidate code, credentials, device sessions and data namespaces. Worktrees alone are not security boundaries.
 - [x] Compare two synthetic branches against identical criteria. Record behavioural outcomes, regressions, retries, duration, blockers and cleanup. Never average away a mandatory failure. Retain first failures and identify flaky retries.
-- [ ] Apply the comparison to two independently authored agent submissions.
+- [x] Apply the comparison to two independently authored agent submissions.
 - [ ] Onboard a third Flutter + Appwrite project with `init --dry-run`. Remove any remaining pilot-specific assumptions. Publish adapter documentation and a configuration upgrade policy.
 
 **Exit:** two branches can be compared under the same trusted criteria without sharing accounts, runtime state or fixtures.
