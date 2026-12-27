@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# One read-only monitor, never the function/management UI.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ ${1:-} != /* ]]; then
+  echo 'Usage: tools/monitor-tailnet /WORKTREE [--config FILE] [--link DIR]' >&2
+  exit 2
+fi
+runner=.dart_tool/appwlocal-monitor
+if [[ ! -x .dart_tool/appweval || ! -f $runner/monitor.mjs ]] || ! grep -q -- '--monitor-tailnet' "$runner/server.mjs"; then
+  echo 'Build the trusted CLI and select the reviewed tailnet monitor checkout first.' >&2
+  exit 2
+fi
+if ! address=$(timeout 5 /usr/bin/tailscale ip -4 2>/dev/null) || [[ -z $address ]]; then
+  echo 'Cannot reach Tailscale on this computer. Monitor not started.' >&2
+  exit 2
+fi
+tools/monitor "$@" | APPWLOCAL_MONITOR_IP="$address" APPWLOCAL_MONITOR_OPEN=1 /usr/bin/node "$runner/server.mjs" --monitor-tailnet 4174

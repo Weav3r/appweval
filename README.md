@@ -124,7 +124,16 @@ Open the printed loopback URL. In a second terminal run `tools/ci consumer "$PWD
 
 For meaningful labels, supply a trusted description file like [the Task board example](examples/task-board.monitor.json). Use only public text. Pin `configHash` to the SHA-256 of the reviewed config. Each label matches a suite, `mode` (default `tests`), optional `scenario` and exact `define` override. The feed sends an opaque selection digest, never those raw inputs. Review the labels when the config or test intent changes. Without a match, the dashboard shows generic test types. Descriptions explain the intended checks; they do not attest to the result. Use `testType` (`widget`, `unit`, `unit-contract`) and `backend` (`simulated`, `none`) for reviewed offline tests. Unknown backend coverage stays unspecified. Only a [paired offline journey](docs/tracing.md#paired-offline-trace) with matched execution, audit, worker attempt and verified output is identified as local end-to-end execution. This feed never claims live Appwrite verification.
 
-This opt-in dashboard has no management routes or authentication. Use it only on a trusted local machine. Do not proxy, forward or expose it to phones or the network.
+### Follow checks on your phone
+
+On the Linux desktop, use the reviewed appwlocal `appweval/monitor` checkout at `9aef49e` or compatible. Start the separate read-only monitor before the first evaluation:
+
+```bash
+APPWLOCAL_MONITOR_CONTEXT="$PWD/examples/task-board.monitor.json" \
+  tools/monitor-tailnet "$PWD" --config examples/task-board.yaml
+```
+
+The launcher requests your desktop browser once after binding. Bookmark the printed `http://<Tailscale IPv4>:4174/` on the phone. Leave this terminal running for subsequent checks; Ctrl+C stops it. Ordinary `verify` never starts a listener. No separate password is required. Anyone allowed by your existing tailnet policy to reach this device on TCP 4174 can see the summaries and reviewed descriptions. The server matches the CLI address to `tailscale0`, omits the local worktree display path, and does not fall back to LAN or wildcard binding. Do not proxy or forward the monitor, or expose the function management dashboard. See [security policy](SECURITY.md).
 
 ## Local CI
 
