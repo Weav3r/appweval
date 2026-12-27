@@ -110,6 +110,22 @@ Map<String, Object> monitorSummary(Map report) {
         : null;
     return {
       'mode': mode,
+      // Only the paired harness records an independently matched local run.
+      // An HTTP response or a consumer trace marker is not an execution.
+      if ((mode, run['profile'], check['backend']) case (
+        'journey',
+        'offline',
+        {
+          'source': 'isolated-fixture',
+          'executionId': final int execution,
+          'archive': 'matched',
+          'audit': 'matched',
+          'attempt': 'matched',
+          'output': 'verified',
+          'settlement': 'completed' || 'unconfirmed',
+        },
+      ) when execution > 0)
+        'paired': true,
       if (action != null) 'action': action,
       if (const {'flutter', 'dart', 'go'}.contains(check['runner']))
         'runner': check['runner'],

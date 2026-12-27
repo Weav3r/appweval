@@ -258,6 +258,26 @@ $body
   ];
   first.writeAsStringSync(jsonEncode(journal));
   final masked = await cli(['inspect', '--run', previousId, '--summary'], 1);
+  journal['scenario'] = 'example';
+  final backend = {
+    'source': 'isolated-fixture',
+    'executionId': 1,
+    'archive': 'matched',
+    'audit': 'matched',
+    'attempt': 'matched',
+    'output': 'verified',
+    'settlement': 'unconfirmed',
+  };
+  journal['checks'].single['backend'] = backend;
+  for (final attempt in ['matched', 'unknown']) {
+    backend['attempt'] = attempt;
+    first.writeAsStringSync(jsonEncode(journal));
+    final summary = await cli(['inspect', '--run', previousId, '--summary'], 1);
+    check(
+      (summary['checks'].single['paired'] == true) == (attempt == 'matched'),
+      'unverified local execution',
+    );
+  }
   first.writeAsStringSync(before);
   check(
     masked['cleanup'] == 'unknown' &&

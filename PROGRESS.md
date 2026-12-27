@@ -632,3 +632,8 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 
 - Isolated appwlocal `06b42e3` shows the reviewed project, repository, app folder and opt-in worktree path above results. Local paths must match the saved worktree hash. No raw path was added to the feed. Reopened the loopback dashboard with Task board context and prior results.
 - All 23 appwlocal tests passed, including mismatched worktree and spoofed path controls. Chromium at 360 and 1280 verified readable labels, the home-relative path and no visible project/worktree hashes. Toolkit CI passed. Remote access remains off.
+
+## Phase 9: distinguish test coverage from execution
+
+- Isolated appwlocal `85e494f` separates test type, backend and live coverage. The current Task board dashboard describes 2 Flutter widget tests and 27 backend unit/contract tests with simulated services. No Todo function or live backend ran. A distinct paired journey is classified by its saved archive, audit, attempt and output evidence, not a suite name or HTTP status. An unconfirmed settlement is still a failure, not successful delivery.
+- Chromium verified Task board and the separate historical paired failure at 360 and 1280 widths. All 23 appwlocal tests and toolkit CI passed, including refusal of label-based live/local claims and missing attempt evidence. Reopened the local dashboard. Phone authorization remains a separate gate.
