@@ -158,6 +158,11 @@ $body
   const pass =
       'echo \'{"type":"testDone","hidden":false,"skipped":false,"result":"success"}\'';
   await cli(['inspect', '--last'], 2);
+  final unavailable = await cli(['inspect', '--last', '--summary'], 2);
+  check(
+    unavailable.length == 2 && unavailable['outcome'] == 'blocked',
+    'summary leaked lookup details',
+  );
   await cli(['plan', '--suite', 'unmapped'], 2);
   await cli(['plan', '--changed', '--base', 'HEAD^'], 0);
   check(
@@ -205,6 +210,37 @@ $body
   final previousId = failed['run']['id'] as String;
   final previous = await cli(['inspect', '--run', previousId], 1);
   check(previous['run']['id'] == previousId, 'wrong historical run');
+  final summary = await cli(['inspect', '--summary', '--run', previousId], 1);
+  check(
+    summary['id'] == previousId &&
+        summary['outcome'] == 'failed' &&
+        summary['cleanup'] == 'sandbox exited' &&
+        summary['checks'].single['outcome'] == 'failed' &&
+        summary.length == 7 &&
+        !jsonEncode(summary).contains(tree),
+    'unsafe failure summary',
+  );
+  final journal = jsonDecode(before);
+  journal['cleanup'] = 'secret-canary';
+  journal['checks'] = [
+    {
+      'outcome': 'secret-canary',
+      'reason': 'secret-canary',
+      'timeline': {
+        'firstFailed': 3,
+        'events': ['secret-canary'],
+      },
+    },
+  ];
+  first.writeAsStringSync(jsonEncode(journal));
+  final masked = await cli(['inspect', '--run', previousId, '--summary'], 1);
+  first.writeAsStringSync(before);
+  check(
+    masked['cleanup'] == 'unknown' &&
+        masked['checks'].single['outcome'] == 'unknown' &&
+        masked['checks'].single['firstFailedEvent'] == 3,
+    'summary allowed free-form fields',
+  );
   await cli(['inspect'], 2);
   await cli(['inspect', '--last', '--run', previousId], 2);
   await cli(['inspect', '--run', '../$previousId'], 2);

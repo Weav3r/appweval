@@ -609,4 +609,9 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 ## Phase 9: local CI
 
 - `tools/ci` ran all required offline checks successfully in a reviewed toolkit checkout (68-file formatting, locked restore, analysis, source and compiled self-tests, endpoint guard, execution, fixture and schema fakes, cancellation -15 twice). Temporary executables are separate from the installed CLI. Optional Git gate refused tracked unstaged changes with exit 2. No hooks installed or Git settings changed.
-- Separate consumer lane: intentionally wrong receipt count failed with exit 1 (`1798340392419330-9bb4dfe93e9b`); Task board baseline passed 2 Flutter and 27 backend checks with no skips (`1798340411309313-f270421b5677`). Unknown suite and relative worktree were blocked (2). No live or remote CI. Next: a read-only sanitized monitoring view.
+- Separate consumer lane: intentionally wrong receipt count failed with exit 1 (`1798340392419330-9bb4dfe93e9b`); Task board baseline passed 2 Flutter and 27 backend checks with no skips (`1798340411309313-f270421b5677`). Unknown suite and relative worktree were blocked (2). No live or remote CI. The optional hook also passed with the changes staged, using a one-command Git override.
+
+## Phase 9: monitoring snapshot, dashboard integration pending
+
+- `inspect --summary` projects only hashed checkout identifiers, run ID, check ordinals and fixed outcomes, bounded first-failure event numbers and sandbox cleanup. Verified historical failure, blocked lookup and passing baseline. Canary values in cleanup, reasons, events and outcomes were excluded. No listener, file export, login or remote access added. `tools/ci` passed all offline checks including compiled summary controls.
+- **Next gate:** request permission to work in an isolated appwlocal checkout for the read-only view. Keep management routes local. Do not expose the existing dashboard to phones: it includes workspace browsing and runtime controls. Remote access requires separate authentication and authorization review. Phase 9 monitoring remains incomplete.

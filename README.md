@@ -104,6 +104,12 @@ Optional: `bash test/appwrite_cli.sh` compiles the [offline fixture command harn
 
 From this repository root, run `.dart_tool/appweval fixture preflight --todo --json` to compare `examples/task_board/appwrite.config.json` with the [built-in test allowlist](docs/target-policy.md#task-board-only). No root access, system configuration or login is needed. A match does not enable live writes. Without `--todo`, preflight stays blocked until both pilots have approved targets. Run `.dart_tool/appweval fixture plan` to preview the local fixture lifecycle or `.dart_tool/appweval fixture cycle --json` to run it once with a fresh synthetic fixture. See [fixture setup and recovery](docs/fixtures.md) for preparation, verification and scoped cleanup. These fixtures do not connect to a backend.
 
+## Read-only monitoring snapshot
+
+Use `appweval inspect --last --summary` or `appweval inspect --run ID --summary` with the same worktree, config and link used for the run. This local JSON view returns short hashes of project and worktree paths, run ID, outcome, check numbers and states, first failed trace position when available, and sandbox cleanup. It preserves the original exit code. A blocked lookup has no run ID. Names, paths, command lines, raw assertions, labels, logs and screenshots are excluded.
+
+This is the last saved state, not a heartbeat. `running` on a check means it started; an unfinished journal retains `interrupted` until finalized. Sandbox exit is not proof of backend cleanup. Use ordinary `inspect` privately for details. No HTTP endpoint, dashboard integration or remote access is enabled by this option.
+
 ## Local CI
 
 Run `tools/ci` in a reviewed toolkit checkout for the required offline checks below, including source and compiled self-tests. It stops on failure and removes its temporary executables. It does not install hooks, push code or run the optional browser, appwlocal or Appwrite CLI probes.

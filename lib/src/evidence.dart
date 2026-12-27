@@ -46,6 +46,56 @@ String privateState(String key, List<String> trees, {bool existing = false}) {
   return _privateDir('$base/$key');
 }
 
+// Construct a new record rather than attempting to redact a private journal.
+// Only inspect supplies this input, after Evidence.read validates the run ID.
+Map<String, Object> monitorSummary(Map report) {
+  const outcomes = {
+    'passed',
+    'failed',
+    'blocked',
+    'skipped',
+    'error',
+    'cancelled',
+    'interrupted',
+    'detached',
+    'pending',
+    'running',
+    'timeout',
+  };
+  String status(Object? value) =>
+      outcomes.contains(value) ? value as String : 'unknown';
+  final run = report['run'] as Map?;
+  if (run == null) return {'version': 1, 'outcome': status(report['outcome'])};
+  final checks = run['checks'] as List;
+  final cleanup = run['cleanup'];
+  return {
+    'version': 1,
+    'project': digest(report['commonDir']).substring(0, 12),
+    'worktree': digest(report['root']).substring(0, 12),
+    'id': run['id'],
+    'outcome': status(run['outcome']),
+    'cleanup':
+        const {
+          'sandbox exited',
+          'sandboxes exited',
+          'not required',
+        }.contains(cleanup)
+        ? cleanup
+        : 'unknown',
+    'checks': [
+      for (final (index, check) in checks.indexed)
+        {
+          'number': index + 1,
+          'outcome': status(check is Map ? check['outcome'] : null),
+          if (check case {
+            'timeline': {'firstFailed': final int n},
+          } when n > 0 && n <= 96)
+            'firstFailedEvent': n,
+        },
+    ],
+  };
+}
+
 class Evidence {
   final String path;
   static final _id = RegExp(r'^\d{16}-[0-9a-f]{12}$');

@@ -53,7 +53,8 @@ Future<void> main(List<String> args) async {
         2 => 'blocked',
         _ => 'error',
       };
-  stdout.writeln(jsonEncode(report));
+  final summary = args.firstOrNull == 'inspect' && args.contains('--summary');
+  stdout.writeln(jsonEncode(summary ? monitorSummary(report) : report));
 }
 
 Future<void> dispatch(
@@ -218,7 +219,7 @@ Map<String, String> parse(List<String> args) {
   final flags = {
     '--json',
     if (action == 'doctor') '--authenticated',
-    if (action == 'inspect') '--last',
+    if (action == 'inspect') ...['--last', '--summary'],
     if (action == 'invoke' || (journey && args[1] == 'run')) '--trace',
     ?requiredFlag,
     if (select) ...['--changed', '--analyze'],
