@@ -93,6 +93,10 @@ Omit `--origin` to stay offline. With it, a successful local selection triggers 
 
 `dashboardMatched` describes metadata only. The current API omits entrypoints, so those are checked on disk only. This does not verify the running build, credentials, endpoint, ownership or readiness. No workspace registration, function start or invocation occurs. A mismatch blocks the plan (2); an unavailable dashboard is an infrastructure error (3).
 
+## Local function lifecycle
+
+Use `--function ID` with `status`, `up`, `invoke` and `down` for a [reviewed local consumer export](docs/appwlocal.md#approved-local-consumer-functions). Read the isolation and approval requirements before starting. Only credential-free inline manifests and a narrow GET contract are supported. Ordinary plans and tests never start functions.
+
 ## Synthetic functions
 
 `up`, `status`, `invoke` and `down` support two pinned examples on a dedicated appwlocal dashboard. See [setup, safety and smoke tests](docs/appwlocal.md). These commands are separate from sandboxed `verify`.

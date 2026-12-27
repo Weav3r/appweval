@@ -6,22 +6,26 @@ import 'package:crypto/crypto.dart';
 import 'config.dart';
 import 'evidence.dart';
 
-// This preview admits only reviewed, credential-free examples. Never treat a
-// function name, a CLI flag, or an arbitrary repository as a trust grant.
-class Example {
+// Both pinned examples and explicitly approved local sources use the same
+// dashboard lifecycle. Consumer routes are GET-only, never example payloads.
+class RuntimeFunction {
   final String root, id, path, runtime, entrypoint, fingerprint;
   final bool smoke;
-  Example._(
+  final String? route;
+  final int seconds;
+  RuntimeFunction(
     this.root,
     this.id,
     this.path,
     this.runtime,
     this.entrypoint,
     this.fingerprint,
-    this.smoke,
-  );
+    this.smoke, {
+    this.route,
+    this.seconds = 15,
+  });
 
-  factory Example.load(String directory, {required bool starting}) {
+  factory RuntimeFunction.example(String directory, {required bool starting}) {
     final root = Directory(directory).resolveSymbolicLinksSync();
     final config = readSmall(local(root, 'appwrite.config.json'));
     final data = fields(jsonDecode(config), {'functions'});
@@ -89,7 +93,7 @@ class Example {
         ? '12f71bfa9f215f356e045c94f036fd72c05744c591a90c75732445b1cbf68c00'
         : '0e9a9d83736bd0756796941cd57df8f437177c8a3d32790da5791303e968dbd3';
     if (hash != expected) block('Example source or dependencies have changed');
-    return Example._(
+    return RuntimeFunction(
       root,
       id,
       path,
@@ -194,7 +198,7 @@ class DashboardApi {
 }
 
 class Dashboard extends DashboardApi {
-  final Example example;
+  final RuntimeFunction example;
   Dashboard(String origin, this.example, Duration timeout)
     : super(origin, timeout);
 
@@ -210,14 +214,18 @@ class Dashboard extends DashboardApi {
     final detail = await workspaceState(example.root, function: example.id);
     if (detail['projectId'] != null) block('Unexpected dashboard target');
     final functions = detail['functions'];
-    if (functions is! List || functions.length != 1 || functions.single is! Map)
+    if (functions is! List ||
+        (example.route == null && functions.length != 1) ||
+        functions.any((f) => f is! Map))
       block('Ambiguous dashboard function');
-    final fn = functions.single as Map;
-    if (fn['id'] != example.id ||
-        fn['path'] != example.path ||
+    final matches = functions.where((f) => f['id'] == example.id).toList();
+    if (matches.length != 1) block('Ambiguous dashboard function');
+    final fn = matches.single as Map;
+    if (appwriteRelative(fn['path']) != example.path ||
         fn['runtime'] != example.runtime ||
-        fn['timeout'] != 15 ||
-        (fn['entrypoint'] != null && fn['entrypoint'] != example.entrypoint))
+        fn['timeout'] != example.seconds ||
+        (fn['entrypoint'] != null &&
+            appwriteRelative(fn['entrypoint']) != example.entrypoint))
       block('Function identity mismatch');
     if (fn['prebuilt'] != false)
       block('Prebuilt bundle freshness is unverified');
@@ -276,7 +284,7 @@ class Dashboard extends DashboardApi {
   }
 
   Future<int> invoke(String path, {bool trace = false}) async {
-    final task = path == '/check';
+    final task = example.route == null && path == '/check';
     // Never accept a caller-selected ID or reuse one from a Flutter journey.
     String? token;
     if (trace) {
@@ -313,7 +321,9 @@ class Dashboard extends DashboardApi {
           ? 'matched'
           : 'unverified';
     }
-    final valid = path == '/health'
+    final valid = example.route != null
+        ? body == 'ok' || json is Map && json['ok'] == true
+        : path == '/health'
         ? body == 'ok'
         : json is Map &&
               (task
@@ -346,7 +356,10 @@ class Dashboard extends DashboardApi {
       final sequence = execution['function_sequence'];
       if (execution['trigger'] != 'manual' ||
           execution['path'] != tracedPath ||
-          execution['method'] != (tracedPath == '/check' ? 'POST' : 'GET') ||
+          execution['method'] !=
+              (example.route == null && tracedPath == '/check'
+                  ? 'POST'
+                  : 'GET') ||
           execution['status'] is! int ||
           execution['status'] != output['functionStatus'] ||
           execution['error'] != null ||

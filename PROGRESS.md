@@ -694,3 +694,9 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 
 - `plan --functions ... --origin ...` reuses appwlocal state reads. Verified two selected IDs in order out of three functions on a disposable real dashboard. No functions started. Entrypoints are checked locally because the API omits them. No runtime or endpoint verification is implied.
 - Source and compiled tests verified GET-only requests, local refusal before network access, workspace drift, project mismatch, missing and duplicate IDs, and runtime/path mismatches. The initial source command timed out at 55 seconds; full `tools/ci` passed with a longer allowance. `node test/appwlocal_contract.mjs` passed. Next: require independent execution approval and freshness evidence before starting any selected consumer function.
+
+## Phase 3 follow-up: approved local consumer lifecycle
+
+- `status`, `up`, `invoke` and `down` now select `--function` by ID from a dedicated credential-free export. Reused manifest parsing, appwlocal API, leases and archive checks. Explicit startup approval binds the manifest, dashboard origin, selected source and GET route. Standard starts only. This is not live profile support or image attestation.
+- Full offline toolkit CI passed. In Bubblewrap, `test/appwlocal_contract.mjs` and all three non-Docker smoke variants passed. `--consumer` selected one of two functions on a real disposable dashboard with simulated CLI and responses. Verified probe, invocation, request echo, scoped stop and refusal of unapproved startup, project binding, environment file, source drift, alternate route, duplicate startup and borrowed operations. No host dashboard, Docker, live service or consumer checkout change.
+- Next gate: separate approval for an isolated real consumer runtime check, including independent build identity. General prebuilt freshness and rebuild support remain open.

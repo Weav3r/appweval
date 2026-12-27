@@ -134,7 +134,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 - [x] Locate Appwrite manifests with Git and [list declared functions offline](README.md#discover-appwrite-functions) without starting appwlocal or inspecting credentials.
 - [x] [Select required functions by ID](README.md#select-functions-by-id) from the chosen manifest without copying runtime definitions into evaluation configuration. Planning never authorizes execution.
 - [x] Match selected functions to a dedicated appwlocal workspace using read-only state. No execution authority is implied.
-- [ ] Verify independent approval, freshness and ownership before allowing selected consumer functions to start.
+- [x] Extend the existing lifecycle to [reviewed credential-free exports](docs/appwlocal.md#approved-local-consumer-functions) with explicit source approval, standard starts and archive-backed ownership checks. Exercise the dashboard with a simulated CLI.
+- [ ] Verify a separately approved consumer start with the actual CLI and isolated runtime. Confirm the running build matches the approved revision independently of local source hashes.
 
 - [x] Implement an HTTP adapter using `~/Projects/appwlocal/API.md`. Discover workspaces via `/api/state`. Match canonical paths and entrypoints. Track owned versus borrowed runtimes.
 - [x] Implement `up`, `status`, `invoke` and `down`. Use the configured exact Origin for JSON POSTs. Poll accepted actions to readiness and probe a safe application endpoint. Check transport status, inner function status and application response separately. Treat truncated evidence as incomplete.

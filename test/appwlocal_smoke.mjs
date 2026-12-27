@@ -11,6 +11,8 @@ import {createInterface} from 'node:readline';
 const follow = process.argv.includes('--follow');
 const docker = process.argv.includes('--docker');
 const board = process.argv.includes('--board');
+const consumer = process.argv.includes('--consumer');
+if (consumer) assert.ok(!board && !docker, 'Consumer contract requires simulated CLI');
 const visibility = process.argv.includes('--todo-read');
 if (visibility) assert.ok(board && docker, '--todo-read requires --board --docker');
 const runner = await realpath('../appwlocal');
@@ -133,6 +135,12 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
     for (const file of ['main.go', 'go.mod'])
       await copyFile(join(source, 'hello', file), join(project, 'hello', file));
   }
+  if (consumer) {
+    Object.assign(config.functions[0], {$id: 'reports', name: 'Reports', path: './services/reports', runtime: 'dart-3.5', entrypoint: 'lib/index.dart'});
+    config.functions.push({$id: 'unused', runtime:'go-1.23', path:'hello', entrypoint:'main.go'});
+    await mkdir(join(project,'services/reports/lib'),{recursive:true});
+    await writeFile(join(project,'services/reports/lib/index.dart'), 'void main() {}');
+  }
   await writeFile(join(project, 'appwrite.config.json'), JSON.stringify(config));
   server = spawn(
       process.execPath, [join(runner, 'server.mjs'), project, '0'],
@@ -146,7 +154,8 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
   await pause('Ready to start.');
   async function check(command, expected, ...extra) {
     const child = spawn(
-        cli, [command, '--workspace', project, '--origin', origin, '--json', ...extra],
+        cli, [command, '--workspace', project, '--origin', origin, '--json',
+          ...(consumer ? ['--function','reports', ...(command === 'down' ? [] : ['--path','/summary'])] : []), ...extra],
         {env, cwd: dir, stdio: ['ignore', 'pipe', 'inherit'], timeout: 125000});
     let text = '';
     child.stdout.on('data', chunk => {
@@ -160,8 +169,25 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
     assert.equal(code, expected);
     return result;
   }
-  assert.equal((await check('status', 0)).ownership, 'none');
-  const up = await check('up', 0);
+  const initial = await check('status', 0);
+  assert.equal(initial.ownership, 'none');
+  const approval = consumer ? ['--approve-source', initial.fingerprint] : [];
+  if (consumer) {
+    await check('up', 2);
+    const manifest = join(project,'appwrite.config.json');
+    await writeFile(manifest, JSON.stringify({...config,projectId:'unapproved'}));
+    await check('up',2,...approval);
+    await writeFile(manifest, JSON.stringify(config));
+    const file = join(project,'services/reports/lib/index.dart');
+    await writeFile(file, 'void main() { /* changed */ }');
+    await check('up',2,...approval);
+    await writeFile(file, 'void main() {}');
+    const envFile = join(project,'services/reports/.env');
+    await writeFile(envFile,'PRIVATE');
+    await check('up',2,...approval);
+    await rm(envFile);
+  }
+  const up = await check('up', 0,...approval);
   assert.equal(up.ownership, 'owned');
   const owned = board && docker ? todoContainer(up.port) : null;
   assert.equal((await check('status', 0)).runId, up.runId);
@@ -188,7 +214,15 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
       execution.id === result.executionId && String(execution.workspace) === up.workspace);
     assert.ok(JSON.parse(result.body).publicRowsHidden === true);
   }
-  if (!board) {
+  if (consumer) {
+    assert.equal(up.function,'reports');
+    assert.equal(up.route,'/summary');
+    const otherRoute = spawnSync(cli,['invoke','--workspace',project,'--origin',origin,'--function','reports','--path','/other'],{env,cwd:dir,encoding:'utf8'});
+    assert.equal(otherRoute.status,2);
+    assert.match(JSON.parse(otherRoute.stdout).reason,/Stale source/);
+    assert.equal((await check('invoke',0,'--trace')).requestEcho,'matched');
+    await check('up',2,...approval);
+  } else if (!board) {
     const failure = await check('invoke', 1, '--path', '/error', '--trace');
     assert.equal(failure.functionStatus, 500);
     assert.equal(failure.archiveLink, 'execution-id');
@@ -212,6 +246,10 @@ exec /usr/bin/bwrap --die-with-parent --ro-bind /usr /usr \\
   await pause('Inspect executions before shutdown.', {review: true});
   assert.equal((await check('status', 0)).runId, up.runId);
   if (owned) assert.equal(todoContainer(up.port), owned, 'Todo container changed');
+  if (consumer) {
+    await writeFile(join(project,'services/reports/lib/index.dart'), 'void main() { /* drift */ }');
+    await check('invoke',2);
+  }
   assert.equal((await check('down', 0)).status, 'stopped');
   assert.equal((await check('status', 0)).ownership, 'none');
 } finally {

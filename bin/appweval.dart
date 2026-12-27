@@ -244,7 +244,9 @@ Map<String, String> parse(List<String> args) {
           '--origin',
           '--timeout',
           if (action == 'up') ...['--port', '--device'],
-          if (action == 'invoke') '--path',
+          '--function',
+          if (action == 'up') '--approve-source',
+          if (action != 'down') '--path',
         }
       : {
           '--worktree',
@@ -281,6 +283,10 @@ Map<String, String> parse(List<String> args) {
       block(usage);
     }
   }
+  if (!options.containsKey('--function') &&
+      (options.containsKey('--approve-source') ||
+          (action != 'invoke' && options.containsKey('--path'))))
+    block('Select --function ID');
   if (action == 'plan' &&
       (options.containsKey('--manifest') || options.containsKey('--origin')) &&
       !options.containsKey('--functions')) {

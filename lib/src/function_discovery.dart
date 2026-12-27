@@ -45,10 +45,27 @@ Future<void> discoverFunctions(
   final manifest = selected ?? names.single;
   if (!names.contains(manifest)) block('Select a discovered Appwrite manifest');
   final base = local(root, relative(manifest));
+  final inventory = readFunctionManifest(base);
+  report['manifest'] = manifest;
+  if (requested == null) {
+    report['functions'] = inventory.functions.values.toList();
+    return;
+  }
+  await _plan(base, inventory, requested, origin, report);
+}
+
+typedef FunctionInventory = ({
+  String text,
+  Map config,
+  Map<String, Map<String, Object>> functions,
+});
+
+FunctionInventory readFunctionManifest(String base) {
   if (base.endsWith('/api_config/appwrite.json'))
     block('Protected legacy manifest');
   final dir = File(base).parent.path;
-  final config = jsonDecode(readSmall(base, limit: 1048576));
+  final text = readSmall(base, limit: 1048576);
+  final config = jsonDecode(text);
   if (config is! Map) block('Expected Appwrite configuration object');
   final includes = config['includes'];
   if (includes != null && includes is! Map) block('Invalid Appwrite includes');
@@ -98,11 +115,18 @@ Future<void> discoverFunctions(
           (row['commands'] as String).trim().isNotEmpty,
     };
   }
-  report['manifest'] = manifest;
-  if (requested == null) {
-    report['functions'] = functions.values.toList();
-    return;
-  }
+  return (text: text, config: config, functions: functions);
+}
+
+Future<void> _plan(
+  String base,
+  FunctionInventory inventory,
+  List<String> requested,
+  String? origin,
+  Map<String, Object> report,
+) async {
+  final dir = File(base).parent.path;
+  final (:config, :functions, text: _) = inventory;
   final plan = <Map<String, Object>>[];
   for (final id in requested) {
     final fn = functions[id];

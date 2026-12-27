@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
+import 'function_discovery.dart';
 import 'appwlocal.dart';
 import 'config.dart';
 import 'evidence.dart';
@@ -52,6 +54,105 @@ class Leases {
   }
 }
 
+// Only a dedicated, credential-free export is eligible. The dashboard's
+// standard start uses the manifest on disk, not a prebuilt bundle.
+RuntimeFunction _consumer(
+  String directory,
+  String id,
+  String origin,
+  String route, {
+  required bool starting,
+}) {
+  if (!RegExp(r'^/(?:[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*)?$').hasMatch(route) ||
+      route.length > 160)
+    block('Expected a simple read-only GET path');
+  final root = Directory(directory).resolveSymbolicLinksSync();
+  final modern = local(root, 'appwrite.config.json');
+  final legacy = local(root, 'appwrite.json');
+  if (File(modern).existsSync() && File(legacy).existsSync()) {
+    block('Use a dedicated runtime export with one manifest');
+  }
+  final manifest = File(modern).existsSync() ? modern : legacy;
+  final inventory = readFunctionManifest(manifest);
+  fields(inventory.config, {'functions'});
+  final fn = inventory.functions[id];
+  if (fn == null) block('Unknown function ID');
+  final row = (inventory.config['functions'] as List).singleWhere(
+    (f) => f[r'$id'] == id,
+  );
+  fields(row, {
+    r'$id',
+    'name',
+    'runtime',
+    'path',
+    'entrypoint',
+    'timeout',
+    'commands',
+  });
+  if (!const {null, '', 'dart pub get'}.contains(row['commands'])) {
+    block('Unsupported build command in local runtime export');
+  }
+  final seconds = row['timeout'] ?? 15;
+  if (seconds is! int || seconds < 1 || seconds > 3600)
+    block('Invalid function timeout');
+  final path = fn['path'] as String;
+  if (path == '.' ||
+      fn['sourcePresent'] != true ||
+      fn['entrypointPresent'] != true)
+    block('Expected separate function directory and declared entrypoint');
+  if (FileSystemEntity.typeSync('$root/.env', followLinks: false) !=
+      FileSystemEntityType.notFound)
+    block('Environment files are not allowed');
+  final source = local(root, path);
+  final hashes = <String, String>{};
+  var size = 0;
+  void scan(Directory folder) {
+    for (final file in folder.listSync(followLinks: false)) {
+      final name = file.path.substring(source.length + 1);
+      if (name == '.appwrite' && !starting && file is Directory) continue;
+      if (file is Link ||
+          file.path.endsWith('/api_config/appwrite.json') ||
+          RegExp(
+            r'(^|/)(\.|credentials|secrets)|\.(pem|key|p12|jks|log)$',
+            caseSensitive: false,
+          ).hasMatch(name))
+        block('Unsafe runtime input');
+      if (file is Directory) {
+        scan(file);
+        continue;
+      }
+      if (file is! File ||
+          hashes.length >= 4096 ||
+          (size += file.lengthSync()) > 64 * 1024 * 1024)
+        block('Invalid or oversized runtime input');
+      hashes[name] = sha256.convert(file.readAsBytesSync()).toString();
+    }
+  }
+
+  scan(Directory(source));
+  final pin = digest(
+    jsonEncode([
+      origin,
+      manifest,
+      inventory.text,
+      id,
+      route,
+      for (final key in hashes.keys.toList()..sort()) [key, hashes[key]],
+    ]),
+  );
+  return RuntimeFunction(
+    root,
+    id,
+    path,
+    fn['runtime'] as String,
+    fn['entrypoint'] as String,
+    pin,
+    false,
+    route: route,
+    seconds: seconds,
+  );
+}
+
 Future<void> runtimeCommand(
   String action,
   Map<String, String> options,
@@ -63,7 +164,27 @@ Future<void> runtimeCommand(
     block(
       'Specify --origin and --workspace for a dedicated synthetic dashboard',
     );
-  final example = Example.load(directory, starting: action == 'up');
+  final function = options['--function'];
+  RuntimeFunction load({bool starting = false}) => function == null
+      ? RuntimeFunction.example(directory, starting: starting)
+      : _consumer(
+          directory,
+          function,
+          origin,
+          options['--path'] ?? '/health',
+          starting: starting,
+        );
+  final example = load(starting: action == 'up');
+  if (function != null &&
+      action == 'up' &&
+      options['--approve-source'] != example.fingerprint)
+    block('Review status and supply the exact --approve-source fingerprint');
+  void recheck({bool starting = false}) {
+    if (function != null &&
+        load(starting: starting).fingerprint != example.fingerprint)
+      block('Function changed during operation');
+  }
+
   final seconds = int.tryParse(options['--timeout'] ?? '90');
   if (seconds == null || seconds < 1 || seconds > 300)
     block('Expected timeout of 1 to 300 seconds');
@@ -74,11 +195,13 @@ Future<void> runtimeCommand(
   final device = options['--device'];
   if (device != null && !RegExp(r'^[a-zA-Z0-9_.:-]{1,64}$').hasMatch(device))
     block('Invalid device lease');
-  final path = options['--path'] ?? (example.smoke ? '/' : '/check');
-  if (!(example.smoke
-          ? ['/', '/error', '/large?kb=128']
-          : ['/health', '/check'])
-      .contains(path))
+  final path =
+      example.route ?? options['--path'] ?? (example.smoke ? '/' : '/check');
+  if (function == null &&
+      !(example.smoke
+              ? ['/', '/error', '/large?kb=128']
+              : ['/health', '/check'])
+          .contains(path))
     block('Unapproved synthetic route');
   final dashboard = Dashboard(origin, example, Duration(seconds: seconds));
   final leases = Leases(privateState('runtime', [example.root]));
@@ -89,6 +212,7 @@ Future<void> runtimeCommand(
     'function': example.id,
     'entrypoint': example.entrypoint,
     'fingerprint': example.fingerprint,
+    if (function != null) 'route': path,
   });
   try {
     final fn = await dashboard.state();
@@ -131,12 +255,19 @@ Future<void> runtimeCommand(
     }
     if (action == 'invoke') {
       if (lease == null || fn['status'] != 'running')
-        block('Invocation requires an owned running example');
+        block('Invocation requires an owned running function');
+      if (function != null && lease['ready'] != true) {
+        block('Consumer readiness was not confirmed');
+      }
+      recheck();
       final trace = options.containsKey('--trace');
       final id = await dashboard.invoke(path, trace: trace);
-      if (trace && id == lease['probe'])
+      if ((trace || function != null) && id == lease['probe'])
         block('Dashboard reused the readiness probe');
-      final run = await dashboard.runOf(id, tracedPath: trace ? path : null);
+      final run = await dashboard.runOf(
+        id,
+        tracedPath: trace || function != null ? path : null,
+      );
       if (run['id'] != lease['run'] || run['started'] != lease['started'])
         block('Invocation ran on a different runtime');
       if (trace) output['archiveLink'] = 'execution-id';
@@ -161,6 +292,7 @@ Future<void> runtimeCommand(
       'fingerprint': example.fingerprint,
       if (device != null) 'device': digest(device),
     };
+    recheck(starting: true);
     leases.reserve(held);
     output['ownership'] = 'pending';
     try {
@@ -183,9 +315,18 @@ Future<void> runtimeCommand(
       }
       rethrow;
     }
+    recheck();
     final id = await dashboard.probe(selected).timeout(dashboard.timeout);
-    final run = await dashboard.runOf(id);
-    held.addAll({'probe': id, 'run': run['id'], 'started': run['started']});
+    final run = await dashboard.runOf(
+      id,
+      tracedPath: function != null ? '/health' : null,
+    );
+    held.addAll({
+      'probe': id,
+      'run': run['id'],
+      'started': run['started'],
+      if (function != null) 'ready': output['applicationPassed'] == true,
+    });
     leases.save();
     output.addAll({'ownership': 'owned', 'runId': run['id']});
     if (output['applicationPassed'] != true) exitCode = 1;
