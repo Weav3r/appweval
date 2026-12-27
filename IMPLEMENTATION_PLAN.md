@@ -260,9 +260,9 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 ## Phase 8. Async pipelines and platform coverage
 
 - [x] School Report [offline coverage](docs/pilot-runs.md#phase-8-offline-checks): reuse healthy and missing-gradebook fixtures. Verify warning text, stale evidence, outage and retry in Flutter tests. Enqueue recompute, poll for a current derived summary, request a PDF and verify its tenant and expected synthetic content in the isolated worker pipeline.
-- [ ] RFG: exercise `users_parity` with synthetic events, duplicate delivery and unauthorized input. Add a separately gated real Appwrite delivery check. Never report a simulated event as real delivery.
+- [ ] RFG: `users_parity` simulation exercised duplicate repair and unauthorized input. Real Appwrite delivery deferred by the user. Never report a simulated event as real delivery.
 - [x] Add [bounded polling](docs/tracing.md#poll-one-job), terminal failure detection, retry diagnostics and stale-output checks. Test cancellation with outstanding jobs. Do not drain unrelated queues.
-- [ ] Expand to Android emulator and web where supported. Verify screen sizes, networking and native plugins. Add physical devices and iOS only with appropriate hosts and operator approval.
+- [ ] Expand to Android emulator and web where supported. [Flutter web smoke](docs/tracing.md#offline-flutter-web-smoke) verified two screen sizes and network retry. Android image, isolated emulator networking and native plugins remain open. Add physical devices and iOS only with appropriate hosts and operator approval.
 
 **Exit:** a stalled worker, stale output or missing event cannot yield a passing pipeline. Reports identify platform and event origin.
 

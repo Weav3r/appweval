@@ -113,12 +113,20 @@ The Flutter sandbox and the backend sandbox have separate networks. Two disposab
 
 Use `appweval inspect --worktree CHECKOUT --run ID` for either result. A 202 means enqueued. `checks[0].backend.settlement: unconfirmed` with `status-write-failed` means the summary exists but the job stayed running. The second launch removes the injected fault and requires terminal success and verified output. Each archive starts at execution 1. Only the run-scoped join identifies a request. This tests a synthetic handoff between fake stores, not deployed execution, durable attempt history or live worker fencing.
 
+## Offline Flutter web smoke
+
+From the toolkit root, run `dart test/web_smoke.dart` after restoring the pinned Task board dependencies. This optional check requires the installed Flutter 3.41.0 web cache, Node, Chromium and a matching ChromeDriver. It uses the example's package configuration, not its UI or backend. No new CLI platform flag is implied.
+
+The test builds `templates/flutter/web_smoke.dart` with local web assets inside Bubblewrap. It starts a private static server and ChromeDriver on isolated loopback. Each viewport gets a fresh headless Chromium session and a browser debugging pipe, not an exposed debugger port. Browser pointer clicks exercise a centered Flutter button. Flutter reports its logical viewport and fixed state after rendering. The server independently counts requests: none before the click, one HTTP 503, then exactly one explicit retry returning 204. `dart test/web_smoke.dart --fail-retry` must fail at retry (exit 1). A build or driver failure is not that negative control.
+
+This is a trusted synthetic fixture, not a driver for arbitrary worktrees. A 360×800 browser viewport is not an Android emulator. No user browser, login, host display, production endpoint or persistent browser profile is used.
+
 ## Driver review and remaining limits
 
 - **Linux:** the existing Flutter integration binding drives input and semantics, exposes pending exceptions and supports explicit widget capture. It works in the private desktop without a host management port. Route changes need a consumer assertion or observer; the binding does not infer navigation from a tap.
 - **Dart MCP:** a sandboxed SDK 3.11.0 `initialize` and `tools/list` probe advertised launch, stop, runtime errors, widget inspection, Flutter driver, reload and restart. Discovery is not a working attach session. The server also offers unrelated project tools. Do not give the app a general MCP endpoint or retain protocol logs.
 - **Flutter tooling:** `journey debug` uses the app ID from its own sandboxed `flutter run --machine`, one debug-only service extension, `LiveWidgetController`, hot reload and stop. No external attach, restart, raw daemon commands or service URIs. Inspection returns fixed categories only. Text is preset in test code. Only a separate successful journey can save an image.
 - **External attach:** rejected. A user-supplied service URI cannot establish app ownership or sandbox identity. The session uses the launch handshake only. `--attach`, `--service-uri` and `--device` are refused.
-- **Web and devices:** the installed Chromium cannot inspect a native GTK window, and the Linux capture and function helpers depend on `dart:io`. Web needs a separate browser-compatible test entry point. Android would require a dedicated emulator and isolated device bridge; the installed SDK has no system image. iOS requires an appropriate Apple host. These are Phase 8 platform gates, not fallback drivers.
+- **Web and devices:** the installed Chromium cannot inspect a native GTK window, and the Linux capture and function helpers depend on `dart:io`. The [web smoke](#offline-flutter-web-smoke) uses a separate browser-compatible entry point. Android would require a dedicated emulator and isolated device bridge; the installed SDK has no system image. iOS requires an appropriate Apple host. These are Phase 8 platform gates, not fallback drivers.
 
 Interactive attach, live reload and cross-service tracing are not implemented by `--trace`.
