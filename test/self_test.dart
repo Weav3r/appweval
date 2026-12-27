@@ -3,6 +3,7 @@ import 'dart:io';
 import 'discovery.dart';
 import 'debug_session.dart';
 import 'journey_diagnostics.dart';
+import 'journey_poll.dart';
 import 'journey_stages.dart';
 import 'journey_target.dart';
 import 'journey_trace.dart';
@@ -18,6 +19,7 @@ Future<void> main(List<String> args) async {
   checkJourneyDiagnostics();
   await checkDebugSession();
   checkJourneyTrace();
+  await checkJourneyPoll();
   final receipts = await Process.run(Platform.resolvedExecutable, [
     '--disable-dart-dev',
     '-DAPPWEVAL_TRACE_RUN=1000000000000000-123456789abc',

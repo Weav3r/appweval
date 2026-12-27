@@ -261,7 +261,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 - [ ] School Report: create healthy and missing-gradebook CTS fixtures. Verify warning text, stale evidence, outage and retry. Enqueue recompute, poll for a current derived summary, request a PDF and verify its tenant and expected synthetic content.
 - [ ] RFG: exercise `users_parity` with synthetic events, duplicate delivery and unauthorized input. Add a separately gated real Appwrite delivery check. Never report a simulated event as real delivery.
-- [ ] Add bounded polling, terminal failure detection, retry diagnostics and stale-output checks. Test cancellation with outstanding jobs. Do not drain unrelated queues.
+- [x] Add [bounded polling](docs/tracing.md#poll-one-job), terminal failure detection, retry diagnostics and stale-output checks. Test cancellation with outstanding jobs. Do not drain unrelated queues.
 - [ ] Expand to Android emulator and web where supported. Verify screen sizes, networking and native plugins. Add physical devices and iOS only with appropriate hosts and operator approval.
 
 **Exit:** a stalled worker, stale output or missing event cannot yield a passing pipeline. Reports identify platform and event origin.

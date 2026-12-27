@@ -25,5 +25,6 @@ Future<void> main() => reportReadback(() async {
   return worker['result'] == 'completed' &&
       execution['status'] == 200 &&
       output['job'] == queue['job'] &&
+      output['request'] == queue['request'] &&
       output['ready'] == true;
 });

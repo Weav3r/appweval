@@ -89,6 +89,12 @@ detach
 
 `boundary` checks a name in the companion's `boundaries` set against the keyed `appweval:NAME` widget. It runs the same structural checks as capture without reading pixels. Expect `refused` for the form and `eligible` for the receipt. Eligibility cannot rule out sensitive text or custom painting. After human review, use a fresh `appweval journey run --scenario form --capture-synthetic receipt` for an image. Debug sessions never save screenshots.
 
+### Poll one job
+
+Copy `journey_poll.dart` with `worker_test.dart`. `pollJob` reads one job and expected generation, never submits work. Only `pending` and `retryable` schedule another read. The timeout includes in-flight reads. `JobPollError` exposes a fixed reason, read count and number of retryable responses, not backend exception text. A cancellation future stops observation and discards late responses. It cannot stop server work or abort the reader's own transport. Do not drain a shared queue on cancellation.
+
+A successful poll verifies only the supplied receipt. The consumer must independently check the tenant, attempt and actual output. In the offline example the fresh reader matches both the job and request on the output. An HTTP 200 with an older output fails.
+
 ## Paired offline trace
 
 `dart test/trace_path.dart CHECKOUT` runs a deliberate failure and a fresh successful launch. This is a dedicated Linux contract test, not a `journey run` option. Use a reviewed disposable Flutter checkout with offline `test`, a `client` package and exact copies of `trace_path_test.dart`, `journey_actions.dart` and `journey_request.dart` from `templates/flutter/` in `integration_test/`. Ordinary journeys have no paired channel.

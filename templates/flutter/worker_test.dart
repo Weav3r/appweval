@@ -8,13 +8,15 @@ import 'package:integration_test/integration_test.dart';
 import 'function_test.dart' show functionScreen;
 import 'journey_actions.dart';
 import 'journey_function.dart';
+import 'journey_poll.dart';
 import 'journey_readback.dart';
 import 'journey_request.dart';
 
 const _dir = '/tmp/home/worker-example';
 Future<void> _write(String name, Map<String, Object> data) async {
-  final file = await File('$_dir/$name').create(exclusive: true);
+  final file = await File('$_dir/$name.tmp').create(exclusive: true);
   await file.writeAsString(jsonEncode(data), flush: true);
+  await file.rename('$_dir/$name');
 }
 
 Future<Map> _read(String name) async =>
@@ -24,7 +26,13 @@ Future<Map> _read(String name) async =>
 Future<void> _consume() async {
   final job = await _read('queue');
   final supported = job['version'] == 1;
-  if (supported) await _write('output', {'job': job['job'], 'ready': true});
+  if (supported) {
+    await _write('output', {
+      'job': job['job'],
+      'request': job['request'],
+      'ready': true,
+    });
+  }
   await _write('worker', {
     'request': job['request'],
     'job': job['job'],
@@ -36,14 +44,47 @@ Future<JourneyReply> _handle(Object? input, String? request) async {
   if (input is! Map || input['action'] != 'check')
     return (status: 400, body: null);
   final id = DateTime.now().microsecondsSinceEpoch;
+  final job = 'job-$id';
+  final generation = request ?? 'offline';
   await _write('queue', {
-    'request': request ?? 'offline',
+    'request': generation,
     'execution': id,
-    'job': 'job-$id',
+    'job': job,
     'version': 1,
   });
-  await Isolate.run(_consume);
-  final ok = (await _read('worker'))['result'] == 'completed';
+  // A receipt is terminal even if the worker rejected the job. Preserve the
+  // rejection for the independent reader and trace below.
+  final work = Isolate.run(_consume);
+  final receipt = pollJob(
+    job: job,
+    generation: generation,
+    interval: const Duration(milliseconds: 25),
+    timeout: const Duration(seconds: 3),
+    read: () async {
+      final ready = await File('$_dir/worker').exists();
+      final row = await _read(ready ? 'worker' : 'queue');
+      return (
+        job: row['job'] as String,
+        generation: row['request'] as String,
+        state: !ready
+            ? JobState.pending
+            : switch (row['result']) {
+                'completed' => JobState.completed,
+                _ => JobState.failed,
+              },
+      );
+    },
+  );
+  var ok = true;
+  try {
+    await Future.wait<void>([
+      work,
+      receipt.then<void>((_) {}),
+    ], eagerError: true);
+  } on JobPollError catch (error) {
+    if (error.reason != 'failed') rethrow;
+    ok = false;
+  }
   final status = ok ? 200 : 503;
   await _write('execution', {'id': id, 'status': status});
   return (status: status, body: {'ready': ok, 'execution': id});
