@@ -277,7 +277,7 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 10. Independent agent evaluation and onboarding
 
-- [ ] Ship a reusable agent skill and short consumer instructions: identify risk, reproduce, implement, run focused checks, exercise the affected boundary, inspect failures, retry and report evidence. Document permission boundaries.
+- [x] Ship a [reusable agent skill](.agents/skills/appweval/SKILL.md) and [short consumer instructions](docs/onboarding.md): identify risk, reproduce, implement, run focused checks, exercise the affected boundary, inspect failures, retry and report evidence. Document permission boundaries.
 - [ ] Separate exploratory checks from scored evaluation. Pin evaluator, acceptance suite, fixture, toolchain and baseline revisions outside candidate control. Isolate candidate code, credentials, device sessions and data namespaces. Worktrees alone are not security boundaries.
 - [ ] Compare agents against identical criteria. Record behavioural outcomes, regressions, retries, duration, blockers and cleanup. Never average away a mandatory failure. Retain first failures and identify flaky retries.
 - [ ] Onboard a third Flutter + Appwrite project with `init --dry-run`. Remove any remaining pilot-specific assumptions. Publish adapter documentation and a configuration upgrade policy.

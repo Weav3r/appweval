@@ -4,6 +4,8 @@ Offline test planning and execution for Flutter and Appwrite worktrees. `doctor`
 
 For a small runnable example, start with [Task board](examples/task_board/README.md). It has a Flutter client, an offline Dart backend and a native Linux test. It needs no Appwrite project.
 
+For agents, see [first offline evaluation](docs/onboarding.md) and the [appweval skill](.agents/skills/appweval/SKILL.md). The guide includes a deliberate failure and a verified retry.
+
 ## Try it
 
 Use Linux with `/usr/bin/git` (tested with Git 2.56), standalone Dart 3.10.8 and the locked toolkit dependencies. Run from appweval, not a consumer package. For the local prototype SDK, first run `export PATH="$PWD/.dart_tool/prototype/dart-sdk/bin:$PATH"` if present.
