@@ -28,6 +28,22 @@ The `attendance` suite exercises confirmation routing and helpers. It does not s
 
 **Teardown:** revoke owned sessions and stop writers. Reconcile both votes and weights before retiring only confirmed run-owned resources. Verify absence by exact ID and scoped inventory. Preserve the borrowed assembly, platform, schema and deployment. Stop on ambiguous ownership or a partial write.
 
+## Phase 8 offline checks
+
+School Report `417e690` on isolated `appweval/worker-trace` uses the existing healthy and missing-score fixtures. The worker test checks the persisted warning code. The Flutter suites under `test/features/summaries/` cover the matching readable text, stale evidence, outage and retry (`student_summary_page_test.dart`, `summary_diagnostics_widgets_test.dart`, `class_term_summary_controller_test.dart`, `summary_issue_catalogue_test.dart`). Run these as offline widget/controller tests, not as proof of a native journey or an authenticated session.
+
+For the PDF probe, rebuild both [paired fixture binaries](tracing.md#paired-offline-trace) with the School Report worker from `417e690` and Phoenix `60dd2ee`. From the toolkit root:
+
+```sh
+bash .dart_tool/school-worker/tool/check_offline_summary_pdf.sh \
+  "$HOME/fvm/versions/stable/bin/cache/dart-sdk" \
+  "$PWD/.dart_tool/trace-enqueue" "$PWD/.dart_tool/trace-worker"
+```
+
+Use the reviewed Dart 3.11.1 SDK, cached locked packages, Bubblewrap and `pdftotext`. The probe polls a fake table for a current ranked summary, exercises report deferrals and runs the real Dart PDF template with synthetic data and in-memory storage. It checks the persisted report identity, file checksum and extracted text. No PDF is retained. This does not verify production template selection, bucket permissions or live delivery.
+
+RFG `users_parity`: the four standalone Dart checks in `api_config/functions/users_parity/test` use simulated inputs. Duplicate repair is not an Appwrite redelivery. The existing `verify_care_repair_dev.py` workflow is restricted to `rfg-dev/care-verification`. Do not change the target or run the mutating path without separately reviewed authorization. The attendance target does not meet this prerequisite.
+
 ## School Report: student ID policy
 
 ```sh
