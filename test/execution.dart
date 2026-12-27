@@ -216,19 +216,43 @@ $body
         summary['outcome'] == 'failed' &&
         summary['cleanup'] == 'sandbox exited' &&
         summary['checks'].single['outcome'] == 'failed' &&
+        summary['checks'].single['failed'] == 1 &&
+        summary['checks'].single['mode'] == 'tests' &&
+        summary['checks'].single['runner'] == 'dart' &&
+        summary['checks'].single['topic'].length == 64 &&
         summary.length == 7 &&
         !jsonEncode(summary).contains(tree),
     'unsafe failure summary',
   );
   final journal = jsonDecode(before);
   journal['cleanup'] = 'secret-canary';
+  journal['define'] = 'secret-canary';
   journal['checks'] = [
     {
       'outcome': 'secret-canary',
       'reason': 'secret-canary',
+      'runner': 'secret-canary',
+      'suite': 'secret-canary',
+      'durationMs': 'secret-canary',
+      'passed': -1,
       'timeline': {
         'firstFailed': 3,
-        'events': ['secret-canary'],
+        'events': [
+          'secret-canary',
+          {
+            'kind': 'ui',
+            'number': 1,
+            'name': 'secret-canary',
+            'status': 'started',
+          },
+          {
+            'kind': 'ui',
+            'number': 2,
+            'name': 'wait',
+            'status': 'failed',
+            'value': 'secret-canary',
+          },
+        ],
       },
     },
   ];
@@ -238,7 +262,10 @@ $body
   check(
     masked['cleanup'] == 'unknown' &&
         masked['checks'].single['outcome'] == 'unknown' &&
-        masked['checks'].single['firstFailedEvent'] == 3,
+        masked['checks'].single['firstFailedEvent'] == 3 &&
+        masked['checks'].single['action']['name'] == 'wait' &&
+        !masked['checks'].single.containsKey('passed') &&
+        masked['checks'].single['topic'] != summary['checks'].single['topic'],
     'summary allowed free-form fields',
   );
   await cli(['inspect'], 2);
@@ -257,8 +284,20 @@ $body
     noisy['run']['checks'].single['reason'] == 'output limit exceeded',
     'output limit',
   );
-  script('sleep 60 & wait');
-  final timeout = await cli(['verify', '--timeout', '1'], 3);
+  script('$pass\nsleep 60 & wait');
+  final stalled = cli(['verify', '--timeout', '4'], 3);
+  var observed = false;
+  for (var i = 0; i < 15 && !observed; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 160));
+    final snapshot = await cli(['inspect', '--last', '--summary'], 3);
+    final current = snapshot['checks'].single;
+    observed =
+        snapshot['outcome'] == 'interrupted' &&
+        current['outcome'] == 'running' &&
+        current['passed'] == 1;
+  }
+  final timeout = await stalled;
+  check(observed, 'missing progress before timeout');
   check(timeout['run']['checks'].single['reason'] == 'timeout', 'timeout');
   await cli(['verify'], 130, cancel: true);
   const journeys = '''version: 1

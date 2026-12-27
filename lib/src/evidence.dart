@@ -68,6 +68,78 @@ Map<String, Object> monitorSummary(Map report) {
   if (run == null) return {'version': 1, 'outcome': status(report['outcome'])};
   final checks = run['checks'] as List;
   final cleanup = run['cleanup'];
+  final mode = run['debug'] == true
+      ? 'debug'
+      : run['scenario'] != null
+      ? 'journey'
+      : run['analyze'] == true
+      ? 'analysis'
+      : 'tests';
+  Map<String, Object> details(Map check) {
+    final reason = check['reason'];
+    Map<String, Object>? action;
+    if (check case {
+      'timeline': {'events': final List events},
+    } when events.length <= 96) {
+      for (final (index, event) in events.indexed) {
+        if (event
+            case {
+              'kind': 'ui',
+              'name': final String name,
+              'number': final int step,
+              'status': final String state,
+            }
+            when const {
+                  'wait',
+                  'gone',
+                  'condition',
+                  'tap',
+                  'input',
+                  'scroll',
+                }.contains(name) &&
+                step > 0 &&
+                step < 10000 &&
+                const {'started', 'passed', 'failed'}.contains(state)) {
+          action = {'number': step, 'name': name, 'state': state};
+          if (index + 1 == check['timeline']['firstFailed']) break;
+        }
+      }
+    }
+    final comparison = reason is String && check['outcome'] == 'failed'
+        ? RegExp(r'^Expected: <([0-9])> Actual: <([0-9])>$').firstMatch(reason)
+        : null;
+    return {
+      'mode': mode,
+      if (action != null) 'action': action,
+      if (const {'flutter', 'dart', 'go'}.contains(check['runner']))
+        'runner': check['runner'],
+      // Only a locally reviewed description for this precise selection can match.
+      'topic': digest(
+        jsonEncode([
+          run['configHash'],
+          mode,
+          check['suite'],
+          run['scenario'],
+          run['define'],
+        ]),
+      ),
+      for (final key in ['passed', 'failed', 'skipped', 'durationMs'])
+        if (check[key] case final int n when n >= 0 && n <= 100000000) key: n,
+      if (comparison != null)
+        'comparison': [int.parse(comparison[1]!), int.parse(comparison[2]!)],
+      if (const {
+        'Assertion failed',
+        'Test error',
+        'Compilation error',
+        'Linux desktop build failed',
+        'Journey assertion failed',
+        'Journey teardown failed',
+        'Required tests skipped',
+      }.contains(reason))
+        'diagnostic': reason,
+    };
+  }
+
   return {
     'version': 1,
     'project': digest(report['commonDir']).substring(0, 12),
@@ -87,6 +159,7 @@ Map<String, Object> monitorSummary(Map report) {
         {
           'number': index + 1,
           'outcome': status(check is Map ? check['outcome'] : null),
+          if (check is Map) ...details(check),
           if (check case {
             'timeline': {'firstFailed': final int n},
           } when n > 0 && n <= 96)

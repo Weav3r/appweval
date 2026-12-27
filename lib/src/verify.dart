@@ -219,6 +219,10 @@ Future<void> verify(
           Duration(seconds: seconds),
           analyze: analyze,
           traceRun: trace ? id : null,
+          onProgress: (counts) {
+            check.addAll(counts);
+            store.save(run);
+          },
         ),
       );
       if (capture != null && check['outcome'] == 'passed') {

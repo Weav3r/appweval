@@ -106,17 +106,21 @@ From this repository root, run `.dart_tool/appweval fixture preflight --todo --j
 
 ## Read-only monitoring snapshot
 
-Use `appweval inspect --last --summary` or `appweval inspect --run ID --summary` with the same worktree, config and link used for the run. This local JSON view returns short hashes of project and worktree paths, run ID, outcome, check numbers and states, first failed trace position when available, and sandbox cleanup. It preserves the original exit code. A blocked lookup has no run ID. Names, paths, command lines, raw assertions, labels, logs and screenshots are excluded.
+Use `appweval inspect --last --summary` or `appweval inspect --run ID --summary` with the same worktree, config and link used for the run. This local JSON view returns short hashes of project and worktree paths, run ID, outcome, check numbers and states, test counts, duration, runner type, first failed trace position when available, fixed diagnostic categories, single-digit expected/actual comparisons and sandbox cleanup. It preserves the original exit code. A blocked lookup has no run ID. Names, paths, command lines, raw assertions, labels, logs and screenshots are excluded.
 
-This is the last saved state, not a heartbeat. `running` on a check means it started; an unfinished journal retains `interrupted` until finalized. Sandbox exit is not proof of backend cleanup. Use ordinary `inspect` privately for details. This option alone starts no server.
+This is the last saved state, not a heartbeat. `running` on a check means it started; an unfinished journal retains `interrupted` until finalized. During a check, the runner samples changes in test counts and bounded trace events once per second. For traced UI actions the summary reports the first failing action if available, otherwise the last recorded one, without input values or widget labels. Sandbox exit is not proof of backend cleanup. Use ordinary `inspect` privately for details. This option alone starts no server.
 
-To follow a run locally, compile the current CLI to `.dart_tool/appweval` and use the reviewed appwlocal `appweval/monitor` branch (`c42c759` or compatible). Start the monitor before the tests, from the trusted toolkit checkout:
+To follow a run locally, compile the current CLI to `.dart_tool/appweval` and use the reviewed appwlocal `appweval/monitor` branch (`71cd409` or compatible). Start the monitor before the tests, from the trusted toolkit checkout:
 
 ```bash
-tools/monitor "$PWD" --config examples/task-board.yaml | node .dart_tool/appwlocal-monitor/server.mjs --monitor 0
+tools/monitor "$PWD" --config examples/task-board.yaml | \
+  APPWLOCAL_MONITOR_CONTEXT="$PWD/examples/task-board.monitor.json" \
+  node .dart_tool/appwlocal-monitor/server.mjs --monitor 0
 ```
 
 Open the printed loopback URL. In a second terminal run `tools/ci consumer "$PWD" --config examples/task-board.yaml`. For another project use its absolute worktree and the same `--config` and `--link` as its checks. The feed polls the latest saved journal every two seconds. It can miss intermediate states and short runs. The last eight observed runs are held in memory. Select a run to pin its summary, or choose **Follow latest**. The feed indicator measures recent snapshots, not test liveness. Ctrl+C stops the pipeline.
+
+For meaningful labels, supply a trusted description file like [the Task board example](examples/task-board.monitor.json). Use only public text. Pin `configHash` to the SHA-256 of the reviewed config. Each label matches a suite, `mode` (default `tests`), optional `scenario` and exact `define` override. The feed sends an opaque selection digest, never those raw inputs. Review the labels when the config or test intent changes. Without a match, the dashboard shows generic test types. Descriptions explain the intended checks; they do not attest to the result.
 
 This opt-in dashboard has no management routes or authentication. Use it only on a trusted local machine. Do not proxy, forward or expose it to phones or the network.
 

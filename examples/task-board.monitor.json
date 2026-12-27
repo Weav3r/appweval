@@ -1,0 +1,24 @@
+{
+  "project": "Task board",
+  "configHash": "5d168ad200472466612ade8d8e6fa76997738dd1a7df715a8a29263cba7110b4",
+  "checks": [
+    {
+      "suite": "board",
+      "title": "Create and complete a task",
+      "description": "A guest submits a task, marks it complete and signs out. The board should show the change, record one completion receipt and clear the guest’s data."
+    },
+    {
+      "suite": "board",
+      "define": "EXPECTED_RECEIPTS=2",
+      "title": "Can the test catch a wrong receipt count?",
+      "description": "This deliberate failure asks for two receipts from one completed task. The correct behavior is to create just one.",
+      "comparisonLabel": "Completion receipts",
+      "control": true
+    },
+    {
+      "suite": "tasks",
+      "title": "Protect guest data and handle duplicate events",
+      "description": "Check that guests cannot change each other’s tasks, repeated events do not create extra receipts, and cleanup removes only owned data."
+    }
+  ]
+}

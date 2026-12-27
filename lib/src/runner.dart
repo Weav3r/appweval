@@ -163,6 +163,7 @@ class Runner {
     Duration timeout, {
     bool analyze = false,
     String? traceRun,
+    void Function(Map<String, Object>)? onProgress,
   }) async {
     final watch = Stopwatch()..start();
     final events = Events(
@@ -209,6 +210,36 @@ class Runner {
     }
     if (cancelled) stop('cancelled');
     final timer = Timer(timeout, () => stop('timeout'));
+    // Sample protocol counts and bounded traces, never the child output. Do
+    // not write on every line or generate heartbeats for stalled processes.
+    var previous = (0, 0, 0, 0);
+    final progress = onProgress == null || session != null
+        ? null
+        : Timer.periodic(const Duration(seconds: 1), (timer) {
+            final timeline = events.trace?.describe();
+            final latest = (
+              events.passed,
+              events.failed,
+              events.skipped,
+              (timeline?['events'] as List?)?.length ?? 0,
+            );
+            if (previous == latest) return;
+            previous = latest;
+            try {
+              onProgress({
+                'passed': events.passed,
+                'failed': events.failed,
+                'skipped': events.skipped,
+                if (timeline != null) 'timeline': timeline,
+              });
+            } on FileSystemException {
+              timer.cancel();
+              stop('evidence unavailable');
+            } on FormatException {
+              timer.cancel();
+              stop('evidence unavailable');
+            }
+          });
     var bytes = 0;
     Stream<List<int>> bounded(Stream<List<int>> input) async* {
       await for (final chunk in input) {
@@ -248,6 +279,7 @@ class Runner {
       };
     } finally {
       timer.cancel();
+      progress?.cancel();
       _active = null;
       if (session != null) {
         await session.close();
