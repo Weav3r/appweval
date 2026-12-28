@@ -122,7 +122,7 @@ Future<void> dispatch(
   );
   if (link != null && !specs.values.any((p) => p['linked'] == true))
     block('Unexpected linked checkout');
-  if (action == 'journey') {
+  if (action == 'journey' || action == 'run') {
     final found = discoverJourneys(
       specs,
       root,
@@ -139,6 +139,8 @@ Future<void> dispatch(
             if (j.debugTarget != null) 'debugTarget': j.debugTarget!,
             'timeoutSeconds': j.spec.timeout ?? 120,
             if (j.spec.actors.isNotEmpty) 'declaredActors': j.spec.actors,
+            if (j.spec.readinessSuites.isNotEmpty)
+              'readinessSuites': j.spec.readinessSuites,
             'prerequisites': j.spec.prerequisites,
             if (j.spec.assertions.isNotEmpty) 'assertions': j.spec.assertions,
             'teardown': j.spec.teardown,
@@ -151,9 +153,16 @@ Future<void> dispatch(
     if (matches.isEmpty) block('Unknown scenario; use journey list');
     if (matches.length != 1) block('Select one journey with --package');
     final selected = matches.single;
-    specs.removeWhere((key, _) => key != selected.package);
+    final client = specs[selected.package]!;
+    final readiness = {
+      if (action == 'run')
+        for (final name in selected.spec.readinessSuites) name: specs[name]!,
+    };
+    specs
+      ..clear()
+      ..addAll(readiness);
     specs[selected.package] = {
-      ...specs[selected.package]!,
+      ...client,
       'tests': [
         options['journey'] == 'debug'
             ? selected.debugTarget ??
@@ -206,8 +215,12 @@ Future<void> dispatch(
 const runtimeActions = {'up', 'status', 'invoke', 'down'};
 
 Map<String, String> parse(List<String> args) {
+  if (args.firstOrNull == 'run') {
+    if (args.length < 2 || args[1].startsWith('-')) block('Expected run NAME');
+    return parse(['journey', 'run', '--scenario', ...args.skip(1)]);
+  }
   const usage =
-      'Expected doctor, init --dry-run, function list [--manifest PATH], journey list|run|debug, plan [--functions IDS [--manifest PATH] [--origin URL]], verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
+      'Expected doctor, init --dry-run, function list [--manifest PATH], run NAME, journey list|run|debug, plan [--functions IDS [--manifest PATH] [--origin URL]], verify, inspect --last|--run ID, rerun --failed, up, status, invoke, down, fixture, cleanup, login, logout or operator';
   if (args.isEmpty ||
       ![
         'init',

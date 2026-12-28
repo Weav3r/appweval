@@ -34,6 +34,17 @@ dart bin/appweval.dart inspect --last --config examples/task-board.yaml
 
 See [execution and evidence](docs/execution.md) for pilot commands, sandbox requirements, failure reproduction and retries.
 
+## Run one offline evaluation
+
+```bash
+.dart_tool/appweval run board --config examples/task-board.yaml --trace
+.dart_tool/appweval inspect --last --config examples/task-board.yaml
+```
+
+`run NAME` uses existing Flutter journey names. It checks all selected packages first, runs any `readinessSuites` in order, then launches the native Linux journey. The example runs the offline backend contracts before the UI. All results share one run ID, JSON journal and Markdown summary. A blocked preflight starts no tests. A failed prerequisite skips the remaining steps and never counts as a pass.
+
+Use `journey list` to see the required suites and `--package NAME` to resolve an ambiguous journey. `journey run --scenario NAME` remains a focused UI check, not the full evaluation. See [evaluation configuration](docs/execution.md#offline-evaluation-sequence). Readiness tests do not start appwlocal, prove a running function is ready or connect to Appwrite.
+
 ## Run a Linux Flutter journey
 
 From a configured Flutter checkout, list existing integration tests, then run one on a private headless Linux desktop:

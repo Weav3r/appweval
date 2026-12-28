@@ -24,7 +24,8 @@ Future<void> verify(
   Map<String, Map> specs,
   Map<String, Map> packages,
 ) async {
-  final journey = action == 'journey';
+  final unified = action == 'run';
+  final journey = unified || action == 'journey';
   final debug = journey && options['journey'] == 'debug';
   final trace = journey && options.containsKey('--trace');
   final captureName = options['--capture-synthetic'];
@@ -46,6 +47,8 @@ Future<void> verify(
   final previous = action == 'rerun' ? state().last() : null;
   final configHash = digest(readSmall(config));
   if (previous != null) {
+    if (previous['mode'] == 'evaluation')
+      block('Repeat this evaluation with run NAME');
     if (previous.containsKey('scenario'))
       block('Repeat this journey with journey run');
     if (previous['configHash'] != configHash)
@@ -76,12 +79,17 @@ Future<void> verify(
           !RegExp(r'^EXPECTED_[A-Z_]{1,40}=[0-9]$').hasMatch(define) ||
           !flutterSelected))
     block('Expected a Flutter numeric test expectation');
-  final scenario = journey
-      ? specs[selection.single]!['selectedJourney'] as JourneySpec
+  final client = journey
+      ? selection.singleWhere(
+          (name) => specs[name]!.containsKey('selectedJourney'),
+        )
       : null;
+  final selectedScenario = client == null
+      ? null
+      : specs[client]!['selectedJourney'] as JourneySpec;
   final seconds = int.tryParse(
     options['--timeout'] ??
-        '${scenario?.timeout ?? previous?['timeoutSeconds'] ?? 120}',
+        '${selectedScenario?.timeout ?? previous?['timeoutSeconds'] ?? 120}',
   );
   if (seconds == null || seconds < 1 || seconds > 900)
     block('Timeout must be 1 to 900 seconds');
@@ -91,6 +99,7 @@ Future<void> verify(
   for (final name in selection) {
     final check = packages[name]!;
     final spec = specs[name]!;
+    final scenario = name == client ? selectedScenario : null;
     final blockers = [...check['blockers'] as List];
     Sandbox? sandbox;
     if (check['outcome'] == 'passed') {
@@ -100,10 +109,10 @@ Future<void> verify(
           check,
           define: define,
           analyze: analyze,
-          journey: journey,
+          journey: scenario != null,
           debug: debug,
           scenario: debug ? null : scenario,
-          capture: capture,
+          capture: scenario != null ? capture : null,
         );
       } on FormatException catch (e) {
         if (!journey || e.source != null) rethrow;
@@ -122,6 +131,7 @@ Future<void> verify(
     checks.add({
       'suite': name,
       'runner': spec['runner'],
+      if (unified) 'phase': scenario == null ? 'readiness' : 'journey',
       'outcome': ready ? 'pending' : 'blocked',
       if (!ready)
         'reason': journey && blockers.isNotEmpty
@@ -129,9 +139,9 @@ Future<void> verify(
             : 'Prerequisites blocked; run doctor',
       if (debug)
         'debugTarget': spec['tests'].single
-      else if (journey)
+      else if (scenario != null)
         'test': spec['tests'].single,
-      if (capture != null) 'requestedCapture': capture.name,
+      if (scenario != null && capture != null) 'requestedCapture': capture.name,
       if (scenario != null && scenario.actors.isNotEmpty)
         'declaredActors': scenario.actors,
       if (!debug && scenario != null && scenario.tracked)
@@ -175,11 +185,16 @@ Future<void> verify(
   final store = state();
   final id = store.begin();
   final repeat = [
-    if (journey) ...[
+    if (unified) ...[
+      'run',
+      options['--scenario']!,
+      '--package',
+      client!,
+    ] else if (journey) ...[
       'journey',
       debug ? 'debug' : 'run',
       '--package',
-      selection.single,
+      client!,
       '--scenario',
       options['--scenario']!,
     ] else ...[
@@ -199,6 +214,7 @@ Future<void> verify(
     'revision': report['revision']!,
     'profile': 'offline',
     'platform': Platform.operatingSystem,
+    if (unified) 'mode': 'evaluation',
     if (journey) 'scenario': options['--scenario']!,
     if (trace) 'traceRequested': true,
     if (debug) 'debug': true,
@@ -226,6 +242,8 @@ Future<void> verify(
     stderr.writeln(
       'Offline sandbox: ${selection.join(', ')}. Temporary writes only; saving private evidence.',
     );
+    var stop = unified && sandboxes.length != checks.length;
+    var started = 0;
     for (final check in checks) {
       final name = check['suite']! as String;
       final sandbox = sandboxes[name];
@@ -234,6 +252,12 @@ Future<void> verify(
         check['outcome'] = 'cancelled';
         continue;
       }
+      if (stop) {
+        check['outcome'] = 'skipped';
+        check['reason'] = 'Required evaluation prerequisite did not pass';
+        continue;
+      }
+      started++;
       stderr.writeln(
         '$name (${packages[name]!['root']}): ${sandbox.command.join(' ')}',
       );
@@ -244,14 +268,15 @@ Future<void> verify(
           sandbox,
           Duration(seconds: seconds),
           analyze: analyze,
-          traceRun: trace ? id : null,
+          traceRun: trace && sandbox.journey ? id : null,
           onProgress: (counts) {
             check.addAll(counts);
             store.save(run);
           },
         ),
       );
-      if (capture != null && check['outcome'] == 'passed') {
+      if (unified && check['outcome'] != 'passed') stop = true;
+      if (sandbox.journey && capture != null && check['outcome'] == 'passed') {
         check['screenshot'] = store.saveCapture(id, capture);
       }
       stderr.writeln(
@@ -271,7 +296,11 @@ Future<void> verify(
       'detached',
       'passed',
     ].firstWhere(results.contains);
-    run['cleanup'] = sandboxes.isEmpty ? 'not required' : 'sandbox exited';
+    run['cleanup'] = switch (started) {
+      0 => 'not required',
+      _ when unified && started > 1 => 'sandboxes exited',
+      _ => 'sandbox exited',
+    };
     run['finishedUtc'] = DateTime.now().toUtc().toIso8601String();
     store.save(run, finalReport: true);
     report['run'] = run;

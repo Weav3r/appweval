@@ -13,6 +13,10 @@ packages:
     dependencies: [backend]
     changes: [examples/task_board]
     tests: [test/board_test.dart]
+    journeys:
+      board:
+        test: integration_test/board_test.dart
+        readinessSuites: [tasks]
   tasks:
     root: examples/task_board/backend
     runner: dart

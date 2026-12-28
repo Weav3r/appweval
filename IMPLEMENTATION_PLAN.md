@@ -193,6 +193,8 @@ Treat the migration as a separate School Report change, not a prerequisite for a
 
 ## Phase 5. Flutter UI and scenario execution
 
+- [x] Coordinate offline `run NAME` with package preflight, ordered readiness suites, a native Linux journey, consumer stage evidence and one inspectable cleanup report. Confirm that a failed suite prevents UI execution.
+
 - [x] Discover existing Flutter `integration_test` scenarios and run one on a private headless Linux desktop with the pinned SDK, bounded execution and sanitized evidence. Block unsupported builds instead of substituting widget tests.
 - [x] Demonstrate a controlled missing-widget failure, correct the expectation and rerun successfully without a developer session.
 - [x] Provide a consumer-side target check and test it with synthetic Linux observations. Refuse mismatched Appwrite client bindings before session reads and recheck before the UI action. Do not treat these comparisons as live proof.

@@ -705,3 +705,10 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 
 - The user deferred environment selection and runtime target verification until development, optional staging and production setups are defined. Revisit intentional direct production use then. No change to current permissions, Docker networking or offline defaults. The real consumer runtime check remains unverified.
 - Independent next step: verify that a second Tailscale device can view evaluation summaries but cannot retry or cancel. No Appwrite connection is needed.
+
+## Unified offline evaluation
+
+- `run NAME` resolves a journey, checks every required package before starting and runs declared `readinessSuites` in order before native Flutter. The existing runner saves one journal and Markdown report. `inspect --summary` and the isolated monitor matched both reviewed Task board labels.
+- `run board --config examples/task-board.yaml --trace` (`1798416535678671-5d6408f3dd63`): 27 offline backend tests and one native Linux journey passed, zero skips. Only Flutter had a trace. Both sandboxes exited. A disposable copy with one wrong expectation (`1798416625095215-ddec95b0cb19`) returned 1, skipped Flutter and exited the backend sandbox. SIGINT during readiness (`1798417075735558-f08118ba3009`) returned 130; no UI launched and the sandbox exited.
+- `tools/ci` passed, including source and compiled checks, invalid selections, blocked preflight with no execution and historical summaries. README dry-run and required pilot doctor checks passed. Optional Phoenix SDK pins and an RFG package lock/restored metadata remain blocked.
+- Next gate: independently verify runtime readiness and backend effects only after connected policy is settled. Offline contracts do not prove either. No Docker, live function or Appwrite session was used.

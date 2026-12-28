@@ -67,11 +67,12 @@ typedef DevelopmentLink = ({String project, String config});
 class JourneySpec {
   final String test;
   final int? timeout;
-  final List<String> prerequisites, assertions, teardown;
+  final List<String> readinessSuites, prerequisites, assertions, teardown;
   final Map<String, List<String>> actors;
   JourneySpec._(
     this.test,
     this.timeout,
+    this.readinessSuites,
     this.prerequisites,
     this.assertions,
     this.teardown,
@@ -94,6 +95,7 @@ class JourneySpec {
             'test',
             'timeoutSeconds',
             'actors',
+            'readinessSuites',
             'prerequisites',
             'assertions',
             'teardown',
@@ -130,9 +132,13 @@ class JourneySpec {
         actors[entry.key] = labels(entry.value);
       }
     }
+    final readiness = paths(config['readinessSuites'] ?? const []);
+    if (readiness.toSet().length != readiness.length)
+      block('Duplicate readiness suite');
     return JourneySpec._(
       path,
       timeout as int?,
+      readiness,
       names('prerequisites'),
       names('assertions'),
       names('teardown'),
@@ -258,6 +264,20 @@ Map<String, Map> loadConfig(
         journeys[alias.key] = scenario;
       }
       result[name] = {...p, 'journeys': journeys};
+    }
+  }
+  for (final package in result.entries) {
+    for (final spec
+        in (package.value['journeys'] as Map? ?? const {}).values
+            .cast<JourneySpec>()) {
+      for (final name in spec.readinessSuites) {
+        if (name == package.key ||
+            paths(result[name]?['tests'] ?? const []).isEmpty) {
+          block(
+            'Readiness requires a different declared suite with focused tests',
+          );
+        }
+      }
     }
   }
   if (result.values.every((p) => p['optional'] == true))

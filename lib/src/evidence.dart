@@ -68,7 +68,7 @@ Map<String, Object> monitorSummary(Map report) {
   if (run == null) return {'version': 1, 'outcome': status(report['outcome'])};
   final checks = run['checks'] as List;
   final cleanup = run['cleanup'];
-  final mode = run['debug'] == true
+  final runMode = run['debug'] == true
       ? 'debug'
       : run['scenario'] != null
       ? 'journey'
@@ -76,6 +76,7 @@ Map<String, Object> monitorSummary(Map report) {
       ? 'analysis'
       : 'tests';
   Map<String, Object> details(Map check) {
+    final mode = check['phase'] == 'readiness' ? 'tests' : runMode;
     final reason = check['reason'];
     Map<String, Object>? action;
     if (check case {
@@ -135,7 +136,7 @@ Map<String, Object> monitorSummary(Map report) {
           run['configHash'],
           mode,
           check['suite'],
-          run['scenario'],
+          mode == 'tests' ? null : run['scenario'],
           run['define'],
         ]),
       ),
@@ -315,6 +316,7 @@ class Evidence {
         '# Offline checks: ${report['outcome']}\n\nRun `$id` at `${report['revision']}`. Cleanup: ${report['cleanup']}.\n\n',
       );
       for (final check in report['checks']) {
+        if (check['phase'] != null) summary.writeln('### ${check['phase']}');
         final counts = report['debug'] == true
             ? 'debug only, not a test result'
             : report['analyze'] == true

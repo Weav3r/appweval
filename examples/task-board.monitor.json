@@ -2,8 +2,16 @@
   "project": "Task board",
   "repository": "appweval",
   "folder": "examples/task_board",
-  "configHash": "5d168ad200472466612ade8d8e6fa76997738dd1a7df715a8a29263cba7110b4",
+  "configHash": "1b578716be10f860429bf749e0a77aeab6b843253cae38c8ba658a985e488359",
   "checks": [
+    {
+      "suite": "board",
+      "mode": "journey",
+      "scenario": "board",
+      "backend": "simulated",
+      "title": "Complete a task in the Linux app",
+      "description": "A guest adds and completes a task, then signs out. The native Flutter test checks the receipt and guest cleanup against simulated storage."
+    },
     {
       "suite": "board",
       "testType": "widget",

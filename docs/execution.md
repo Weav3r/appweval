@@ -1,5 +1,24 @@
 # Offline execution
 
+## Offline evaluation sequence
+
+`appweval run NAME` selects one discovered integration test or configured alias. Use `--package` for duplicate names. Add `readinessSuites` to a journey to require other packages' existing focused tests first. For example, in `examples/task-board.yaml` the Flutter package declares:
+
+```yaml
+journeys:
+  board:
+    test: integration_test/board_test.dart
+    readinessSuites: [tasks]
+```
+
+`tasks` names the existing backend package, not a function ID or a command. Each suite must be distinct, have focused tests and differ from the journey package. Even an optional package becomes mandatory if selected. Omitting the list runs only the native test. `journey run` and `journey debug` still target the UI alone.
+
+All packages must pass preflight before any test starts. Each suite gets a fresh sandbox and the scenario timeout **per check**. A failure, skip, timeout or cancellation prevents later execution. Trace and capture apply only to the UI. Existing `prerequisites`, `assertions` and `teardown` are consumer reports inside that test. They cannot pass a missing suite or establish an independent backend result.
+
+`inspect --run ID` shows each phase, counts, failures and cleanup. Repeat with `run NAME` and the same checkout and config. Sandbox exit does not prove consumer teardown. No data or service carries over between sandboxes. This command cannot satisfy a requirement for a running Appwrite Function, provision fixtures or verify remote writes. Do not substitute offline tests for such requirements.
+
+## Focused suites
+
 Use the standalone Dart SDK from the README. After compiling `bin/appweval.dart`, run from the appweval checkout:
 
 ```sh

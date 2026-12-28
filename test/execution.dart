@@ -390,6 +390,72 @@ packages:
       detailed['journeys'].single['assertions'].single != 'visible' ||
       detailed['journeys'].single['teardown'].single != 'empty')
     throw StateError('Journey manifest not listed');
+  const evaluation = ['run', 'sign-in', '--package', 'client'];
+  await cli(['run'], 2);
+  await cli(['run', 'sign-in'], 2);
+  await cli([...evaluation, '--profile', 'live'], 2);
+  await cli([...evaluation, '--origin', 'http://127.0.0.1:4173'], 2);
+  final manifest = config.readAsStringSync();
+  for (final invalid in [
+    'missing',
+    'client',
+    'secondary',
+    'secondary, secondary',
+  ]) {
+    config.writeAsStringSync(
+      manifest.replaceFirst(
+        'timeoutSeconds: 45',
+        'timeoutSeconds: 45, readinessSuites: [$invalid]',
+      ),
+    );
+    final result = await cli(evaluation, 2);
+    check(!result.containsKey('run'), 'Invalid readiness selection ran');
+  }
+  config.writeAsStringSync(
+    manifest.replaceFirst(
+          'timeoutSeconds: 45',
+          'timeoutSeconds: 45, readinessSuites: [backend]',
+        ) +
+        '  backend: {root: backend, runner: dart, flutter: 3.41.0, dart: 3.11.0, tests: [test/a_test.dart]}\n',
+  );
+  for (final path in [
+    'pubspec.yaml',
+    'pubspec.lock',
+    '.dart_tool/package_config.json',
+    'lib/app.dart',
+    'test/a_test.dart',
+  ]) {
+    put('$tree/backend/$path', File('$tree/$path').readAsStringSync());
+  }
+  final listed = await cli(['journey', 'list', '--package', 'client'], 0);
+  check(
+    listed['journeys'].single['readinessSuites'].single == 'backend',
+    'Readiness not listed',
+  );
+  final preflight = (await cli(evaluation, 2))['run'];
+  final checks = preflight['checks'];
+  check(
+    preflight['cleanup'] == 'not required' &&
+        checks.length == 2 &&
+        checks.first['phase'] == 'readiness' &&
+        checks.first['outcome'] == 'skipped' &&
+        checks.last['phase'] == 'journey' &&
+        checks.last['outcome'] == 'blocked' &&
+        preflight['repeat'].startsWith('run sign-in '),
+    'Partial execution on blocked preflight',
+  );
+  final historical = await cli([
+    'inspect',
+    '--run',
+    preflight['id'],
+    '--summary',
+  ], 2);
+  check(
+    historical['checks'].first['mode'] == 'tests' &&
+        historical['checks'].last['mode'] == 'journey',
+    'Incorrect evaluation summary',
+  );
+  config.writeAsStringSync(manifest);
   const run = ['journey', 'run', '--scenario', 'sign-in'];
   await cli(run, 2); // Ambiguous across two packages.
   await cli(['journey', 'run', '--scenario', '../test/a_test.dart'], 2);
