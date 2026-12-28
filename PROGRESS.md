@@ -700,3 +700,8 @@ Recorded the [Flutter SDK parsing change](docs/pilots.md#deferred-rfg-issue-atte
 - `status`, `up`, `invoke` and `down` now select `--function` by ID from a dedicated credential-free export. Reused manifest parsing, appwlocal API, leases and archive checks. Explicit startup approval binds the manifest, dashboard origin, selected source and GET route. Standard starts only. This is not live profile support or image attestation.
 - Full offline toolkit CI passed. In Bubblewrap, `test/appwlocal_contract.mjs` and all three non-Docker smoke variants passed. `--consumer` selected one of two functions on a real disposable dashboard with simulated CLI and responses. Verified probe, invocation, request echo, scoped stop and refusal of unapproved startup, project binding, environment file, source drift, alternate route, duplicate startup and borrowed operations. No host dashboard, Docker, live service or consumer checkout change.
 - Next gate: separate approval for an isolated real consumer runtime check, including independent build identity. General prebuilt freshness and rebuild support remain open.
+
+## Connected evaluations deferred
+
+- The user deferred environment selection and runtime target verification until development, optional staging and production setups are defined. Revisit intentional direct production use then. No change to current permissions, Docker networking or offline defaults. The real consumer runtime check remains unverified.
+- Independent next step: verify that a second Tailscale device can view evaluation summaries but cannot retry or cancel. No Appwrite connection is needed.
